@@ -469,6 +469,95 @@ async fn a_server_cannot_talk_a_phone_out_of_encryption(db: DbPool) {
     .await;
 }
 
+/// What a server could have kept from before, or made up.
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_server_cannot_add_records_to_an_encrypted_account(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(3);
+        assert_done(&lab.sync(&phone));
+        lab.change_database("CREATE TABLE plain_records AS SELECT * FROM records;");
+        lab.turn_on(&phone, &create_ways()).expect("turned on");
+        lab.change_database("CREATE TABLE old_records AS SELECT * FROM records;");
+        phone.put(id(1), night(1, "the truth"));
+        phone.put(id(500), alarm(400));
+        lab.replace_key(&phone, &create_ways()).expect("replaced");
+        assert_done(&lab.sync(&phone));
+        let truth = phone.records();
+
+        // An earlier night and a made up one in plain text, an earlier alarm with the earlier key,
+        // and a night that says the same as before.
+        lab.change_database(
+            "UPDATE records r SET body = old.body, day = old.day, revision = r.revision + 1000
+             FROM plain_records old
+             WHERE r.kind = 'night' AND old.kind = 'night' AND r.user_id = old.user_id
+               AND r.id = old.id AND r.id <> '00000000-0000-0000-0000-000000000003';
+             UPDATE records r SET body = old.body, revision = r.revision + 1000
+             FROM old_records old
+             WHERE r.kind = 'alarm' AND old.kind = 'alarm' AND r.user_id = old.user_id
+               AND r.id = old.id;
+             INSERT INTO records (stored_at, revision, user_id, id, day, kind, body)
+             SELECT stored_at, 5000, user_id, '00000000-0000-0000-0000-000000000900', day, kind, body
+             FROM plain_records
+             WHERE kind = 'night' AND id = '00000000-0000-0000-0000-000000000003';
+             UPDATE histories SET revision = 5000;",
+        );
+        for _ in 0..2 {
+            let status = lab.sync(&phone);
+            assert_eq!((status.unreadable, status.waiting), (3, 0));
+            assert_eq!(phone.records(), truth);
+            // Only the night that says nothing new was encrypted again.
+            assert_eq!(lab.kids().len(), 3, "a plain, an earlier and the current key");
+        }
+
+        // Replacing the key takes over what is there.
+        let status = lab.replace_key(&phone, &create_ways()).expect("replaced");
+        assert_eq!(status.unreadable, 0);
+        assert!(phone.get(Kind::Night, id(0x900)).is_some());
+        lab.assert_encrypted();
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_phone_gets_what_changed_while_another_one_turned_encryption_off(db: DbPool) {
+    Lab::run(db, |lab| {
+        let (one, two) = (full_phone(3), Pocket::new());
+        let ways = create_ways();
+        lab.turn_on(&one, &ways).expect("turned on");
+        lab.unlock(&two, &ways.recovery_key).expect("unlocked");
+        assert_done(&lab.sync(&two));
+
+        one.put(id(1), night(1, "edited on the way"));
+        one.put(id(4), night(4, "added on the way"));
+        let mut refused = 0;
+        for requests in 1.. {
+            *lab.network.left.lock().expect("lock") = Some(requests);
+            let result = lab.turn_off(&one);
+            *lab.network.left.lock().expect("lock") = None;
+            let status = lab.sync(&two);
+            refused = refused.max(status.unreadable);
+            assert_eq!(status.waiting, 0);
+            if result.is_ok() {
+                break;
+            }
+        }
+        assert_eq!(refused, 2, "the server could have made them up");
+        assert_done(&lab.sync(&one));
+        let status = lab.sync(&two);
+        assert_done(&status);
+        assert_eq!((status.encryption, status.unreadable), (Encryption::Off, 0));
+        assert_eq!(one.records(), two.records());
+        assert_eq!(
+            two.get(Kind::Night, id(1)),
+            Some(night(1, "edited on the way"))
+        );
+        lab.assert_plain();
+    })
+    .await;
+}
+
 fn phone_keeps_its_key(phone: &Pocket) -> bool {
     phone.load_key().is_ok_and(|key| key.is_some())
 }

@@ -352,6 +352,12 @@ async fn an_account_opens_with_its_password_only(db: DbPool) {
         assert!(!greet(&network).expect("a server").needs_setup);
         let second = sign_in(&network, "sleeper", PASSWORD).expect("signed in");
         assert_eq!(first.user_id, second.user_id);
+        assert_eq!(
+            sign_in(&network, " Sleeper", PASSWORD)
+                .expect("signed in")
+                .user_id,
+            first.user_id
+        );
         let wrong = sign_in(&network, "sleeper", "another long password");
         assert!(
             matches!(wrong, Err(ClientError::Refused { code, .. }) if code == "INVALID_CREDENTIALS")

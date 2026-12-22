@@ -172,6 +172,9 @@ enum Opened {
     Damaged,
     /// Encrypted by a device that did not know that encryption was turned off. It repairs this.
     Foreign,
+    /// Plain or with an earlier key, although every record has the current one. Either the server
+    /// made it up, or another device is turning encryption off.
+    Unproven,
 }
 
 /// One sync, with what the phone may do.
@@ -189,7 +192,19 @@ impl Exchange<'_> {
         if self.agree()? {
             self.convert()?;
         }
+        self.settle()?;
         self.fetch_recordings()
+    }
+
+    /// Notes that every record has the current key now.
+    fn settle(&mut self) -> Result<(), ClientError> {
+        let kid = self.access.seals_with.as_ref();
+        let kid = kid.map(|keys| keys.kid().to_string());
+        if kid.is_some() && self.state.settled != kid {
+            self.state.settled = kid;
+            self.state.save(self.phone)?;
+        }
+        Ok(())
     }
 
     /// Returns whether the server has records that are not encrypted as they should be.
@@ -329,7 +344,12 @@ impl Exchange<'_> {
     fn open_body(&mut self, kind: Kind, id: Uuid, body: &RawValue) -> Result<Opened, ClientError> {
         // A newer app wrote something that this one would lose.
         let content = Content::read(kind, body.get()).map_err(|_| ClientError::NotUnderstood)?;
+        let is_late = self.is_settled() && self.state.settled.as_deref() != content.kid();
         match content.open(kind, id, &self.access.keys) {
+            Ok(body) if is_late && !self.is_known(id, &body)? => {
+                self.check_vault()?;
+                Ok(Opened::Unproven)
+            }
             Ok(body) => Ok(Opened::Body(Some(body))),
             Err(OpenError::Vault(VaultError::OtherKey)) => {
                 self.check_vault()?;
@@ -344,6 +364,25 @@ impl Exchange<'_> {
             }
             Err(OpenError::Vault(_)) => Ok(Opened::Damaged),
         }
+    }
+
+    /// Whether every record had the current key before.
+    fn is_settled(&self) -> bool {
+        let keys = self.access.seals_with.as_ref();
+        keys.is_some_and(|keys| self.state.settled == Some(keys.kid().to_string()))
+    }
+
+    /// Whether the body says nothing that this phone does not know already.
+    fn is_known(&self, id: Uuid, body: &Body) -> Result<bool, ClientError> {
+        if let Body::Recording(recording) = body {
+            return Ok(self.phone.read_recording(id)?.as_ref() == Some(recording));
+        }
+        let key = (body.kind(), id);
+        let theirs = digest(body)?;
+        let is_waiting = |refused: &Refused| refused.body.as_ref() == Some(body);
+        Ok(self.state.server_digest(key) == Some(&theirs)
+            || self.state.conflicts.get(&key).is_some_and(is_waiting)
+            || Snapshot::take(self.phone)?.digest(key) == Some(theirs))
     }
 
     /// A record with an unknown key can mean that another device replaced the key a moment ago.
@@ -386,7 +425,7 @@ impl Exchange<'_> {
             match content {
                 Opened::Body(body) => repairs |= receiver.receive(key, revision, body)?,
                 Opened::Damaged => repairs |= receiver.replace_damaged(key, revision),
-                Opened::Foreign => {
+                Opened::Foreign | Opened::Unproven => {
                     receiver.state.unreadable.insert(key);
                 }
             }
@@ -406,7 +445,7 @@ impl Exchange<'_> {
                 Opened::Body(body) => {
                     self.phone.replace(Kind::Recording, id, None, body)?;
                 }
-                Opened::Damaged | Opened::Foreign => {
+                Opened::Damaged | Opened::Foreign | Opened::Unproven => {
                     self.state.unreadable.insert((Kind::Recording, id));
                     self.state.save(self.phone)?;
                 }
