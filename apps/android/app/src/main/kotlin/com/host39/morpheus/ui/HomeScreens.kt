@@ -75,42 +75,48 @@ fun TonightScreen(
         }
     }
 
-    Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ScreenTitle("Tonight", formatDay(LocalDate.now()))
-        BedtimeClock(nextAlarm, preferences.goalMinutes)
-        if (latest == null) {
-            Panel {
-                Text("Where To Put The Phone", style = MaterialTheme.typography.titleLarge)
-                Text(PHONE_PLACE)
+    Column {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ScreenTitle("Tonight", formatDay(LocalDate.now()))
+            BedtimeClock(nextAlarm, preferences.goalMinutes)
+            if (latest == null) {
+                Panel {
+                    Text("Where To Put The Phone", style = MaterialTheme.typography.titleLarge)
+                    Text(PHONE_PLACE)
+                }
+            }
+            BedtimeCheckPanel()
+            lullaby()
+            Panel(onClick = { editingGoal = true }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Sleep Goal")
+                    Text(formatDuration(preferences.goalMinutes * 60))
+                }
+            }
+            if (latest != null) {
+                Panel(onClick = { onOpen(latest) }) {
+                    Text(
+                        if (latest.night.nap) "Last Nap" else "Last Night",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "${formatDuration(latest.analysis.statistics.asleepSeconds.toInt())} Asleep",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(formatDay(latest.night.day))
+                }
             }
         }
-        BedtimeCheckPanel()
-        lullaby()
-        Panel(onClick = { editingGoal = true }) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Sleep Goal")
-                Text(formatDuration(preferences.goalMinutes * 60))
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Always in reach, since this is what the screen is for.
+        Row(
+            Modifier.padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             PrimaryButton("Start Sleep", Modifier.weight(1f)) { start(nap = false) }
             SecondaryButton("Nap") { start(nap = true) }
-        }
-        if (latest != null) {
-            Panel(onClick = { onOpen(latest) }) {
-                Text(
-                    if (latest.night.nap) "Last Nap" else "Last Night",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "${formatDuration(latest.analysis.statistics.asleepSeconds.toInt())} Asleep",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(formatDay(latest.night.day))
-            }
         }
     }
     if (editingGoal) GoalSheet(preferences, onPreferences) { editingGoal = false }
