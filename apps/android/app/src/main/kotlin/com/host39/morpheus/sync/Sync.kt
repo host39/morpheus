@@ -271,8 +271,8 @@ class Sync(private val context: Context, private val libraries: Libraries) {
 
     private fun findLibrary(server: String, session: Session): Library {
         val library = libraries.current.value
-        // The name first, because the server chooses the id. One that was set up again, or that lies,
-        // gives the same person another id.
+        // The name first, because the server chooses the id. One that was set up again, or that
+        // lies, gives the same person another id.
         return libraries.find {
             it.server == server && it.username.equals(session.username, ignoreCase = true)
         }
