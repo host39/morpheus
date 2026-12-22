@@ -128,24 +128,29 @@ fun NightGraph(graph: Graph, report: NightReport, cursor: Int?, onCursor: (Int) 
 /** Why a graph has nothing to show, or null when it has. */
 private fun findMissingReason(graph: Graph, report: NightReport): String? {
     val epochs = report.analysis.epochs
-    val entered = report.night.source == NightSource.MANUAL
+    val unmeasured =
+        when (report.night.source) {
+            NightSource.RECORDED -> null
+            NightSource.MANUAL -> "This night was entered by hand"
+            NightSource.PHONE_USE -> "This night comes from phone use"
+        }
     return when (graph) {
         Graph.HYPNOGRAM,
         Graph.PHASES ->
             when {
-                entered -> "This night was entered by hand, so its stages are unknown."
+                unmeasured != null -> "$unmeasured, so its stages are unknown."
                 epochs.all { it.stage == Stage.UNKNOWN } -> "The phone reported no movement."
                 else -> null
             }
         Graph.ACTIGRAPH ->
             when {
-                entered -> "This night was entered by hand, so there are no readings."
+                unmeasured != null -> "$unmeasured, so there are no readings."
                 epochs.all { it.activity == null } -> "The phone reported no movement."
                 else -> null
             }
         Graph.LIGHT ->
             when {
-                entered -> "This night was entered by hand, so there are no readings."
+                unmeasured != null -> "$unmeasured, so there are no readings."
                 report.lux.all { it == null } ->
                     "The light sensor was covered, or this phone has none."
                 else -> null

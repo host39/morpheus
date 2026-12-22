@@ -219,6 +219,6 @@ private fun describeRules(alarm: Alarm): List<String> =
             1 -> "1 Snooze"
             else -> "${alarm.snoozeLimit} Snoozes"
         },
-        "Arithmetic".takeIf { alarm.challengeUse != ChallengeUse.NEVER },
+        alarm.challenge.label.takeIf { alarm.challengeUse != ChallengeUse.NEVER },
         "Awake Check".takeIf { alarm.checkAfterMinutes > 0 },
     )

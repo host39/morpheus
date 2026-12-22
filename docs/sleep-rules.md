@@ -53,7 +53,16 @@ Otherwise the alarm rings at its time, which the phone has scheduled on its own.
 
 ## Corrections
 
-The recording never changes. Corrections are stored beside it and applied to the estimate. Sleep that the user adds has an unknown depth and counts as asleep without a stage. A night entered by hand works the same way with no recording under it.
+The recording never changes. Corrections are stored beside it and applied to the estimate. Sleep that the user adds has an unknown depth and counts as asleep without a stage. A night entered by hand works the same way with no recording under it, and so does one that the app suggested from phone use.
+
+## Forgotten Nights
+
+When the user allows it, the app looks for a night that was not tracked. It reads when the screen was on during the last 24 hours, and neither which apps were used nor their content.
+
+- The suggestion is the longest time between two uses of the phone. It has at least 3 and at most 16 hours.
+- A use of up to 5 minutes with an hour of quiet on both sides counts as awake time within the period.
+
+A phone in another room looks the same as sleep. The app therefore saves nothing until the user accepts, and the night has no stages.
 
 ## Totals
 

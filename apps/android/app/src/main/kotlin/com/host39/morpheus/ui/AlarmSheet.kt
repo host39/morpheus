@@ -43,6 +43,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import com.host39.morpheus.alarm.Alarm
 import com.host39.morpheus.alarm.Alarms
+import com.host39.morpheus.alarm.ChallengeKind
 import com.host39.morpheus.alarm.ChallengeUse
 import com.host39.morpheus.alarm.Difficulty
 import com.host39.morpheus.alarm.Ring
@@ -228,18 +229,26 @@ private fun ChallengeSection(alarm: Alarm, onChange: (Alarm) -> Unit) {
             onChange(alarm.copy(challengeUse = it))
         }
         if (alarm.challengeUse == ChallengeUse.NEVER) return@Section
+        Choice("Task", ChallengeKind.entries, alarm.challenge, ChallengeKind::label) {
+            onChange(alarm.copy(challenge = it))
+        }
         Choice("Difficulty", Difficulty.entries, alarm.difficulty, Difficulty::label) {
             onChange(alarm.copy(difficulty = it))
         }
         SecondaryButton("Practice Now") { practicing = true }
-        Hint("Solve three arithmetic problems. An emergency stop is always there.")
+        Hint(
+            when (alarm.challenge) {
+                ChallengeKind.ARITHMETIC -> "Solve three problems."
+                ChallengeKind.MEMORY -> "Repeat the order in which tiles light up."
+            } + " An emergency stop is always there.",
+        )
     }
     if (practicing) {
         Dialog(
             { practicing = false },
             DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            ChallengeScreen("Practice", alarm.difficulty, onSolved = { practicing = false }) {
+            ChallengeScreen("Practice", alarm, onSolved = { practicing = false }) {
                 NightLink("End Practice") { practicing = false }
             }
         }

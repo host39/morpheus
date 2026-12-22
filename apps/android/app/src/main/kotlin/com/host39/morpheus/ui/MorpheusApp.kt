@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -32,6 +33,12 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
     val preferences by model.preferences.collectAsStateWithLifecycle()
     val lullaby by model.lullaby.collectAsStateWithLifecycle()
     val alarms by model.alarms.collectAsStateWithLifecycle()
+    val suggestion by model.suggestion.collectAsStateWithLifecycle()
+    val canReadUse by model.canReadUse.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(model) {
+        model.resume()
+        onPauseOrDispose {}
+    }
     var tab by rememberSaveable { mutableStateOf(Tab.TONIGHT) }
 
     recording?.let {
@@ -69,6 +76,13 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
                         onOpen = { model.openNight(it.night.id) },
                         onPreferences = model::savePreferences,
                     ) {
+                        suggestion?.let {
+                            SuggestedNightPanel(
+                                it,
+                                onAdd = { model.addSuggestion(it) },
+                                onDismiss = { model.dismissSuggestion(it) },
+                            )
+                        }
                         LullabyPanel(
                             preferences.lullaby,
                             lullaby,
@@ -84,7 +98,11 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
                         nights,
                         onOpen = { model.openNight(it.night.id) },
                         onAdd = model::addNight,
-                    )
+                    ) {
+                        SuggestedNightSetting(preferences.suggestsNights, canReadUse) {
+                            model.savePreferences(preferences.copy(suggestsNights = it))
+                        }
+                    }
             }
         }
     }

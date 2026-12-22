@@ -6,11 +6,15 @@ import androidx.lifecycle.viewModelScope
 import com.host39.morpheus.MorpheusApplication
 import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.domain.Correction
+import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.domain.QuietPeriod
 import com.host39.morpheus.lullaby.Lullaby
 import com.host39.morpheus.lullaby.LullabyService
 import com.host39.morpheus.night.Night
+import com.host39.morpheus.night.PhoneUse
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
+import com.host39.morpheus.night.toCorrection
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.recording.NightService
 import com.host39.morpheus.report.NightReport
@@ -20,11 +24,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class MorpheusViewModel(application: Application) : AndroidViewModel(application) {
@@ -42,6 +48,24 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
     val nights: StateFlow<List<NightSummary>?> =
         store.changes
             .map { store.listNights().map(calculator::summarize) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val phoneUse = PhoneUse(application)
+    private val usageAllowed = MutableStateFlow(phoneUse.isAllowed())
+
+    val canReadUse = usageAllowed.asStateFlow()
+
+    private val resumes = MutableStateFlow(0)
+
+    /** A night that the user may have forgotten to track. */
+    val suggestion: StateFlow<QuietPeriod?> =
+        combine(nights, preferences, resumes) { summaries, preferences, _ ->
+                if (!preferences.suggestsNights || summaries == null) return@combine null
+                phoneUse
+                    .suggestNight(summaries.map(NightSummary::night), System.currentTimeMillis())
+                    ?.takeIf { it.period.endMs > preferences.dismissedNightMs }
+            }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -66,6 +90,29 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    /** The user may come back from the Android settings, or in the morning. */
+    fun resume() {
+        usageAllowed.value = phoneUse.isAllowed()
+        resumes.update { it + 1 }
+    }
+
+    /** Adds the suggested night and opens it, so that the user can correct it. */
+    fun addSuggestion(suggestion: QuietPeriod) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val id =
+                store.addNight(
+                    suggestion.period.startMs,
+                    nap = false,
+                    suggestion.toCorrection(),
+                    NightSource.PHONE_USE,
+                )
+            openNight(id)
+        }
+    }
+
+    fun dismissSuggestion(suggestion: QuietPeriod) =
+        savePreferences(preferences.value.copy(dismissedNightMs = suggestion.period.endMs))
 
     fun openNight(id: String?) {
         openNight.value = id

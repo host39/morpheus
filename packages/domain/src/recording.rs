@@ -53,6 +53,8 @@ pub enum NightSource {
     Recorded,
     /// Only times are known, typed in by the user. There are no sensor readings.
     Manual,
+    /// Suggested from phone use and accepted by the user. There are no sensor readings.
+    PhoneUse,
 }
 
 /// The original observations of one night. Corrections never change them.

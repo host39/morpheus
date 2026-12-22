@@ -21,6 +21,8 @@ object Phone {
 
     fun setDarkTheme(dark: Boolean) = run("cmd uimode night ${if (dark) "yes" else "no"}")
 
+    fun allowUsageAccess() = run("appops set ${app.packageName} GET_USAGE_STATS allow")
+
     fun turnScreenOff() = run("input keyevent KEYCODE_SLEEP")
 
     fun unlock() {

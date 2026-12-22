@@ -42,6 +42,7 @@ fun NightsScreen(
     nights: List<NightSummary>?,
     onOpen: (NightSummary) -> Unit,
     onAdd: (startedAtMs: Long, nap: Boolean, correction: Correction) -> Unit,
+    setting: @Composable () -> Unit,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var naps by rememberSaveable { mutableStateOf(false) }
@@ -93,6 +94,7 @@ fun NightsScreen(
             SecondaryButton("Add Night By Hand", Modifier.padding(vertical = 16.dp)) {
                 adding = true
             }
+            setting()
         }
     }
     if (adding) ManualNightSheet(onAdd) { adding = false }
@@ -127,6 +129,7 @@ private fun NightRow(summary: NightSummary, span: DaySpan, onClick: () -> Unit) 
         when {
             night.source == NightSource.MANUAL && night.nap -> "Nap By Hand"
             night.source == NightSource.MANUAL -> "By Hand"
+            night.source == NightSource.PHONE_USE -> "From Phone Use"
             night.nap -> "Nap"
             else -> "Phone Only"
         }

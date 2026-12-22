@@ -110,19 +110,27 @@ class NightStore(private val helper: NightDatabase) {
     }
 
     /** Adds a night without readings. The correction holds its times. */
-    fun addNight(startedAtMs: Long, nap: Boolean, correction: Correction) {
-        val endedAtMs = requireNotNull(correction.outOfBedMs) { "A night by hand needs an end" }
-        database.transaction {
+    fun addNight(
+        startedAtMs: Long,
+        nap: Boolean,
+        correction: Correction,
+        source: NightSource = NightSource.MANUAL,
+    ): String {
+        val endedAtMs =
+            requireNotNull(correction.outOfBedMs) { "A night without readings needs an end" }
+        val id = database.transaction {
             val id =
                 insertNight(
                     nap,
-                    NightSource.MANUAL,
+                    source,
                     NightClock(startedAtMs, startElapsedMs = 0, bootCount = 0),
                     endedAtMs,
                 )
             writeReview(id, Review(correction))
+            id
         }
         notifyChange()
+        return id
     }
 
     fun saveReview(id: String, review: Review) {

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.host39.morpheus.alarm.Alarm
+import com.host39.morpheus.alarm.ChallengeKind
 import com.host39.morpheus.alarm.ChallengeUse
 import com.host39.morpheus.alarm.Outcome
 import com.host39.morpheus.alarm.PROBLEM_COUNT
@@ -79,6 +80,12 @@ class RingTest {
             waitFor("Problem 1 Of 3")
             takeScreenshot("challenge-practice")
             press("End Practice")
+            compose.onNodeWithContentDescription("Task Memory").performScrollTo().performClick()
+            compose.onNodeWithText("Practice Now").performScrollTo().performClick()
+            waitFor("Watch")
+            waitFor("Repeat")
+            takeScreenshot("challenge-memory")
+            press("End Practice")
             compose.onNodeWithText("Vibrate").performScrollTo()
             takeScreenshot("alarm-edit-sound")
             press("Save")
@@ -96,6 +103,7 @@ class RingTest {
         assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY), alarm.days)
         assertEquals(30, alarm.smartMinutes)
         assertEquals(ChallengeUse.DISMISS, alarm.challengeUse)
+        assertEquals(ChallengeKind.MEMORY, alarm.challenge)
     }
 
     @Test

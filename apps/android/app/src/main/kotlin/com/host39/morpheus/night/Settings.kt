@@ -22,6 +22,10 @@ data class Preferences(
     val graphs: List<Graph> = Graph.entries,
     val hiddenGraphs: Set<Graph> = emptySet(),
     val lullaby: Lullaby = Lullaby(),
+    /** Looks at phone use for nights that were not tracked. */
+    val suggestsNights: Boolean = false,
+    /** End of the last suggestion that the user turned down. */
+    val dismissedNightMs: Long = 0,
 )
 
 class Settings(context: Context) {
@@ -35,6 +39,8 @@ class Settings(context: Context) {
             putInt("goal_minutes", preferences.goalMinutes)
             putString("graphs", preferences.graphs.joinToString(",") { it.name })
             putStringSet("hidden_graphs", preferences.hiddenGraphs.map { it.name }.toSet())
+            putBoolean("suggests_nights", preferences.suggestsNights)
+            putLong("dismissed_night_ms", preferences.dismissedNightMs)
             with(preferences.lullaby) {
                 putString("lullaby_sound", sound.name)
                 putString("lullaby_file", file)
@@ -61,6 +67,8 @@ class Settings(context: Context) {
                     .map(Graph::valueOf)
                     .toSet(),
             lullaby = loadLullaby(defaults.lullaby),
+            suggestsNights = saved.getBoolean("suggests_nights", defaults.suggestsNights),
+            dismissedNightMs = saved.getLong("dismissed_night_ms", defaults.dismissedNightMs),
         )
     }
 
