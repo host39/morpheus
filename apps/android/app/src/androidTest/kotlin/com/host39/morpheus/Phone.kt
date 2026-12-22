@@ -25,7 +25,8 @@ object Phone {
     fun takeScreenshot(name: String) {
         val folder =
             InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
-        instrumentation.waitForIdleSync()
+        // The picture shows the screen, which is a few frames behind the app.
+        instrumentation.uiAutomation.waitForIdle(300, 5_000)
         val picture = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         File(folder).mkdirs()
         File(folder, "$name.png").outputStream().use {

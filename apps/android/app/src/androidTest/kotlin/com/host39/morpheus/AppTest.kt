@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.host39.morpheus.night.Preferences
+import com.host39.morpheus.night.Review
+import com.host39.morpheus.night.Tag
 import com.host39.morpheus.recording.NightService
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,10 +47,10 @@ class AppTest {
     @Test
     fun recordsANightFromStartToReport() {
         launch {
-            Phone.takeScreenshot("tonight-empty")
+            takeScreenshot("tonight-empty")
             press("Start Sleep")
             waitFor("Pause")
-            Phone.takeScreenshot("tracking")
+            takeScreenshot("tracking")
             Thread.sleep(RECORDING_MS)
             press("Pause")
             waitFor("Resume")
@@ -68,13 +70,13 @@ class AppTest {
         for (day in 1L..7L) store.addSampleNight(day, startMinute = 5 + (day * 7 % 20).toInt())
         launch {
             waitFor("Last Night")
-            Phone.takeScreenshot("tonight")
+            takeScreenshot("tonight")
             press("Nights")
-            Phone.takeScreenshot("nights")
+            takeScreenshot("nights")
             press("Tonight")
             press("Last Night")
             waitFor("Regularity")
-            Phone.takeScreenshot("night-score")
+            takeScreenshot("night-score")
 
             val hypnogram = compose.onNodeWithContentDescription("Hypnogram", substring = true)
             hypnogram.performScrollTo().performTouchInput { click() }
@@ -91,19 +93,19 @@ class AppTest {
                     .size,
             )
             compose.onNodeWithText("Phases").performScrollTo()
-            Phone.takeScreenshot("night-stages")
+            takeScreenshot("night-stages")
             compose
                 .onNodeWithContentDescription("Light through the night", substring = true)
                 .performScrollTo()
-            Phone.takeScreenshot("night-measured")
+            takeScreenshot("night-measured")
 
             compose.onNodeWithText("Workout").performScrollTo()
             press("Workout")
             compose.onNodeWithText("Review And Correct").performScrollTo()
-            Phone.takeScreenshot("night-review")
+            takeScreenshot("night-review")
             press("Review And Correct")
             waitFor("Into Bed")
-            Phone.takeScreenshot("correction")
+            takeScreenshot("correction")
             compose.onNodeWithContentDescription("Into Bed Earlier Or Less").performClick()
             waitFor("Into Bed (Edited)")
             press("Save")
@@ -123,14 +125,47 @@ class AppTest {
         for (day in 1L..6L) store.addSampleNight(day)
         launch {
             waitFor("Last Night")
-            Phone.takeScreenshot("light-tonight")
+            takeScreenshot("light-tonight")
             press("Last Night")
             waitFor("Regularity")
-            Phone.takeScreenshot("light-night-score")
+            takeScreenshot("light-night-score")
             compose
                 .onNodeWithContentDescription("Movement through the night", substring = true)
                 .performScrollTo()
-            Phone.takeScreenshot("light-night-graphs")
+            takeScreenshot("light-night-graphs")
+        }
+    }
+
+    @Test
+    fun comparesNights() {
+        for (day in 1L..12L) {
+            if (day == 4L) continue
+            store.addSampleNight(day, startMinute = (day * 17 % 45).toInt())
+        }
+        val tagged = store.listNights()[2]
+        store.saveReview(tagged.id, Review(tags = setOf(Tag.ALCOHOL)))
+        launch {
+            press("Trends")
+            waitFor("Averages of 6 Nights")
+            takeScreenshot("trends")
+            compose
+                .onNodeWithContentDescription("Sleep Per Day for 6 of 7 days", substring = true)
+                .performScrollTo()
+                .performTouchInput { click() }
+            waitFor("In Bed")
+            compose
+                .onNodeWithContentDescription("Efficiency for", substring = true)
+                .performScrollTo()
+            takeScreenshot("trends-charts")
+            compose.onNodeWithText("Alcohol").performScrollTo().performClick()
+            waitFor("Averages of 1 Night")
+            press("Alcohol")
+            press("30 Days")
+            waitFor("Averages of 11 Nights")
+            compose
+                .onNodeWithContentDescription("Efficiency for", substring = true)
+                .performScrollTo()
+            takeScreenshot("trends-month")
         }
     }
 
@@ -140,7 +175,7 @@ class AppTest {
             press("Nights")
             press("Add By Hand")
             waitFor("Add Night By Hand")
-            Phone.takeScreenshot("by-hand")
+            takeScreenshot("by-hand")
             compose.onNodeWithText("Add Night").performClick()
             waitFor("By Hand", substring = true)
             compose.onNodeWithText("7h 40m").performClick()
@@ -158,6 +193,11 @@ class AppTest {
             waitFor("Start Sleep")
             check()
         }
+    }
+
+    private fun takeScreenshot(name: String) {
+        compose.waitForIdle()
+        Phone.takeScreenshot(name)
     }
 
     private fun press(text: String) {

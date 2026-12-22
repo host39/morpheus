@@ -102,14 +102,16 @@ object MorpheusTheme {
 }
 
 @OptIn(ExperimentalTextApi::class)
-private fun nunito(weight: FontWeight): Font =
-    Font(
-        R.font.nunito,
-        weight,
-        variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+private fun family(font: Int, vararg weights: FontWeight): FontFamily =
+    FontFamily(
+        weights.map {
+            val settings = FontVariation.Settings(FontVariation.weight(it.weight))
+            Font(font, it, variationSettings = settings)
+        },
     )
 
-private val Headings = FontFamily(nunito(FontWeight.Bold), nunito(FontWeight.ExtraBold))
+private val Headings = family(R.font.nunito, FontWeight.ExtraBold)
+private val Body = family(R.font.inter, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold)
 
 private fun heading(size: Int): TextStyle =
     TextStyle(
@@ -120,13 +122,21 @@ private fun heading(size: Int): TextStyle =
     )
 
 private val MorpheusTypography =
-    Typography(
-        displayLarge = heading(84),
-        displayMedium = heading(52),
-        headlineLarge = heading(30),
-        headlineSmall = heading(24),
-        titleLarge = heading(20),
-    )
+    with(Typography()) {
+        copy(
+            displayLarge = heading(84),
+            displayMedium = heading(52),
+            headlineLarge = heading(30),
+            headlineSmall = heading(24),
+            titleLarge = heading(20),
+            bodyLarge = bodyLarge.copy(fontFamily = Body, letterSpacing = 0.sp),
+            bodyMedium = bodyMedium.copy(fontFamily = Body, letterSpacing = 0.sp),
+            bodySmall = bodySmall.copy(fontFamily = Body, letterSpacing = 0.sp),
+            labelLarge = labelLarge.copy(fontFamily = Body, letterSpacing = 0.sp),
+            labelMedium = labelMedium.copy(fontFamily = Body, letterSpacing = 0.sp),
+            labelSmall = labelSmall.copy(fontFamily = Body, letterSpacing = 0.sp),
+        )
+    }
 
 private val MorpheusShapes =
     Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(16.dp))

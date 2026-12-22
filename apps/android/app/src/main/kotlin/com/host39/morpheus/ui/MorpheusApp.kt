@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 private enum class Tab(val label: String) {
     TONIGHT("Tonight"),
     NIGHTS("Nights"),
+    TRENDS("Trends"),
 }
 
 @Composable
@@ -69,6 +70,7 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
                         onOpen = { model.openNight(it.night.id) },
                         onPreferences = model::savePreferences,
                     )
+                tab == Tab.TRENDS -> TrendsScreen(nights.orEmpty(), preferences.goalMinutes)
                 else ->
                     NightsScreen(
                         nights,

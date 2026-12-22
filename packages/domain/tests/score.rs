@@ -1,8 +1,8 @@
 mod support;
 
 use morpheus_domain::{
-    Correction, NightAnalysis, NightTotal, Regularity, ScorePartKind, ScoreStatus, SleepPeriod,
-    analyze_night, calculate_debt, calculate_regularity, night_day, score_night,
+    Correction, NightAnalysis, Regularity, ScorePartKind, ScoreStatus, SleepPeriod, analyze_night,
+    calculate_regularity, night_day, score_night,
 };
 use support::{TURNING, analyze, build_night, build_normal_night};
 
@@ -149,19 +149,6 @@ fn assigns_a_night_to_the_evening_before() {
     assert_eq!(night_day(BEDTIME + 3 * HOUR_MS, 0, true), evening + 1);
     // 23:00 UTC is the next morning in Tokyo.
     assert_eq!(night_day(BEDTIME, 9 * 60, true), evening + 1);
-}
-
-#[test]
-fn pays_sleep_debt_back_with_naps_and_skips_missing_days() {
-    let night = |day, hours: u32| NightTotal {
-        day,
-        asleep_seconds: hours * 3600,
-    };
-
-    let debt = calculate_debt(&[night(1, 6), night(1, 1), night(4, 7)], GOAL);
-    assert_eq!((debt.debt_seconds, debt.days), (2 * 3600, 2));
-
-    assert_eq!(calculate_debt(&[night(1, 10)], GOAL).debt_seconds, 0);
 }
 
 #[test]

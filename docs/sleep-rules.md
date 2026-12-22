@@ -51,6 +51,7 @@ The recording never changes. Corrections are stored beside it and applied to the
 - An **awakening** is one minute or longer awake between falling asleep and the last sleep.
 - A **night belongs to the evening before it**: the day of its start time minus 12 hours. A nap belongs to the day it started.
 - **Sleep debt** is the goal times the days with a recording, minus all sleep on those days including naps, and never below zero. Days without a recording are left out.
+- **Averages** over a week or more cover nights and leave naps out. Clock times count from noon, so bedtimes before and after midnight average correctly.
 
 ## Regularity
 
