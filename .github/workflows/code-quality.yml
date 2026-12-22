@@ -18,9 +18,22 @@ jobs:
   rust:
     name: Rust
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       CARGO_TERM_COLOR: always
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_DB: morpheus
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d morpheus"
+          --health-interval 2s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,11 +52,35 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
+      - name: Run Clippy on the server without its API documentation
+        run: cargo clippy -p morpheus-api --all-targets --no-default-features --locked -- -D warnings
+
       - name: Check import paths
         run: bash scripts/lint-rust-imports.sh
 
+      - name: Check dependencies between crates
+        run: node scripts/boundaries.mjs
+
       - name: Run tests
         run: cargo test --workspace --locked
+
+      - name: Run the tests that need a database
+        run: |
+          cp apps/api/.env.sample apps/api/.env.local
+          make test-server
+
+  image:
+    name: Server image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build, start, back up and restore
+        run: bash scripts/test-deployment.sh
 
   markdown:
     name: Markdown

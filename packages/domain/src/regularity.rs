@@ -20,6 +20,7 @@ const MINUTE_EPOCHS: usize = 2;
 /// One analyzed night or nap in time. The offset is the one at waking up, so a night in which the
 /// clocks change is compared by the clock of its morning.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SleepPeriod {
     pub started_at_ms: i64,
@@ -29,6 +30,7 @@ pub struct SleepPeriod {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Regularity {
     /// Sleep Regularity Index. 100 is the same schedule every day, 0 is no pattern at all.

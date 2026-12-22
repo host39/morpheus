@@ -10,6 +10,7 @@ const CORRECTION_CONFIDENCE: u8 = 100;
 
 /// A stretch the user marked awake, or asleep where the estimate said awake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct AwakeEdit {
     pub interval: Interval,
@@ -19,7 +20,7 @@ pub struct AwakeEdit {
 /// What the user changed. Every time is elapsed milliseconds since the recording started and can
 /// be negative when the user went to bed before pressing start. `None` keeps the estimate.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Correction {
     pub into_bed_ms: Option<i64>,

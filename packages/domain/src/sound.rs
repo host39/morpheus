@@ -64,6 +64,7 @@ const KIND_RULES: [KindRule; 3] = [
 
 /// About one second of a recognized sound, `at_ms` after the recording started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HeardSound {
     pub at_ms: i64,
@@ -75,6 +76,7 @@ pub struct HeardSound {
 /// Level in one epoch, in dB below the loudest sound the microphone can report. Microphones are
 /// not calibrated, so levels compare only within a night.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NoiseLevel {
     pub mean: f32,
@@ -144,6 +146,7 @@ impl Background {
 
 /// Seconds of the same kind that belong together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SoundEvent {
     pub kind: SoundKind,
@@ -154,6 +157,7 @@ pub struct SoundEvent {
 
 /// What was heard in a night. A partner, a pet or a television sounds the same as the user.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SoundReport {
     /// Average level of each epoch in dB above the quietest one. `None` without a microphone.

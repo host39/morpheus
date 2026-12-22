@@ -1,0 +1,18 @@
+[package]
+name = "morpheus-contracts"
+description = "Transport DTOs of the API, described in OpenAPI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+morpheus-domain = { workspace = true }
+morpheus-records = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+utoipa = { workspace = true, features = ["uuid"] }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

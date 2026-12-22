@@ -1,0 +1,32 @@
+[package]
+name = "morpheus-database"
+description = "Postgres client, migrations, and sqlx repository implementations."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+jiff = { workspace = true }
+morpheus-core = { workspace = true }
+morpheus-logger = { workspace = true }
+morpheus-records = { workspace = true }
+rsauth = { workspace = true, features = ["migrate"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = [
+  "json",
+  "macros",
+  "migrate",
+  "postgres",
+  "runtime-tokio",
+  "tls-rustls-aws-lc-rs",
+  "uuid",
+] }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

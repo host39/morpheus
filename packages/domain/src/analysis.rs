@@ -15,6 +15,7 @@ pub const ANALYSIS_VERSION: u32 = 1;
 
 /// The estimate for one night, after the user's corrections.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NightAnalysis {
     pub version: u32,
