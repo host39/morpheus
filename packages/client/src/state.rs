@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use morpheus_records::{Body, Kind};
 use rsauth::base64url;
@@ -7,6 +7,7 @@ use serde_json::value::RawValue;
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
+use crate::encryption::Encryption;
 use crate::error::ClientError;
 use crate::phone::Phone;
 
@@ -51,6 +52,12 @@ pub(crate) struct State {
     pub cursor: Option<String>,
     pub exchanged: BTreeMap<Key, Exchanged>,
     pub conflicts: BTreeMap<Key, Refused>,
+    /// Records of the server that no key of this phone opens.
+    pub unreadable: BTreeSet<Key>,
+    pub encryption: Encryption,
+    /// The highest epoch that the vault of the account ever had here, or zero without a vault.
+    /// A server that shows an older vault, or none, has to prove it.
+    pub epoch: i64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -58,6 +65,9 @@ struct Saved {
     cursor: Option<String>,
     exchanged: Vec<(Kind, Uuid, i64, Digest)>,
     conflicts: Vec<(Kind, Uuid, i64, Option<Box<RawValue>>)>,
+    unreadable: BTreeSet<Key>,
+    encryption: Encryption,
+    epoch: i64,
 }
 
 impl State {
@@ -85,6 +95,9 @@ impl State {
                 })
                 .collect::<Result<_, serde_json::Error>>()
                 .map_err(|_| ClientError::NotUnderstood)?,
+            unreadable: self.unreadable.clone(),
+            encryption: self.encryption,
+            epoch: self.epoch,
         };
         let text = serde_json::to_string(&saved).map_err(|_| ClientError::NotUnderstood)?;
         Ok(phone.save_state(text)?)
@@ -111,7 +124,19 @@ impl State {
                 .map(|(kind, id, revision, digest)| ((kind, id), Exchanged { revision, digest }))
                 .collect(),
             conflicts,
+            unreadable: saved.unreadable,
+            encryption: saved.encryption,
+            epoch: saved.epoch,
         })
+    }
+
+    /// Forgets the records of the server, but not what is known about its vault.
+    pub(crate) fn start_over(&mut self) {
+        *self = Self {
+            encryption: self.encryption,
+            epoch: self.epoch,
+            ..Self::default()
+        };
     }
 
     /// Digest of what the server is known to hold.

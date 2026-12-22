@@ -9,11 +9,11 @@ use morpheus_domain::{
     build_trend_point, compare_days, report_night,
 };
 use morpheus_records::{
-    Alarm, Body, Kind, Night, Record, Ring, SETTINGS_ID, Tag, VersionedRecording,
+    Alarm, Body, Content, Kind, Night, Record, Ring, SETTINGS_ID, Tag, VersionedRecording,
 };
 use uuid::Uuid;
 
-use crate::domains::records::{NightEntry, RecordRepository};
+use crate::domains::records::{NightEntry, RecordReader};
 use crate::domains::reports::entities::{
     Account, AlarmHistory, MeasuredNight, NightDetail, NightOverview, NightPage, Trends,
 };
@@ -31,11 +31,11 @@ pub const DEFAULT_GOAL_MINUTES: u16 = 8 * 60;
 const RECORDINGS_AT_ONCE: usize = 32;
 
 pub struct ReportService {
-    repository: Arc<dyn RecordRepository>,
+    repository: Arc<dyn RecordReader>,
 }
 
 impl ReportService {
-    pub fn new(repository: Arc<dyn RecordRepository>) -> Self {
+    pub fn new(repository: Arc<dyn RecordReader>) -> Self {
         Self { repository }
     }
 
@@ -139,7 +139,7 @@ impl ReportService {
     pub async fn describe_night(&self, user_id: Uuid, id: Uuid) -> DomainResult<NightDetail> {
         let Some(Record {
             revision,
-            body: Some(Body::Night(night)),
+            body: Some(Content::Plain(Body::Night(night))),
             ..
         }) = self.repository.find(user_id, Kind::Night, id).await?
         else {
@@ -288,7 +288,7 @@ impl ReportService {
                 .find(user_id, Kind::Alarm, ring.alarm_id)
                 .await?;
             let alarm = match found.and_then(|record| record.body) {
-                Some(Body::Alarm(alarm)) => Some(alarm),
+                Some(Content::Plain(Body::Alarm(alarm))) => Some(alarm),
                 _ => None,
             };
             alarms.insert(ring.alarm_id, alarm);
@@ -334,7 +334,7 @@ impl ReportService {
             .find(user_id, Kind::Settings, SETTINGS_ID)
             .await?;
         Ok(match settings.and_then(|settings| settings.body) {
-            Some(Body::Settings(settings)) => settings.goal_minutes,
+            Some(Content::Plain(Body::Settings(settings))) => settings.goal_minutes,
             _ => DEFAULT_GOAL_MINUTES,
         })
     }

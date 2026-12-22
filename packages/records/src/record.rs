@@ -8,6 +8,7 @@ use crate::{
     alarm::{Alarm, Ring},
     limits::Invalid,
     night::{Night, VersionedRecording},
+    sealed::Content,
     settings::Settings,
 };
 
@@ -128,5 +129,5 @@ pub struct Record {
     /// Grows with every change in the account.
     pub revision: i64,
     /// `None` marks a deleted record, so that every device learns about it.
-    pub body: Option<Body>,
+    pub body: Option<Content>,
 }

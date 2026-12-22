@@ -228,3 +228,22 @@ async fn a_search_looks_at_notes_and_tags(db: DbPool) {
     let empty = search("text=%20").await;
     assert_eq!(empty.status, StatusCode::BAD_REQUEST);
 }
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn the_server_calculates_nothing_for_an_encrypted_account(db: DbPool) {
+    let phone = sign_up(db).await;
+    phone.sync(None, &everything()).await;
+    phone.encrypt().await;
+    for uri in [
+        "/api/v1/account",
+        "/api/v1/nights?from=2025-12-22&to=2025-12-22",
+        "/api/v1/nights/search?text=dream",
+        "/api/v1/nights/0b0e7f6e-6c1d-4c57-9d5e-4b7f6c1f2a01",
+        "/api/v1/trends?from=2025-12-22&to=2025-12-22",
+    ] {
+        let refused = phone.get(uri).await;
+        assert_eq!(refused.status, StatusCode::CONFLICT, "{uri}");
+        assert_eq!(refused.body["code"], "ACCOUNT_ENCRYPTED", "{uri}");
+    }
+}

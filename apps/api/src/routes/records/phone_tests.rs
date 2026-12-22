@@ -31,6 +31,8 @@ struct Network {
     app: Router,
     runtime: Handle,
     accident: Mutex<Option<Accident>>,
+    /// Requests that still work before the connection breaks, if it does.
+    left: Mutex<Option<usize>>,
 }
 
 impl Network {
@@ -39,10 +41,11 @@ impl Network {
             app,
             runtime: Handle::current(),
             accident: Mutex::default(),
+            left: Mutex::default(),
         }
     }
 
-    /// Runs `accident` once the server has handled the next request. If that returns true, the
+    /// Runs `accident` once the server has handled the next exchange of records. If that returns true, the
     /// answer gets lost.
     fn plan(&self, accident: impl FnOnce() -> bool + Send + 'static) {
         *self.accident.lock().expect("lock") = Some(Box::new(accident));
@@ -51,9 +54,23 @@ impl Network {
 
 impl Server for Network {
     fn send(&self, request: Request) -> Result<Answer, Unreachable> {
+        let lost = || Unreachable::Failed {
+            reason: "connection reset".to_owned(),
+        };
+        // The server handles the last request before the break, but nobody hears about it.
+        let breaks = match &mut *self.left.lock().expect("lock") {
+            Some(0) => return Err(lost()),
+            Some(left) => {
+                *left -= 1;
+                *left == 0
+            }
+            None => false,
+        };
+        let exchanges = request.path.ends_with("/v1/sync");
         let method = match request.method {
             Method::Get => "GET",
             Method::Post => "POST",
+            Method::Patch => "PATCH",
         };
         let mut builder = HttpRequest::builder()
             .method(method)
@@ -68,11 +85,12 @@ impl Server for Network {
         let response = self
             .runtime
             .block_on(crate::helpers::testing::send(self.app.clone(), request));
-        let accident = self.accident.lock().expect("lock").take();
-        if accident.is_some_and(|accident| accident()) {
-            return Err(Unreachable::Failed {
-                reason: "connection reset".to_owned(),
-            });
+        let accident = match exchanges {
+            true => self.accident.lock().expect("lock").take(),
+            false => None,
+        };
+        if accident.is_some_and(|accident| accident()) || breaks {
+            return Err(lost());
         }
         Ok(Answer {
             status: response.status.as_u16(),
@@ -88,6 +106,7 @@ struct Storage {
     on: Vec<Uuid>,
     settings_touched: bool,
     state: Option<String>,
+    key: Option<String>,
 }
 
 struct Pocket(Mutex<Storage>);
@@ -136,6 +155,15 @@ impl Phone for Pocket {
 
     fn save_state(&self, state: String) -> Result<(), PhoneError> {
         self.lock().state = Some(state);
+        Ok(())
+    }
+
+    fn load_key(&self) -> Result<Option<String>, PhoneError> {
+        Ok(self.lock().key.clone())
+    }
+
+    fn save_key(&self, key: Option<String>) -> Result<(), PhoneError> {
+        self.lock().key = key;
         Ok(())
     }
 
@@ -636,3 +664,6 @@ async fn phones_always_agree_in_the_end(db: DbPool) {
     })
     .await;
 }
+
+#[path = "encryption_tests.rs"]
+mod encryption_tests;

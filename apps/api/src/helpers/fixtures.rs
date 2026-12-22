@@ -1,5 +1,7 @@
 //! Records of one account as a phone sends them.
 
+use morpheus_records::{Body, Content};
+use rsauth::vault::{Keys, OsRandom};
 use serde_json::{Value, json};
 
 pub const NIGHT: &str = "0b0e7f6e-6c1d-4c57-9d5e-4b7f6c1f2a01";
@@ -10,6 +12,17 @@ pub const SETTINGS: &str = "00000000-0000-0000-0000-000000000000";
 
 pub fn change(kind: &str, id: &str, base: Option<i64>, body: Value) -> Value {
     json!({ "kind": kind, "id": id, "base": base, "body": body })
+}
+
+/// The same change with an encrypted body.
+pub fn seal(mut change: Value, keys: &Keys) -> Value {
+    let kind = change["kind"].as_str().and_then(|kind| kind.parse().ok());
+    let id = change["id"].as_str().and_then(|id| id.parse().ok());
+    let (kind, id) = kind.zip(id).expect("a kind and an id");
+    let body = Body::read(kind, &change["body"].to_string()).expect("valid");
+    let content = Content::seal(&body, id, keys, &mut OsRandom).expect("sealed");
+    change["body"] = json!(content);
+    change
 }
 
 /// Eight hours in Berlin from the evening of 22 December 2025.

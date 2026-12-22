@@ -49,6 +49,17 @@ pub struct SyncResult {
     /// Changes of other devices, the oldest first.
     pub changes: Vec<Record>,
     pub more: bool,
+    /// Whether records are left that the current key did not encrypt.
+    pub outdated: bool,
+}
+
+/// Everything in an account but its recordings, a page at a time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordPage {
+    pub cursor: Cursor,
+    /// Changes after the cursor of the request, the oldest first.
+    pub records: Vec<Record>,
+    pub more: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

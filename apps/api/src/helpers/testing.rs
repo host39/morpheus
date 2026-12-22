@@ -14,6 +14,7 @@ use morpheus_database::{DbConfig, DbPool, DbSsl, SqlxRecordRepository};
 use rsauth::base64url::{decode, encode};
 use rsauth::opaque::{Login, Registration};
 use rsauth::testing::Fakes;
+use rsauth::vault::{Keys, OsRandom, RecoveryKey, new_id};
 use rsauth::{AuthConfig, RsAuth};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -80,6 +81,7 @@ pub async fn app_on(db: DbPool) -> Router {
     variables.insert("AUTH_SETUP_TOKEN".to_owned(), SETUP_TOKEN.to_owned());
     variables.insert("AUTH_REGISTRATION".to_owned(), "open".to_owned());
     variables.insert("AUTH_ACCESS_TOKENS".to_owned(), "true".to_owned());
+    variables.insert("AUTH_VAULT".to_owned(), "true".to_owned());
     let settings = AuthConfig::parse(&variables).expect("valid auth config");
     let auth = RsAuth::builder()
         .pool(db.clone())
@@ -222,6 +224,25 @@ impl Device {
             .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
             .expect("request");
         send(self.app.clone(), request).await
+    }
+
+    /// Turns encryption on as a phone does. The account has nothing stored yet.
+    pub async fn encrypt(&self) -> Keys {
+        let keys = Keys::generate(&mut OsRandom);
+        let recovery_key = RecoveryKey::generate(&mut OsRandom);
+        let slot = keys
+            .recovery(
+                &mut OsRandom,
+                &new_id(&mut OsRandom),
+                "Recovery Key",
+                &recovery_key,
+            )
+            .expect("wrapped");
+        let vault = keys.create(vec![slot], 1).expect("sealed");
+        let vault = serde_json::to_value(vault).expect("json");
+        let created = self.call("POST", "/api/auth/vault", Some(&vault)).await;
+        assert!(created.status.is_success(), "{}", created.text);
+        keys
     }
 
     /// The same calls with an access token that can read, and the id to revoke it.

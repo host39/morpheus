@@ -7,8 +7,8 @@ pub mod ports;
 pub mod shared;
 
 pub use crate::domains::records::{
-    Accepted, Cursor, MAX_CHANGES, MAX_PULL, NightEntry, RecordRepository, RecordService,
-    SyncResult,
+    Accepted, Cursor, MAX_CHANGES, MAX_PULL, NightEntry, RecordPage, RecordReader,
+    RecordRepository, RecordService, SyncResult,
 };
 pub use crate::domains::reports::{
     Account, AlarmHistory, DEFAULT_GOAL_MINUTES, MAX_ALARM_DAYS, MAX_FOUND, MAX_LISTED_DAYS,

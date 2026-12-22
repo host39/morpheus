@@ -27,6 +27,7 @@ morpheus-database = { workspace = true }
 morpheus-domain = { workspace = true, features = ["schemars"] }
 morpheus-logger = { workspace = true }
 morpheus-middleware = { workspace = true }
+morpheus-presenter = { workspace = true }
 morpheus-records = { workspace = true, features = ["schemars"] }
 rmcp = { workspace = true, features = ["macros", "server", "transport-streamable-http-server"] }
 rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres"] }
@@ -47,7 +48,7 @@ uuid = { workspace = true }
 [dev-dependencies]
 http-body-util = { workspace = true }
 morpheus-client = { workspace = true }
-rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres", "testing"] }
+rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres", "testing", "vault-os"] }
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 
 [lints]

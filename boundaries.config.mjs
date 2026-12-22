@@ -25,9 +25,10 @@ export default {
     {
       name: "records-are-pure",
       severity: "error",
-      comment: "packages/records is shared by the phone and the server: no IO",
+      comment: "packages/records is shared by the phone, the server and the browser: no IO",
       from: "morpheus-records",
-      to: [...FRAMEWORKS, ...SERVER, "morpheus-client"],
+      // The encryption of a record comes from rsauth.
+      to: [...FRAMEWORKS.filter((name) => name !== "rsauth"), ...SERVER, "morpheus-client"],
     },
     {
       name: "client-has-ports",

@@ -1,10 +1,11 @@
 use async_trait::async_trait;
 use jiff::civil::Date;
 use morpheus_core::{
-    Accepted, Cursor, DomainError, DomainResult, NightEntry, RecordRepository, SyncResult,
+    Accepted, Cursor, DomainError, DomainResult, NightEntry, RecordPage, RecordReader,
+    RecordRepository, SyncResult,
 };
 use morpheus_records::{
-    Body, Change, Decision, Kind, Record, Ring, Tag, VersionedRecording, decide,
+    Body, Change, Content, Decision, Kind, Record, Ring, Tag, VersionedRecording, decide,
 };
 use sqlx::types::Json;
 use sqlx::{FromRow, PgConnection};
@@ -40,7 +41,7 @@ impl Row {
             revision: self.revision,
             body: self
                 .body
-                .map(|body| Body::read(kind, &body).map_err(unreadable))
+                .map(|body| Content::read(kind, &body).map_err(unreadable))
                 .transpose()?,
         })
     }
@@ -55,7 +56,7 @@ fn read_night(row: Row) -> DomainResult<NightEntry> {
         Record {
             id,
             revision,
-            body: Some(Body::Night(night)),
+            body: Some(Content::Plain(Body::Night(night))),
             ..
         } => Ok(NightEntry {
             id,
@@ -71,95 +72,7 @@ fn sync_failed(error: sqlx::Error) -> DomainError {
 }
 
 #[async_trait]
-impl RecordRepository for SqlxRecordRepository {
-    async fn sync(
-        &self,
-        user_id: Uuid,
-        cursor: Option<Cursor>,
-        changes: &[Change],
-        limit: usize,
-    ) -> DomainResult<SyncResult> {
-        let mut transaction = self.pool.begin().await.map_err(sync_failed)?;
-        let start = lock_history(&mut transaction, user_id).await?;
-        let seen = match cursor {
-            None => 0,
-            Some(cursor)
-                if cursor.history == start.history
-                    && (0..=start.revision).contains(&cursor.revision) =>
-            {
-                cursor.revision
-            }
-            Some(_) => {
-                return Err(DomainError::conflict(
-                    "The records on this server start over. Sync again without a cursor.",
-                    "CURSOR_UNKNOWN",
-                ));
-            }
-        };
-
-        let mut writer = Writer {
-            connection: &mut transaction,
-            user_id,
-            revision: start.revision,
-            accepted: Vec::with_capacity(changes.len()),
-            conflicts: Vec::new(),
-        };
-        for change in changes {
-            writer.apply(change).await?;
-        }
-        let Writer {
-            revision,
-            accepted,
-            conflicts,
-            ..
-        } = writer;
-
-        // The device knows what it just sent, so it only gets what was there before.
-        let mut rows = sqlx::query_as::<_, Row>(
-            "SELECT kind, id, revision, body::text AS body FROM records
-             WHERE user_id = $1 AND revision > $2 AND revision <= $3
-             ORDER BY revision LIMIT $4",
-        )
-        .bind(user_id)
-        .bind(seen)
-        .bind(start.revision)
-        .bind(limit as i64 + 1)
-        .fetch_all(&mut *transaction)
-        .await
-        .map_err(sync_failed)?;
-        let more = rows.len() > limit;
-        rows.truncate(limit);
-        let changes = rows
-            .into_iter()
-            .map(Row::read)
-            .collect::<DomainResult<Vec<_>>>()?;
-
-        if revision > start.revision {
-            sqlx::query("UPDATE histories SET revision = $2 WHERE user_id = $1")
-                .bind(user_id)
-                .bind(revision)
-                .execute(&mut *transaction)
-                .await
-                .map_err(sync_failed)?;
-        }
-        transaction.commit().await.map_err(sync_failed)?;
-
-        let reached = match changes.last() {
-            Some(last) if more => last.revision,
-            _ => revision,
-        };
-        Ok(SyncResult {
-            cursor: Cursor {
-                history: start.history,
-                revision: reached,
-            },
-            accepted,
-            conflicts,
-            changes,
-            more,
-        })
-    }
-
+impl RecordReader for SqlxRecordRepository {
     async fn list_nights(
         &self,
         user_id: Uuid,
@@ -236,7 +149,8 @@ impl RecordRepository for SqlxRecordRepository {
     ) -> DomainResult<Vec<(Uuid, VersionedRecording)>> {
         let rows = sqlx::query_as::<_, Row>(
             "SELECT kind, id, revision, body::text AS body FROM records
-             WHERE user_id = $1 AND kind = 'recording' AND id = ANY($2) AND body IS NOT NULL",
+             WHERE user_id = $1 AND kind = 'recording' AND id = ANY($2) AND body IS NOT NULL
+               AND kid IS NULL",
         )
         .bind(user_id)
         .bind(night_ids)
@@ -247,7 +161,7 @@ impl RecordRepository for SqlxRecordRepository {
             .map(|row| match row.read()? {
                 Record {
                     id,
-                    body: Some(Body::Recording(recording)),
+                    body: Some(Content::Plain(Body::Recording(recording))),
                     ..
                 } => Ok((id, recording)),
                 _ => Err(unreadable("a recording without readings")),
@@ -270,7 +184,7 @@ impl RecordRepository for SqlxRecordRepository {
         .map_err(|error| DomainError::internal("database.records.list-rings.failed", error))?;
         rows.into_iter()
             .map(|row| match row.read()?.body {
-                Some(Body::Ring(ring)) => Ok(ring),
+                Some(Content::Plain(Body::Ring(ring))) => Ok(ring),
                 _ => Err(unreadable("a ring without its times")),
             })
             .collect()
@@ -299,6 +213,168 @@ impl RecordRepository for SqlxRecordRepository {
         .await
         .map_err(|error| DomainError::internal("database.records.find.failed", error))?;
         row.map(Row::read).transpose()
+    }
+}
+
+#[async_trait]
+impl RecordRepository for SqlxRecordRepository {
+    async fn sync(
+        &self,
+        user_id: Uuid,
+        cursor: Option<Cursor>,
+        changes: &[Change],
+        kid: Option<&str>,
+        limit: usize,
+    ) -> DomainResult<SyncResult> {
+        let mut transaction = self.pool.begin().await.map_err(sync_failed)?;
+        let start = lock_history(&mut transaction, user_id).await?;
+        let seen = find_seen(cursor, start)?;
+
+        let mut writer = Writer {
+            connection: &mut transaction,
+            user_id,
+            revision: start.revision,
+            accepted: Vec::with_capacity(changes.len()),
+            conflicts: Vec::new(),
+        };
+        for change in changes {
+            writer.apply(change).await?;
+        }
+        let Writer {
+            revision,
+            accepted,
+            conflicts,
+            ..
+        } = writer;
+
+        // The device knows what it just sent, so it only gets what was there before.
+        let mut rows = sqlx::query_as::<_, Row>(
+            "SELECT kind, id, revision, body::text AS body FROM records
+             WHERE user_id = $1 AND revision > $2 AND revision <= $3
+             ORDER BY revision LIMIT $4",
+        )
+        .bind(user_id)
+        .bind(seen)
+        .bind(start.revision)
+        .bind(limit as i64 + 1)
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(sync_failed)?;
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        let changes = rows
+            .into_iter()
+            .map(Row::read)
+            .collect::<DomainResult<Vec<_>>>()?;
+
+        if revision > start.revision {
+            sqlx::query("UPDATE histories SET revision = $2 WHERE user_id = $1")
+                .bind(user_id)
+                .bind(revision)
+                .execute(&mut *transaction)
+                .await
+                .map_err(sync_failed)?;
+        }
+        let outdated = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM records
+             WHERE user_id = $1 AND body IS NOT NULL AND kid IS DISTINCT FROM $2)",
+        )
+        .bind(user_id)
+        .bind(kid)
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(sync_failed)?;
+        transaction.commit().await.map_err(sync_failed)?;
+
+        let reached = match changes.last() {
+            Some(last) if more => last.revision,
+            _ => revision,
+        };
+        Ok(SyncResult {
+            cursor: Cursor {
+                history: start.history,
+                revision: reached,
+            },
+            accepted,
+            conflicts,
+            changes,
+            more,
+            outdated,
+        })
+    }
+
+    async fn list_changes(
+        &self,
+        user_id: Uuid,
+        cursor: Option<Cursor>,
+        limit: usize,
+    ) -> DomainResult<RecordPage> {
+        let failed = |error| DomainError::internal("database.records.list-changes.failed", error);
+        let latest: Option<(Uuid, i64)> =
+            sqlx::query_as("SELECT id, revision FROM histories WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(failed)?;
+        let latest = match latest {
+            Some((history, revision)) => Cursor { history, revision },
+            // Fits no history that begins later.
+            None => Cursor {
+                history: Uuid::nil(),
+                revision: 0,
+            },
+        };
+        let mut rows = sqlx::query_as::<_, Row>(
+            "SELECT kind, id, revision, body::text AS body FROM records
+             WHERE user_id = $1 AND kind <> 'recording' AND revision > $2 AND revision <= $3
+             ORDER BY revision LIMIT $4",
+        )
+        .bind(user_id)
+        .bind(find_seen(cursor, latest)?)
+        .bind(latest.revision)
+        .bind(limit as i64 + 1)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failed)?;
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        Ok(RecordPage {
+            cursor: Cursor {
+                history: latest.history,
+                revision: match rows.last() {
+                    Some(last) if more => last.revision,
+                    _ => latest.revision,
+                },
+            },
+            records: rows
+                .into_iter()
+                .map(Row::read)
+                .collect::<DomainResult<_>>()?,
+            more,
+        })
+    }
+
+    async fn list_outdated(
+        &self,
+        user_id: Uuid,
+        kid: Option<&str>,
+        revision: i64,
+        limit: usize,
+    ) -> DomainResult<Vec<Record>> {
+        let rows = sqlx::query_as::<_, Row>(
+            "SELECT kind, id, revision, body::text AS body FROM records
+             WHERE user_id = $1 AND revision > $2 AND body IS NOT NULL
+               AND kid IS DISTINCT FROM $3
+             ORDER BY revision LIMIT $4",
+        )
+        .bind(user_id)
+        .bind(revision)
+        .bind(kid)
+        .bind(limit as i64)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.records.list-outdated.failed", error))?;
+        rows.into_iter().map(Row::read).collect()
     }
 
     async fn list_after(
@@ -338,6 +414,23 @@ impl RecordRepository for SqlxRecordRepository {
             .map_err(failed)?;
         transaction.commit().await.map_err(failed)?;
         Ok(deleted)
+    }
+}
+
+/// The revision that a device has read up to.
+fn find_seen(cursor: Option<Cursor>, latest: Cursor) -> DomainResult<i64> {
+    match cursor {
+        None => Ok(0),
+        Some(cursor)
+            if cursor.history == latest.history
+                && (0..=latest.revision).contains(&cursor.revision) =>
+        {
+            Ok(cursor.revision)
+        }
+        Some(_) => Err(DomainError::conflict(
+            "The records on this server start over. Sync again without a cursor.",
+            "CURSOR_UNKNOWN",
+        )),
     }
 }
 
@@ -432,7 +525,7 @@ impl Writer<'_> {
     async fn store(&mut self, change: &Change) -> DomainResult<i64> {
         self.revision += 1;
         let day = match &change.body {
-            Some(Body::Night(night)) => Some(night.day().to_string()),
+            Some(Content::Plain(Body::Night(night))) => Some(night.day().to_string()),
             _ => None,
         };
         sqlx::query(

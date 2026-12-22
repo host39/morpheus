@@ -1,6 +1,9 @@
 use uuid::Uuid;
 
-use crate::record::{Body, Kind, Record};
+use crate::{
+    record::{Kind, Record},
+    sealed::Content,
+};
 
 /// What a device did to one record since it last saw the server.
 #[derive(Debug, Clone, PartialEq)]
@@ -10,7 +13,7 @@ pub struct Change {
     /// The revision that the device changed, or `None` when it never saw one.
     pub base: Option<i64>,
     /// `None` deletes the record.
-    pub body: Option<Body>,
+    pub body: Option<Content>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,8 +33,13 @@ pub fn decide(change: &Change, current: Option<&Record>) -> Decision {
     if current.body == change.body {
         return Decision::Keep;
     }
-    let replaces_readings =
-        change.kind == Kind::Recording && current.body.is_some() && change.body.is_some();
+    // Encrypting readings again also replaces them. Whether they stayed the same is up to the
+    // device, because a server cannot see it.
+    let replaces_readings = change.kind == Kind::Recording
+        && matches!(
+            (&current.body, &change.body),
+            (Some(Content::Plain(_)), Some(Content::Plain(_)))
+        );
     if replaces_readings || change.base != Some(current.revision) {
         return Decision::Conflict;
     }

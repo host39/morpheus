@@ -17,8 +17,9 @@ CREATE TABLE records (
   revision  bigint      NOT NULL,
   user_id   uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   id        uuid        NOT NULL,
-  day       date        CHECK ((day IS NOT NULL) = (kind = 'night' AND body IS NOT NULL)),
+  day       date        CHECK ((day IS NOT NULL) = (kind = 'night' AND body IS NOT NULL AND kid IS NULL)),
   kind      text        NOT NULL CHECK (kind IN ('night', 'recording', 'alarm', 'ring', 'settings')),
+  kid       text        GENERATED ALWAYS AS (body ->> 'kid') STORED,
   body      jsonb,
   PRIMARY KEY (user_id, kind, id),
   UNIQUE (user_id, revision)
@@ -26,5 +27,6 @@ CREATE TABLE records (
 
 CREATE INDEX records_user_id_day_idx ON records (user_id, day) WHERE day IS NOT NULL;
 
-COMMENT ON COLUMN records.day IS 'The evening a night belongs to, or the day of a nap';
+COMMENT ON COLUMN records.day IS 'The evening a night belongs to, or the day of a nap. Null for an encrypted one';
+COMMENT ON COLUMN records.kid IS 'Id of the key that encrypted the record, or null for a plain one';
 COMMENT ON COLUMN records.body IS 'The record as docs/sync.md describes it, or null once it is deleted';

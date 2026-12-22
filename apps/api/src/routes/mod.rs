@@ -7,10 +7,7 @@ pub mod records;
 pub mod reports;
 pub mod web;
 
-use std::sync::Arc;
-
 use morpheus_contracts::ErrorResponse;
-use morpheus_core::ReportService;
 use rsauth::{RsAuth, Scope};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -39,9 +36,9 @@ pub struct ApiDoc;
 ///
 /// Assistants reach `/mcp` with an access token, which opens nothing else, as a session does not
 /// open `/mcp`.
-pub fn router(auth: &RsAuth, reports: Arc<ReportService>) -> OpenApiRouter<AppState> {
+pub fn router(auth: &RsAuth, state: &AppState) -> OpenApiRouter<AppState> {
     let assistant = OpenApiRouter::new()
-        .route_service("/mcp", mcp::service(reports))
+        .route_service("/mcp", mcp::service(state))
         .layer(auth.guard().scope(Scope::Read));
     let guarded = records::router()
         .merge(reports::router())
