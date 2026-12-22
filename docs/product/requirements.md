@@ -6,10 +6,10 @@ Each requirement links to the issue that tracks it. "Built" means the behavior i
 
 | Requirement | Status |
 | --- | --- |
-| Android records nights and naps with a phone alone | [#7](https://github.com/host39/morpheus/issues/7), [#22](https://github.com/host39/morpheus/issues/22) |
+| Android records nights and naps with a phone alone | Built, not yet tried on real phones ([#7](https://github.com/host39/morpheus/issues/7), [#21](https://github.com/host39/morpheus/issues/21)) |
 | A paired Wear OS watch adds its sensors | [#8](https://github.com/host39/morpheus/issues/8) |
-| Show which signals were available, where gaps occurred and which results are estimates. Allow corrections | Rules built ([sleep rules](../sleep-rules.md)), shown by [#27](https://github.com/host39/morpheus/issues/27) |
-| Stages, hypnogram and score from the phone alone, always marked as estimates | Rules built ([sleep rules](../sleep-rules.md)), shown by [#27](https://github.com/host39/morpheus/issues/27) |
+| Show which signals were available, where gaps occurred and which results are estimates. Allow corrections | Built ([sleep rules](../sleep-rules.md)) |
+| Stages, hypnogram and score from the phone alone, always marked as estimates | Built ([sleep rules](../sleep-rules.md)) |
 | Breathing and sound from the nightstand | [#23](https://github.com/host39/morpheus/issues/23), [#24](https://github.com/host39/morpheus/issues/24) |
 | Offline lullabies with a gentle stop | [#13](https://github.com/host39/morpheus/issues/13) |
 | Morning report, and nights compared by duration, regularity, efficiency and sleep debt | [#9](https://github.com/host39/morpheus/issues/9), [#10](https://github.com/host39/morpheus/issues/10) |

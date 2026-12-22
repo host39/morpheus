@@ -22,6 +22,8 @@ Morpheus is in development and has no release yet. The [idea](docs/product/idea.
 | [`packages/domain`](packages/domain) | Every sleep rule, in plain Rust: epochs, stages, totals, regularity and score ([how they work](docs/sleep-rules.md)) |
 | [`packages/bindings`](packages/bindings) | Kotlin bindings of those rules |
 | [`packages/replay`](packages/replay) | Command line tool that replays a recorded night and compares it with a reference |
+| [`apps/android/app`](apps/android/app) | The Android app: recording, night view and corrections |
+| [`apps/android/sensor-test`](apps/android/sensor-test) | App that records [test nights](docs/sensor-test.md) on real phones |
 | [`docs`](docs) | Product documents, rules and [decisions](docs/adr/001-stack.md) |
 
 ## Design
@@ -33,3 +35,5 @@ Logos, icons, colors and usage rules are in [docs/brand](docs/brand/README.md).
 ## Development
 
 You need stable Rust. `make check` formats, lints and tests everything, and `make help` lists the other targets.
+
+The Android apps also need Java 21, the Android SDK with its NDK, and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on a connected phone or emulator. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.

@@ -16,4 +16,6 @@ Morpheus is a sleep tracker: a native Android app, with a self-hosted server and
 
 ## Checks
 
+Android changes: `make android`, and `make android-test` with an emulator. The Android workflow runs both and keeps screenshots of every screen: look at them after a change to the interface.
+
 `make check` before every push. For Markdown run `npx markdownlint-cli@0.48.0 "**/*.md" --ignore target`. After a dependency change run `make audit`.
