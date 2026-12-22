@@ -114,14 +114,14 @@ class ToneTest(context: Context) {
         val player =
             AudioTrack.Builder()
                 .setAudioAttributes(
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build(),
                 )
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setSampleRate(RATE_HZ)
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
+                        .build(),
                 )
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .setBufferSizeInBytes(BLOCK * Short.SIZE_BYTES)

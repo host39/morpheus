@@ -2,7 +2,7 @@ plugins { alias(libs.plugins.android.library) }
 
 android {
     namespace = "com.host39.morpheus.recorder"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 28 }
 }
 

@@ -5,9 +5,7 @@ plugins { alias(libs.plugins.android.library) }
 
 android {
     namespace = "com.host39.morpheus.rules"
-    compileSdk = 37
-    // The Android plugin falls back to its own version of the NDK.
-    ndkPath = providers.environmentVariable("ANDROID_NDK_HOME").orNull
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig { minSdk = 28 }
 }
 
@@ -36,6 +34,7 @@ abstract class RustLibraries @Inject constructor(private val exec: ExecOperation
 
     @get:Internal abstract val workspace: DirectoryProperty
 
+    /** Set `ANDROID_NDK_HOME` to choose it. */
     @get:Internal abstract val ndk: DirectoryProperty
 
     @get:OutputDirectory abstract val output: DirectoryProperty
@@ -118,16 +117,16 @@ abstract class KotlinBindings @Inject constructor(private val exec: ExecOperatio
     }
 }
 
-val rustLibraries by
-    tasks.registering(RustLibraries::class) {
+val rustLibraries =
+    tasks.register<RustLibraries>("rustLibraries") {
         sources.from(rustSources)
         targets = rustTargets.filterKeys { it in abis }
         minSdk = android.defaultConfig.minSdk
         workspace = project.rootProject.layout.projectDirectory.dir("../..")
-        ndk = layout.dir(androidComponents.sdkComponents.ndkDirectory.map { it.asFile })
+        ndk = layout.dir(providers.environmentVariable("ANDROID_NDK_HOME").map(::File))
     }
-val kotlinBindings by
-    tasks.registering(KotlinBindings::class) {
+val kotlinBindings =
+    tasks.register<KotlinBindings>("kotlinBindings") {
         sources.from(rustSources)
         workspace = project.rootProject.layout.projectDirectory.dir("../..")
         // Both tasks run Cargo in the same target directory.

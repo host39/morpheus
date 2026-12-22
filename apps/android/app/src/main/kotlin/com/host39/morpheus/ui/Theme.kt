@@ -134,7 +134,7 @@ private val MorpheusShapes =
 @Composable
 fun MorpheusTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(
-        LocalGraphColors provides if (dark) DarkGraphColors else LightGraphColors
+        LocalGraphColors provides if (dark) DarkGraphColors else LightGraphColors,
     ) {
         MaterialTheme(
             colorScheme = if (dark) DarkColors else LightColors,

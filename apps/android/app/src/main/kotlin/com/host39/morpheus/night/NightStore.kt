@@ -45,7 +45,7 @@ class NightStore(private val helper: NightDatabase) {
     fun findRunning(): RunningNight? =
         database
             .rawQuery(
-                "SELECT * FROM nights WHERE ended_at_ms IS NULL ORDER BY started_at_ms DESC LIMIT 1"
+                "SELECT * FROM nights WHERE ended_at_ms IS NULL ORDER BY started_at_ms DESC LIMIT 1",
             )
             .use { row ->
                 if (!row.moveToFirst()) return null
@@ -135,7 +135,7 @@ class NightStore(private val helper: NightDatabase) {
     fun listNights(): List<Night> =
         database
             .rawQuery(
-                "SELECT * FROM nights WHERE ended_at_ms IS NOT NULL ORDER BY started_at_ms DESC"
+                "SELECT * FROM nights WHERE ended_at_ms IS NOT NULL ORDER BY started_at_ms DESC",
             )
             .use { rows -> rows.map { readNight(it) } }
 

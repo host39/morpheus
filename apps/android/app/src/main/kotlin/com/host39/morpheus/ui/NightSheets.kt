@@ -101,7 +101,7 @@ fun CorrectionSheet(
                 TextButton(
                     onClick = {
                         correction = correction.copy(awakeEdits = correction.awakeEdits - edit)
-                    }
+                    },
                 ) {
                     Text("Undo")
                 }
@@ -266,7 +266,7 @@ fun ArrangeSheet(preferences: Preferences, onSave: (Preferences) -> Unit, onDism
                             val graphs = draft.graphs.toMutableList()
                             graphs.add(index - 1, graphs.removeAt(index))
                             draft = draft.copy(graphs = graphs)
-                        }
+                        },
                     ) {
                         Text("Move Up")
                     }
