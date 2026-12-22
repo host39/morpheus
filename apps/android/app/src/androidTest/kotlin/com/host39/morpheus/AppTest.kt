@@ -69,7 +69,7 @@ class AppTest {
     @Test
     fun playsALullabyWhileTracking() {
         launch {
-            press("Lullaby")
+            scrollAndPress("Lullaby")
             waitFor("Fade Out Over")
             compose.onNodeWithContentDescription("Sound Night Sea").performClick()
             takeScreenshot("lullabies")
@@ -98,7 +98,7 @@ class AppTest {
             press("Nights")
             takeScreenshot("nights")
             press("Tonight")
-            press("Last Night")
+            scrollAndPress("Last Night")
             waitFor("Regularity")
             takeScreenshot("night-score")
 
@@ -150,7 +150,7 @@ class AppTest {
         launch {
             waitFor("Last Night")
             takeScreenshot("light-tonight")
-            press("Last Night")
+            scrollAndPress("Last Night")
             waitFor("Regularity")
             takeScreenshot("light-night-score")
             compose
@@ -229,6 +229,11 @@ class AppTest {
     private fun press(text: String) {
         waitFor(text)
         compose.onNodeWithText(text).performClick()
+    }
+
+    private fun scrollAndPress(text: String) {
+        waitFor(text)
+        compose.onNodeWithText(text).performScrollTo().performClick()
     }
 
     private fun waitFor(text: String, substring: Boolean = false) {
