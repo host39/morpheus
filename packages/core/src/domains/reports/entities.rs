@@ -1,3 +1,4 @@
+use jiff::tz::TimeZone;
 use morpheus_domain::{NightAnalysis, NightEvent, NightReport, TrendReport};
 use morpheus_records::{Alarm, Ring};
 use uuid::Uuid;
@@ -19,6 +20,23 @@ pub struct NightOverview {
     pub analysis: Option<NightAnalysis>,
     /// Alarms that went off during the night.
     pub rings: Vec<Ring>,
+}
+
+/// Some of the nights that were asked for, the latest first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NightPage {
+    pub nights: Vec<NightOverview>,
+    /// The night to continue after, or `None` at the end.
+    pub next: Option<Uuid>,
+}
+
+/// Alarms that went off in a range of days, the oldest first.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlarmHistory {
+    /// Where the days begin and end: the zone of the latest night, or UTC without any.
+    pub zone: TimeZone,
+    /// With the alarm as it is now if it still exists.
+    pub rings: Vec<(Ring, Option<Alarm>)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

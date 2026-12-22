@@ -11,7 +11,7 @@
 
 </div>
 
-Sleep tracking with the phone you already have. Morpheus records movement and light through the night, estimates when and how you slept, and shows how it got there. It works offline and without Google Play services. Connect it to [your own server](docs/server.md) for a copy that a new phone can restore, and to look at your nights in a browser.
+Sleep tracking with the phone you already have. Morpheus records movement and light through the night, estimates when and how you slept, and shows how it got there. It works offline and without Google Play services. Connect it to [your own server](docs/server.md) for a copy that a new phone can restore, to look at your nights in a browser, and to let an [assistant](docs/assistants.md) answer questions about them.
 
 Morpheus is in development and has no release yet. The [idea](docs/product/idea.md) and [requirements](docs/product/requirements.md) say what it will do, and [#20](https://github.com/host39/morpheus/issues/20) has the build order.
 

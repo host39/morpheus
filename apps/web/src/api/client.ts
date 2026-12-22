@@ -15,12 +15,13 @@ interface Options {
   method?: "GET" | "POST" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  /** Instead of the session of this browser. */
+  token?: string;
 }
 
 /** Calls the server of this page. A session that ended there ends here at once. */
 export async function send(path: string, options: Options = {}): Promise<Response> {
-  const { method = "GET", body, signal } = options;
-  const token = getSession().session?.token;
+  const { method = "GET", body, signal, token = getSession().session?.token } = options;
   const headers = new Headers();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (body !== undefined) headers.set("Content-Type", "application/json");

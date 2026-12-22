@@ -11,8 +11,11 @@ publish.workspace = true
 uniffi = ["dep:uniffi"]
 # Derives the types of the web app for `make contracts`.
 typescript = ["dep:ts-rs"]
+# Describes values to an assistant (`apps/api/src/mcp`).
+schemars = ["dep:schemars"]
 
 [dependencies]
+schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 uniffi = { workspace = true, optional = true }

@@ -11,8 +11,9 @@ pub use crate::domains::records::{
     SyncResult,
 };
 pub use crate::domains::reports::{
-    Account, DEFAULT_GOAL_MINUTES, MAX_FOUND, MAX_LISTED_DAYS, MAX_TREND_DAYS, MeasuredNight,
-    NightDetail, NightOverview, ReportService, Trends,
+    Account, AlarmHistory, DEFAULT_GOAL_MINUTES, MAX_ALARM_DAYS, MAX_FOUND, MAX_LISTED_DAYS,
+    MAX_TREND_DAYS, MeasuredNight, NightDetail, NightOverview, NightPage, ReportService, Trends,
+    find_zone,
 };
 pub use crate::ports::logger::LogLevel;
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};

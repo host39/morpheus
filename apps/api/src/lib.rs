@@ -5,6 +5,7 @@
 
 pub mod config;
 pub mod helpers;
+pub mod mcp;
 pub mod routes;
 
 use std::sync::Arc;
@@ -47,7 +48,7 @@ pub fn create_app(dependencies: AppDependencies) -> Router {
         reports: Arc::new(ReportService::new(records)),
     };
 
-    let (router, openapi) = routes::router(&auth).split_for_parts();
+    let (router, openapi) = routes::router(&auth, Arc::clone(&state.reports)).split_for_parts();
 
     let router = router.method_not_allowed_fallback(method_not_allowed);
     let router = match &state.config.web_dir {

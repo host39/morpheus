@@ -15,11 +15,13 @@ A phone can break, get lost or be replaced, and nights should also open in a bro
 - **Observations and corrections are separate records.** A recording never changes. What the user adds lives in the night. Editing a note does not send eight hours of readings again.
 - **Estimates are not stored.** The server calculates them with `packages/domain` for each request, with the version of the rules in the answer. They always match the phone with the same version.
 - **The user decides conflicts.** A change names the revision it is based on. When another device was first, the server refuses it and shows what it holds. No clock of a phone decides which edit wins.
+- **Assistants use the same server.** `/mcp` in `apps/api` offers a few read-only tools over the report service, because the numbers are calculated there anyway. It speaks MCP through the official Rust SDK, keeps no sessions, and accepts nothing but an access token of RSAuth that a person made for it. [Assistants](../assistants.md) has the details.
 - **The rest follows the shared template:** `apps/api` (axum), `packages/core` (services and ports), `packages/database` (sqlx), `packages/middleware`, `packages/logger` and `packages/contracts`. Sign-in, sessions and roles come from [RSAuth](https://github.com/atb00ker/rsauth).
 
 ## Left Out for Now
 
-- **End-to-end encryption.** The server reads the nights, because it calculates estimates and will answer an assistant ([#12](https://github.com/host39/morpheus/issues/12)). It is meant to run on hardware the user trusts, with an encrypted disk.
+- **OAuth for assistants.** An access token works with every client that can send a header. Signing in from a website needs an authorization server, which is worth it once somebody needs it.
+- **End-to-end encryption.** The server reads the nights, because it calculates estimates and answers an assistant. It is meant to run on hardware the user trusts, with an encrypted disk.
 
 ## Consequences
 

@@ -12,6 +12,8 @@
 
 use morpheus_core::{Environment, LogLevel};
 use tracing::level_filters::LevelFilter;
+use tracing_subscriber::filter::Targets;
+use tracing_subscriber::prelude::*;
 
 #[derive(Clone, Copy, Debug)]
 pub struct LoggerOptions {
@@ -27,23 +29,29 @@ pub enum LoggerError {
 
 /// Installs the global subscriber. Fails if one is already installed.
 pub fn init(options: LoggerOptions) -> Result<(), LoggerError> {
-    let level = level_filter(options.level);
-    let builder = tracing_subscriber::fmt()
-        .with_max_level(level)
-        .with_writer(std::io::stdout);
-
-    let result = if options.environment.is_local() {
-        builder.compact().with_target(false).try_init()
+    let lines = tracing_subscriber::fmt::layer().with_writer(std::io::stdout);
+    let lines = if options.environment.is_local() {
+        lines.compact().with_target(false).boxed()
     } else {
-        builder
+        lines
             .json()
             .flatten_event(true)
             .with_current_span(false)
             .with_span_list(false)
-            .try_init()
+            .boxed()
     };
+    tracing_subscriber::registry()
+        .with(lines.with_filter(select(options.level)))
+        .try_init()
+        .map_err(|error| LoggerError::Init(error.into()))
+}
 
-    result.map_err(LoggerError::Init)
+/// The MCP library writes whole answers to its log, and those are somebody's nights.
+fn select(level: LogLevel) -> Targets {
+    let level = level_filter(level);
+    Targets::new()
+        .with_default(level)
+        .with_target("rmcp", level.min(LevelFilter::WARN))
 }
 
 fn level_filter(level: LogLevel) -> LevelFilter {
@@ -57,11 +65,22 @@ fn level_filter(level: LogLevel) -> LevelFilter {
 
 #[cfg(test)]
 mod tests {
+    use tracing::Level;
+
     use super::*;
 
     #[test]
     fn maps_levels() {
         assert_eq!(level_filter(LogLevel::Warn), LevelFilter::WARN);
+    }
+
+    #[test]
+    fn answers_to_assistants_stay_out_of_the_log() {
+        let targets = select(LogLevel::Debug);
+        assert!(targets.would_enable("morpheus_api::mcp", &Level::DEBUG));
+        assert!(!targets.would_enable("rmcp::service", &Level::INFO));
+        assert!(targets.would_enable("rmcp::service", &Level::WARN));
+        assert!(!select(LogLevel::Error).would_enable("rmcp::service", &Level::WARN));
     }
 
     #[test]

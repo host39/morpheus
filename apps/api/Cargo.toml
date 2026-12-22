@@ -24,13 +24,15 @@ jiff = { workspace = true }
 morpheus-contracts = { workspace = true }
 morpheus-core = { workspace = true }
 morpheus-database = { workspace = true }
-morpheus-domain = { workspace = true }
+morpheus-domain = { workspace = true, features = ["schemars"] }
 morpheus-logger = { workspace = true }
 morpheus-middleware = { workspace = true }
-morpheus-records = { workspace = true }
+morpheus-records = { workspace = true, features = ["schemars"] }
+rmcp = { workspace = true, features = ["macros", "server", "transport-streamable-http-server"] }
 rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres"] }
 # One provider for every TLS client: hybrid post-quantum key exchange first.
 rustls = { workspace = true, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+schemars = { workspace = true, features = ["uuid1"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
