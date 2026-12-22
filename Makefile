@@ -23,7 +23,7 @@ android:
 	cd apps/android && ./gradlew ktfmtFormat lintDebug testDebugUnitTest assembleDebug
 
 android-test:
-	cd apps/android && ./gradlew connectedDebugAndroidTest
+	cd apps/android && ./gradlew --no-parallel connectedDebugAndroidTest
 
 audit:
 	cargo deny check
