@@ -280,3 +280,25 @@ async fn another_account_sees_nothing(db: DbPool) {
     assert_eq!(answer["isError"], json!(true));
     assert!(answer.to_string().contains("1 to 200 days"), "{answer}");
 }
+
+#[sqlx::test(migrations = false)]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn an_assistant_cannot_read_an_encrypted_account(db: DbPool) {
+    let phone = sign_up(&db).await;
+    let (assistant, _) = phone.create_access_token().await;
+    phone.encrypt().await;
+    let days = json!({ "from": "2025-12-22", "to": "2025-12-23" });
+    for (tool, arguments) in [
+        ("list_nights", days.clone()),
+        ("get_night", json!({ "id": NIGHT })),
+        ("summarize_days", days.clone()),
+        ("list_alarms", days),
+    ] {
+        let refused = call(&assistant, tool, arguments).await;
+        assert_eq!(refused["isError"], json!(true), "{tool}");
+        assert!(
+            refused.to_string().contains("encrypted end to end"),
+            "{refused}"
+        );
+    }
+}

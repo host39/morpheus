@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::ClientError;
-use crate::server::{Method, Request, Server, call, send};
+use crate::server::{Data, Method, Request, Server, call, send};
 
 /// What the sign-in screen has to know about a server.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, uniffi::Record)]
@@ -36,11 +36,8 @@ pub struct Session {
     pub token: String,
     pub user_id: Uuid,
     pub username: String,
-}
-
-#[derive(Deserialize)]
-struct Data<T> {
-    data: T,
+    /// Secret, and never stored. Opens the encryption of an account that its password unlocks.
+    pub export_key: Vec<u8>,
 }
 
 #[derive(Deserialize)]
@@ -141,7 +138,7 @@ pub fn sign_in(
             credential_finalization: encode(&proof.finalization),
         },
     )?;
-    Ok(to_session(signed_in))
+    Ok(to_session(signed_in, &proof.export_key))
 }
 
 /// Creates an account and signs in. Only the first one of a server needs `setup_token`.
@@ -173,7 +170,7 @@ pub fn sign_up(
             registration_record: encode(&registered.upload),
         },
     )?;
-    Ok(to_session(signed_in))
+    Ok(to_session(signed_in, &registered.export_key))
 }
 
 /// Ends the session on the server. The records on the phone stay.
@@ -208,11 +205,12 @@ fn post<T: serde::de::DeserializeOwned>(
     Ok(data)
 }
 
-fn to_session(SignedIn { token, user }: SignedIn) -> Session {
+fn to_session(SignedIn { token, user }: SignedIn, export_key: &[u8]) -> Session {
     Session {
         token,
         user_id: user.id,
         username: user.username,
+        export_key: export_key.to_vec(),
     }
 }
 

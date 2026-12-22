@@ -1,15 +1,19 @@
 use std::sync::Arc;
 
-use morpheus_records::{Change, Kind, Record, SETTINGS_ID, VersionedRecording};
+use morpheus_records::{Change, Content, Kind, Record, SETTINGS_ID};
 use uuid::Uuid;
 
-use crate::domains::records::entities::{Cursor, SyncResult};
+use crate::domains::records::entities::{Cursor, RecordPage, SyncResult};
 use crate::domains::records::repository::RecordRepository;
 use crate::shared::errors::{DomainError, DomainResult};
 
 pub const MAX_CHANGES: usize = 500;
 /// A recording takes about 100 kB, so a full answer stays at a few megabytes.
 pub const MAX_PULL: usize = 100;
+/// Records without recordings take about 1 kB.
+const MAX_LISTED: usize = 1000;
+/// A device sends all of them back in one request.
+const MAX_OUTDATED: usize = 50;
 
 pub struct RecordService {
     repository: Arc<dyn RecordRepository>,
@@ -20,12 +24,14 @@ impl RecordService {
         Self { repository }
     }
 
-    /// Takes the changes of a device and answers with those of the others.
+    /// Takes the changes of a device and answers with those of the others. `kid` names the key that
+    /// encrypts the account, if one does.
     pub async fn sync(
         &self,
         user_id: Uuid,
         cursor: Option<Cursor>,
         changes: &[Change],
+        kid: Option<&str>,
     ) -> DomainResult<SyncResult> {
         if changes.len() > MAX_CHANGES {
             return Err(DomainError::validation(format!(
@@ -43,21 +49,42 @@ impl RecordService {
             .with_field("changes"));
         }
         self.repository
-            .sync(user_id, cursor, changes, MAX_PULL)
+            .sync(user_id, cursor, changes, kid, MAX_PULL)
             .await
     }
 
-    /// The readings of a night, for a phone that lacks them.
-    pub async fn find_recording(
+    /// Everything but the recordings, for a browser that opens the records itself.
+    pub async fn list_changes(
         &self,
         user_id: Uuid,
-        night_id: Uuid,
-    ) -> DomainResult<VersionedRecording> {
+        cursor: Option<Cursor>,
+    ) -> DomainResult<(RecordPage, Option<i64>)> {
+        let page = self
+            .repository
+            .list_changes(user_id, cursor, MAX_LISTED)
+            .await?;
+        Ok((page, self.repository.find_last_sync(user_id).await?))
+    }
+
+    /// One page of what a device has to encrypt again with the key `kid`, or to decrypt without
+    /// one.
+    pub async fn list_outdated(
+        &self,
+        user_id: Uuid,
+        kid: Option<&str>,
+        revision: i64,
+    ) -> DomainResult<Vec<Record>> {
         self.repository
-            .list_recordings(user_id, &[night_id])
+            .list_outdated(user_id, kid, revision, MAX_OUTDATED)
+            .await
+    }
+
+    /// The readings of a night, for a device that lacks them.
+    pub async fn find_recording(&self, user_id: Uuid, night_id: Uuid) -> DomainResult<Content> {
+        self.repository
+            .find(user_id, Kind::Recording, night_id)
             .await?
-            .pop()
-            .map(|(_, recording)| recording)
+            .and_then(|record| record.body)
             .ok_or_else(|| DomainError::not_found("Recording", night_id.to_string()))
     }
 

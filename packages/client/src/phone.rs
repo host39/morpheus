@@ -11,6 +11,13 @@ pub trait Phone: Send + Sync {
     /// Replaces the notes of this crate all at once, or not at all.
     fn save_state(&self, state: String) -> Result<(), PhoneError>;
 
+    /// The key that [`Phone::save_key`] stored last. Fails, instead of forgetting it, when the
+    /// phone cannot read it right now.
+    fn load_key(&self) -> Result<Option<String>, PhoneError>;
+
+    /// Keeps the encryption key of the account where the phone keeps its secrets, or forgets it.
+    fn save_key(&self, key: Option<String>) -> Result<(), PhoneError>;
+
     /// Every finished night and ring, every alarm and the settings, but no recordings.
     fn list(&self) -> Result<Vec<Held>, PhoneError>;
 

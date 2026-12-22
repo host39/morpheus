@@ -10,7 +10,10 @@ pub mod reports;
 pub use crate::envelopes::{DetailsResponse, ListResponse};
 pub use crate::error::ErrorResponse;
 pub use crate::health::{HealthResponse, ReadyResponse};
-pub use crate::records::{AcceptedChange, RecordChange, RecordState, SyncRequest, SyncResponse};
+pub use crate::records::{
+    AcceptedChange, OutdatedQuery, RecordChange, RecordState, RecordsQuery, RecordsResponse,
+    SyncRequest, SyncResponse,
+};
 pub use crate::reports::{
     AccountDetails, NightDetails, NightEstimate, NightOverview, NightReport, Readings, RingDetails,
     TrendDetails, Versions,

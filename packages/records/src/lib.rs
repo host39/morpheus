@@ -12,6 +12,7 @@ mod limits;
 mod merge;
 mod night;
 mod record;
+mod sealed;
 mod settings;
 
 pub use alarm::{Alarm, Challenge, ChallengeUse, Difficulty, Outcome, Ring, Weekday};
@@ -19,6 +20,7 @@ pub use limits::Invalid;
 pub use merge::{Change, Decision, decide};
 pub use night::{Night, Tag, VersionedRecording};
 pub use record::{Body, Kind, ReadError, Record, SETTINGS_ID};
+pub use sealed::{Content, OpenError};
 pub use settings::{Graph, Lullaby, LullabySound, Settings};
 
 #[cfg(feature = "uniffi")]

@@ -4,6 +4,6 @@ mod entities;
 mod repository;
 mod service;
 
-pub use crate::domains::records::entities::{Accepted, Cursor, NightEntry, SyncResult};
-pub use crate::domains::records::repository::RecordRepository;
+pub use crate::domains::records::entities::{Accepted, Cursor, NightEntry, RecordPage, SyncResult};
+pub use crate::domains::records::repository::{RecordReader, RecordRepository};
 pub use crate::domains::records::service::{MAX_CHANGES, MAX_PULL, RecordService};

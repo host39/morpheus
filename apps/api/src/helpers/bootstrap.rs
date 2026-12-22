@@ -16,13 +16,16 @@ use crate::{AppDependencies, create_app};
 /// How often expired sessions and old failed sign-ins are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// The settings of RSAuth. Access tokens are on unless they are turned off, because an assistant
-/// gets in only with one that a person made for it.
+/// The settings of RSAuth. Two of them are on unless they are turned off: access tokens, because an
+/// assistant gets in only with one that a person made for it, and the vault, which keeps the locked
+/// keys of the accounts that turn on encryption.
 fn parse_auth(env: &Env) -> Result<AuthConfig, BoxError> {
     let mut variables = env.vars().clone();
-    variables
-        .entry("AUTH_ACCESS_TOKENS".to_owned())
-        .or_insert_with(|| "true".to_owned());
+    for name in ["AUTH_ACCESS_TOKENS", "AUTH_VAULT"] {
+        variables
+            .entry(name.to_owned())
+            .or_insert_with(|| "true".to_owned());
+    }
     Ok(AuthConfig::parse(&variables)?)
 }
 

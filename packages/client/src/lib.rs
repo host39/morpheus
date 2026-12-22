@@ -1,9 +1,10 @@
-//! What a phone does with a server: sign in, and exchange records (`docs/sync.md`).
+//! What a phone does with a server: sign in, exchange records (`docs/sync.md`), and encrypt them.
 //!
 //! The phone brings its storage and its network as [`Phone`] and [`Server`]. Everything that
 //! decides something is here, so the same tests cover it against the real server.
 
 mod account;
+mod encryption;
 mod error;
 mod exchange;
 mod phone;
@@ -11,6 +12,11 @@ mod server;
 mod state;
 
 pub use account::{Session, SignUps, Welcome, greet, sign_in, sign_out, sign_up};
+pub use encryption::{
+    Encryption, NewWays, Secret, Way, WayKind, accept_unencrypted, add_way, create_recovery_key,
+    list_ways, lock, remove_way, replace_key, turn_off_encryption, turn_on_encryption, unlock,
+    unlock_with_session,
+};
 pub use error::ClientError;
 pub use exchange::{Conflict, Status, find_status, resolve, synchronize};
 pub use phone::{Held, Phone, PhoneError, Standing};

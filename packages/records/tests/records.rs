@@ -1,4 +1,7 @@
-use morpheus_records::{Body, Change, Decision, Kind, ReadError, Record, decide};
+use morpheus_records::{
+    Body, Change, Content, Decision, Kind, OpenError, ReadError, Record, decide,
+};
+use rsauth::vault::{Keys, OsRandom, VaultError};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -228,7 +231,7 @@ fn change(kind: Kind, base: Option<i64>, body: Option<Value>) -> Change {
         kind,
         id: Uuid::nil(),
         base,
-        body: body.map(|body| read(kind, &body).expect("valid")),
+        body: body.map(|body| Content::Plain(read(kind, &body).expect("valid"))),
     }
 }
 
@@ -289,4 +292,64 @@ fn readings_never_change() {
         decide(&change(Kind::Recording, Some(7), None), Some(&current)),
         Decision::Store
     );
+}
+
+#[test]
+fn an_encrypted_record_opens_only_where_it_belongs() {
+    let keys = Keys::generate(&mut OsRandom);
+    let body = read(Kind::Night, &night()).expect("valid");
+    let id = Uuid::new_v4();
+    let sealed = Content::seal(&body, id, &keys, &mut OsRandom).expect("sealed");
+    let text = serde_json::to_string(&sealed).expect("written");
+    assert!(
+        !text.contains("window") && !text.contains("Berlin"),
+        "{text}"
+    );
+    assert_eq!(sealed.kid(), Some(keys.kid().to_string().as_str()));
+
+    let read = Content::read(Kind::Night, &text).expect("valid");
+    assert_eq!(read, sealed);
+    let held = [Keys::generate(&mut OsRandom), keys];
+    assert_eq!(read.open(Kind::Night, id, &held).expect("opens"), body);
+
+    let open = |kind, id, keys: &[Keys]| match sealed.clone().open(kind, id, keys) {
+        Err(OpenError::Vault(error)) => error,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        open(Kind::Night, Uuid::new_v4(), &held),
+        VaultError::Damaged
+    );
+    assert_eq!(open(Kind::Recording, id, &held), VaultError::Damaged);
+    assert_eq!(open(Kind::Night, id, &held[..1]), VaultError::OtherKey);
+}
+
+#[test]
+fn an_envelope_holds_nothing_readable() {
+    for envelope in [
+        json!({ "kid": "abc", "sealed": "a secret dream" }),
+        json!({ "kid": "a dream", "sealed": "abc" }),
+        json!({ "kid": "abc", "sealed": "" }),
+        json!({ "kid": "abc", "sealed": "abc", "note": "a dream" }),
+    ] {
+        assert!(Content::read(Kind::Night, &envelope.to_string()).is_err());
+    }
+}
+
+#[test]
+fn encrypted_readings_can_be_encrypted_again() {
+    let sealed = |keys: &Keys| {
+        let body = read(Kind::Recording, &recording()).expect("valid");
+        Some(Content::seal(&body, Uuid::nil(), keys, &mut OsRandom).expect("sealed"))
+    };
+    let (old, new) = (Keys::generate(&mut OsRandom), Keys::generate(&mut OsRandom));
+    let mut current = held(Kind::Recording, Some(recording()));
+    let mut again = change(Kind::Recording, Some(7), None);
+    again.body = sealed(&old);
+    assert_eq!(decide(&again, Some(&current)), Decision::Store);
+    current.body = again.body.take();
+    again.body = sealed(&new);
+    assert_eq!(decide(&again, Some(&current)), Decision::Store);
+    again.base = Some(6);
+    assert_eq!(decide(&again, Some(&current)), Decision::Conflict);
 }

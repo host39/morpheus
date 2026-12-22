@@ -9,8 +9,8 @@ license.workspace = true
 
 [dependencies]
 morpheus-records = { workspace = true, features = ["uniffi"] }
-# Only the client side of password sign-in, without HTTP or a database.
-rsauth = { workspace = true, features = ["opaque"] }
+# Only the client side of password sign-in and of encryption, without HTTP or a database.
+rsauth = { workspace = true, features = ["opaque", "vault-os"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

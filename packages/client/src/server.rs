@@ -1,5 +1,5 @@
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::error::ClientError;
 
@@ -14,6 +14,7 @@ pub trait Server: Send + Sync {
 pub enum Method {
     Get,
     Post,
+    Patch,
 }
 
 #[derive(Clone, uniffi::Record)]
@@ -48,9 +49,47 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for Unreachable {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct Data<T> {
+    pub data: T,
+}
+
+#[derive(Deserialize)]
 struct Refusal {
     error: String,
     code: String,
+}
+
+/// The server for a device that is signed in.
+#[derive(Clone, Copy)]
+pub(crate) struct Connection<'a> {
+    pub server: &'a dyn Server,
+    pub token: &'a str,
+}
+
+impl Connection<'_> {
+    fn request(self, method: Method, path: &str, body: Vec<u8>) -> Request {
+        Request {
+            method,
+            path: path.to_owned(),
+            token: Some(self.token.to_owned()),
+            body,
+        }
+    }
+
+    pub(crate) fn get<T: DeserializeOwned>(self, path: &str) -> Result<T, ClientError> {
+        call(self.server, self.request(Method::Get, path, Vec::new()))
+    }
+
+    /// Gives the body of the answer, which is empty for some.
+    pub(crate) fn write(
+        self,
+        method: Method,
+        path: &str,
+        body: &impl Serialize,
+    ) -> Result<Vec<u8>, ClientError> {
+        let body = serde_json::to_vec(body).map_err(|_| ClientError::NotUnderstood)?;
+        send(self.server, self.request(method, path, body))
+    }
 }
 
 pub(crate) fn call<T: DeserializeOwned>(

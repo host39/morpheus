@@ -23,6 +23,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::config::AppState;
+use crate::helpers::encryption::Encryption;
 use crate::mcp::answers::{AlarmList, DaysSummary, NightList, NightReport};
 
 const INSTRUCTIONS: &str = "Sleep history that a phone recorded, read-only. \
@@ -37,7 +39,7 @@ const MAX_NIGHTS: usize = 31;
 pub type McpService = StreamableHttpService<Assistant, NeverSessionManager>;
 
 /// The handler of `/mcp`. The guard of RSAuth has to be in front of it.
-pub fn service(reports: Arc<ReportService>) -> McpService {
+pub fn service(state: &AppState) -> McpService {
     // A page that a browser shows has no business here. The name of the host does not matter,
     // because nobody gets in without a token.
     let config = StreamableHttpServerConfig::default()
@@ -46,7 +48,8 @@ pub fn service(reports: Arc<ReportService>) -> McpService {
         .disable_allowed_hosts()
         .enforce_origin_validation();
     let assistant = Assistant {
-        reports,
+        reports: Arc::clone(&state.reports),
+        encryption: state.encryption.clone(),
         tools: Assistant::tools(),
     };
     StreamableHttpService::new(move || Ok(assistant.clone()), Arc::default(), config)
@@ -55,6 +58,7 @@ pub fn service(reports: Arc<ReportService>) -> McpService {
 #[derive(Clone)]
 pub struct Assistant {
     reports: Arc<ReportService>,
+    encryption: Encryption,
     tools: ToolRouter<Self>,
 }
 
@@ -114,7 +118,7 @@ impl Assistant {
         Extension(parts): Extension<Parts>,
         Parameters(query): Parameters<NightsQuery>,
     ) -> Result<Json<NightList>, String> {
-        let user_id = find_user(&parts)?;
+        let user_id = self.find_reader(&parts).await?;
         // Tomorrow, because it can already be the next day where the bed is.
         let to = query.to.unwrap_or_else(|| {
             let today = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
@@ -146,7 +150,7 @@ impl Assistant {
     ) -> Result<Json<NightReport>, String> {
         let night = self
             .reports
-            .describe_night(find_user(&parts)?, query.id)
+            .describe_night(self.find_reader(&parts).await?, query.id)
             .await
             .map_err(explain)?;
         Ok(Json(NightReport::from(night)))
@@ -166,7 +170,12 @@ impl Assistant {
     ) -> Result<Json<DaysSummary>, String> {
         let trends = self
             .reports
-            .compare_days(find_user(&parts)?, query.from, query.to, query.tag)
+            .compare_days(
+                self.find_reader(&parts).await?,
+                query.from,
+                query.to,
+                query.tag,
+            )
             .await
             .map_err(explain)?;
         Ok(Json(DaysSummary::from(trends)))
@@ -181,7 +190,7 @@ impl Assistant {
     ) -> Result<Json<AlarmList>, String> {
         let history = self
             .reports
-            .list_alarms(find_user(&parts)?, query.from, query.to)
+            .list_alarms(self.find_reader(&parts).await?, query.from, query.to)
             .await
             .map_err(explain)?;
         Ok(Json(AlarmList::from(history)))
@@ -199,16 +208,23 @@ impl ServerHandler for Assistant {
     }
 }
 
-/// The account of the access token that the guard accepted.
-fn find_user(parts: &Parts) -> Result<Uuid, String> {
-    parts
-        .extensions
-        .get::<AuthUser>()
-        .map(|user| user.user_id.as_uuid())
-        .ok_or_else(|| {
-            tracing::error!("api.mcp.guard-missing");
-            "The server is not set up correctly.".to_owned()
-        })
+impl Assistant {
+    /// The account of the access token that the guard accepted, if the server can read it.
+    async fn find_reader(&self, parts: &Parts) -> Result<Uuid, String> {
+        let user_id = parts
+            .extensions
+            .get::<AuthUser>()
+            .map(|user| user.user_id.as_uuid())
+            .ok_or_else(|| {
+                tracing::error!("api.mcp.guard-missing");
+                "The server is not set up correctly.".to_owned()
+            })?;
+        self.encryption
+            .require_readable(user_id)
+            .await
+            .map_err(explain)?;
+        Ok(user_id)
+    }
 }
 
 /// What the assistant reads. The reason of a failure in the server stays in its log.

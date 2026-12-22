@@ -3,10 +3,11 @@
 use axum::http::StatusCode;
 use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
+use rsauth::vault::{Keys, OsRandom};
 use serde_json::{Value, json};
 
 use crate::helpers::fixtures::{
-    NAP, NIGHT, SETTINGS, change, everything, nap, night, rated, recording,
+    NAP, NIGHT, SETTINGS, change, everything, nap, night, rated, recording, seal,
 };
 use crate::helpers::testing::{Device, app, app_on, get};
 
@@ -25,6 +26,8 @@ async fn records_need_an_account() {
     for uri in [
         "/api/v1/nights?from=2025-12-22&to=2025-12-22",
         "/api/v1/export",
+        "/api/v1/records",
+        "/api/v1/records/outdated",
     ] {
         let response = get(app().await, uri).await;
         assert_eq!(response.status, StatusCode::UNAUTHORIZED, "{uri}");
@@ -261,4 +264,112 @@ async fn a_lost_phone_can_be_signed_out(db: DbPool) {
     assert!(ended.status.is_success(), "{}", ended.text);
     assert_eq!(lost.sync(None, &[]).await.status, StatusCode::UNAUTHORIZED);
     assert_eq!(phone.sync(None, &[]).await.status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn an_encrypted_account_takes_only_what_its_key_encrypted(db: DbPool) {
+    migrate::prepare(&db, true).await.expect("migrated");
+    let app = app_on(db).await;
+    let phone = Device::sign_up(&app, "ada").await;
+    let plain = change("night", NIGHT, None, night());
+    let stranger = Keys::generate(&mut OsRandom);
+    let early = phone.sync(None, &[seal(plain.clone(), &stranger)]).await;
+    assert_eq!(early.status, StatusCode::CONFLICT);
+    assert_eq!(early.body["code"], "ENCRYPTION_OFF");
+
+    phone.sync(None, &everything()).await;
+    let keys = phone.encrypt().await;
+    // One plain record refuses the whole request.
+    let mixed = [seal(change("night", NAP, None, nap()), &keys), plain];
+    let refused = phone.sync(None, &mixed).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    assert_eq!(refused.body["code"], "ENCRYPTION_REQUIRED");
+    let refused = phone
+        .sync(None, &[seal(change("night", NAP, None, nap()), &stranger)])
+        .await;
+    assert_eq!(refused.body["code"], "ENCRYPTION_KEY_REPLACED");
+
+    // What was there before waits for a device to encrypt it.
+    let pulled = phone.sync(None, &[]).await;
+    assert_eq!(pulled.body["outdated"], json!(true));
+    let outdated = phone.get("/api/v1/records/outdated").await;
+    let sealed: Vec<Value> = outdated.body["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|record| {
+            let mut sealed = seal(record.clone(), &keys);
+            let revision = sealed.as_object_mut().and_then(|it| it.remove("revision"));
+            sealed["base"] = json!(revision);
+            sealed
+        })
+        .collect();
+    assert_eq!(sealed.len(), 6);
+    let stored = phone.sync(None, &sealed).await;
+    assert_eq!(stored.body["conflicts"], json!([]), "{}", stored.text);
+    assert_eq!(stored.body["outdated"], json!(false));
+    let rest = phone.get("/api/v1/records/outdated").await;
+    assert_eq!(rest.body["items"], json!([]));
+    let export = phone.get("/api/v1/export").await.text;
+    assert_eq!(export.lines().count(), 6);
+    assert!(!export.contains("dream"), "{export}");
+    let recording = phone.get(&format!("/api/v1/recordings/{NIGHT}")).await;
+    assert!(recording.body["data"]["sealed"].is_string());
+
+    // Only a device that turns encryption off gets plain records in.
+    let encrypted = phone.get("/api/v1/records/outdated?plain=true").await;
+    assert_eq!(encrypted.body["items"].as_array().map(Vec::len), Some(6));
+    let after = encrypted.body["items"][4]["revision"]
+        .as_i64()
+        .expect("one");
+    let last = phone
+        .get(&format!(
+            "/api/v1/records/outdated?plain=true&after={after}"
+        ))
+        .await;
+    assert_eq!(last.body["items"].as_array().map(Vec::len), Some(1));
+    let base = encrypted.body["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["kind"] == "recording"))
+        .and_then(|item| item["revision"].as_i64());
+    let body = json!({ "changes": [change("recording", NIGHT, base, self::recording())] });
+    let plain = phone.call("POST", "/api/v1/decrypt", Some(&body)).await;
+    assert_eq!(plain.body["conflicts"], json!([]), "{}", plain.text);
+    assert_eq!(plain.body["outdated"], json!(true));
+    let body = json!({ "changes": sealed });
+    let refused = phone.call("POST", "/api/v1/decrypt", Some(&body)).await;
+    assert_eq!(refused.body["code"], "ENCRYPTION_OFF");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_browser_lists_everything_but_recordings(db: DbPool) {
+    migrate::prepare(&db, true).await.expect("migrated");
+    let app = app_on(db).await;
+    let phone = Device::sign_up(&app, "ada").await;
+    let empty = phone.get("/api/v1/records").await;
+    assert_eq!(empty.body["records"], json!([]));
+    assert_eq!(empty.body["syncedAtMs"], Value::Null, "this is no sync");
+
+    phone.sync(None, &everything()).await;
+    let listed = phone.get("/api/v1/records").await;
+    let kinds: Vec<_> = listed.body["records"]
+        .as_array()
+        .expect("records")
+        .iter()
+        .map(|record| record["kind"].as_str().expect("a kind"))
+        .collect();
+    assert_eq!(kinds, ["night", "night", "alarm", "ring", "settings"]);
+    assert!(listed.body["syncedAtMs"].is_i64());
+
+    phone
+        .sync(None, &[change("night", NAP, Some(3), Value::Null)])
+        .await;
+    let cursor = listed.body["cursor"].as_str().expect("a cursor");
+    let uri = format!("/api/v1/records?cursor={cursor}");
+    let changed = phone.get(&uri).await;
+    assert_eq!(bodies(&changed.body["records"]), [&Value::Null]);
+    phone.call("DELETE", "/api/v1/records", None).await;
+    assert_eq!(phone.get(&uri).await.body["code"], "CURSOR_UNKNOWN");
 }

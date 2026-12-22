@@ -1,0 +1,15 @@
+[package]
+name = "morpheus-presenter"
+description = "Turns reports into the answers of the API, on the server and in the browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+morpheus-contracts = { workspace = true }
+morpheus-core = { workspace = true }
+morpheus-domain = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,4 +1,5 @@
 pub mod bootstrap;
+pub mod encryption;
 pub mod secrets;
 pub mod serve;
 
