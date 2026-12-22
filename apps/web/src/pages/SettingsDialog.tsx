@@ -3,6 +3,7 @@ import { type Device, listDevices, revokeDevice } from "#web/api/auth.ts";
 import { send } from "#web/api/client.ts";
 import { formatDuration, formatMoment } from "#web/format.ts";
 import type { AccountDetails } from "#web/generated/AccountDetails.ts";
+import { Assistants } from "#web/pages/Assistants.tsx";
 import { Dialog } from "#web/parts/Dialog.tsx";
 import { Facts } from "#web/parts/Panel.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
@@ -27,6 +28,7 @@ export function SettingsDialog(props: { account?: AccountDetails; onClose: () =>
         set the goal and the alarms.
       </p>
       <Devices />
+      <Assistants />
       <Export />
     </Dialog>
   );

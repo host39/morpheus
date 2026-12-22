@@ -79,6 +79,7 @@ pub async fn app_on(db: DbPool) -> Router {
         .collect();
     variables.insert("AUTH_SETUP_TOKEN".to_owned(), SETUP_TOKEN.to_owned());
     variables.insert("AUTH_REGISTRATION".to_owned(), "open".to_owned());
+    variables.insert("AUTH_ACCESS_TOKENS".to_owned(), "true".to_owned());
     let settings = AuthConfig::parse(&variables).expect("valid auth config");
     let auth = RsAuth::builder()
         .pool(db.clone())
@@ -216,9 +217,25 @@ impl Device {
             .uri(uri)
             .header("authorization", format!("Bearer {}", self.token))
             .header("content-type", "application/json")
+            .header("host", "morpheus.example.com")
+            .header("accept", "application/json, text/event-stream")
             .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
             .expect("request");
         send(self.app.clone(), request).await
+    }
+
+    /// The same calls with an access token that can read, and the id to revoke it.
+    pub async fn create_access_token(&self) -> (Self, String) {
+        let body = json!({ "name": "Assistant", "scopes": ["read"], "expiresInDays": 30 });
+        let mut created = self.call("POST", "/api/auth/tokens", Some(&body)).await;
+        assert!(created.status.is_success(), "{}", created.text);
+        let created = created.body["data"].take();
+        let assistant = Self {
+            app: self.app.clone(),
+            token: created["token"].as_str().expect("token").to_owned(),
+        };
+        let id = created["accessToken"]["id"].as_str().unwrap_or_default();
+        (assistant, id.to_owned())
     }
 
     pub async fn get(&self, uri: &str) -> TestResponse {

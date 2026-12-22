@@ -5,8 +5,9 @@ mod entities;
 mod service;
 
 pub use crate::domains::reports::entities::{
-    Account, MeasuredNight, NightDetail, NightOverview, Trends,
+    Account, AlarmHistory, MeasuredNight, NightDetail, NightOverview, NightPage, Trends,
 };
 pub use crate::domains::reports::service::{
-    DEFAULT_GOAL_MINUTES, MAX_FOUND, MAX_LISTED_DAYS, MAX_TREND_DAYS, ReportService,
+    DEFAULT_GOAL_MINUTES, MAX_ALARM_DAYS, MAX_FOUND, MAX_LISTED_DAYS, MAX_TREND_DAYS,
+    ReportService, find_zone,
 };

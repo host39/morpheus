@@ -2,18 +2,20 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use jiff::civil::Date;
-use jiff::tz::TimeZone;
+use jiff::tz::{Offset, TimeZone};
 use jiff::{Timestamp, ToSpan};
 use morpheus_domain::{
     NightAnalysis, NightSource, REGULARITY_DAYS, Recording, SleepPeriod, analyze_night,
     build_trend_point, compare_days, report_night,
 };
-use morpheus_records::{Body, Kind, Night, Record, Ring, SETTINGS_ID, Tag, VersionedRecording};
+use morpheus_records::{
+    Alarm, Body, Kind, Night, Record, Ring, SETTINGS_ID, Tag, VersionedRecording,
+};
 use uuid::Uuid;
 
 use crate::domains::records::{NightEntry, RecordRepository};
 use crate::domains::reports::entities::{
-    Account, MeasuredNight, NightDetail, NightOverview, Trends,
+    Account, AlarmHistory, MeasuredNight, NightDetail, NightOverview, NightPage, Trends,
 };
 use crate::shared::errors::{DomainError, DomainResult};
 
@@ -21,6 +23,7 @@ pub const MAX_LISTED_DAYS: i64 = 400;
 /// The days before are read as well, so this is half of what one request can load.
 pub const MAX_TREND_DAYS: i64 = 200;
 pub const MAX_FOUND: usize = 100;
+pub const MAX_ALARM_DAYS: i64 = 100;
 /// The goal of an account whose phone never sent settings.
 pub const DEFAULT_GOAL_MINUTES: u16 = 8 * 60;
 
@@ -53,6 +56,66 @@ impl ReportService {
         check_days(from, to, MAX_LISTED_DAYS)?;
         let nights = self.repository.list_nights(user_id, from, to).await?;
         self.describe_nights(user_id, nights).await
+    }
+
+    /// At most `limit` nights and naps of these days, both included, the latest first. `after` is
+    /// the last night of the page before.
+    pub async fn page_nights(
+        &self,
+        user_id: Uuid,
+        (from, to): (Date, Date),
+        tag: Option<Tag>,
+        after: Option<Uuid>,
+        limit: usize,
+    ) -> DomainResult<NightPage> {
+        check_days(from, to, MAX_LISTED_DAYS)?;
+        let mut nights = self.repository.list_nights(user_id, from, to).await?;
+        if let Some(after) = after {
+            let position = nights
+                .iter()
+                .position(|entry| entry.id == after)
+                .ok_or_else(|| {
+                    DomainError::validation("This page does not exist. Start with the first one.")
+                        .with_field("cursor")
+                })?;
+            nights.truncate(position);
+        }
+        nights.retain(|entry| tag.is_none_or(|tag| entry.night.tags.contains(&tag)));
+        nights.reverse();
+        let more = nights.len() > limit;
+        nights.truncate(limit);
+        Ok(NightPage {
+            next: nights.last().filter(|_| more).map(|entry| entry.id),
+            nights: self.describe_nights(user_id, nights).await?,
+        })
+    }
+
+    /// Alarms that went off on these days, both included, also outside of any night.
+    pub async fn list_alarms(
+        &self,
+        user_id: Uuid,
+        from: Date,
+        to: Date,
+    ) -> DomainResult<AlarmHistory> {
+        check_days(from, to, MAX_ALARM_DAYS)?;
+        let latest = self.repository.search_nights(user_id, "", None, 1).await?;
+        let zone = latest
+            .first()
+            .map_or(TimeZone::UTC, |entry| find_zone(&entry.night));
+        let start_of = |day: Date| {
+            day.to_zoned_datetime(zone.clone())
+                .map(|start| start.timestamp().as_millisecond())
+                .map_err(|_| DomainError::validation("This day is out of range.").with_field("to"))
+        };
+        let until_ms = start_of(to.saturating_add(1.day()))? - 1;
+        let rings = self
+            .repository
+            .list_rings(user_id, start_of(from)?, until_ms)
+            .await?;
+        Ok(AlarmHistory {
+            zone,
+            rings: self.add_alarms(user_id, rings).await?,
+        })
     }
 
     /// The latest nights whose note contains `text` and that have `tag`.
@@ -122,22 +185,11 @@ impl ReportService {
                 movement_version,
                 sound_version,
             });
-        let mut rings = Vec::new();
-        for ring in self
+        let rings = self
             .repository
             .list_rings(user_id, night.started_at_ms, night.ended_at_ms)
-            .await?
-        {
-            let alarm = self
-                .repository
-                .find(user_id, Kind::Alarm, ring.alarm_id)
-                .await?;
-            let alarm = match alarm.and_then(|alarm| alarm.body) {
-                Some(Body::Alarm(alarm)) => Some(alarm),
-                _ => None,
-            };
-            rings.push((ring, alarm));
-        }
+            .await?;
+        let rings = self.add_alarms(user_id, rings).await?;
         let (previous, next) = self.repository.find_neighbors(user_id, &entry).await?;
         Ok(NightDetail {
             measured,
@@ -221,6 +273,35 @@ impl ReportService {
             .collect())
     }
 
+    async fn add_alarms(
+        &self,
+        user_id: Uuid,
+        rings: Vec<Ring>,
+    ) -> DomainResult<Vec<(Ring, Option<Alarm>)>> {
+        let mut alarms: HashMap<Uuid, Option<Alarm>> = HashMap::new();
+        for ring in &rings {
+            if alarms.contains_key(&ring.alarm_id) {
+                continue;
+            }
+            let found = self
+                .repository
+                .find(user_id, Kind::Alarm, ring.alarm_id)
+                .await?;
+            let alarm = match found.and_then(|record| record.body) {
+                Some(Body::Alarm(alarm)) => Some(alarm),
+                _ => None,
+            };
+            alarms.insert(ring.alarm_id, alarm);
+        }
+        Ok(rings
+            .into_iter()
+            .map(|ring| {
+                let alarm = alarms.get(&ring.alarm_id).cloned().flatten();
+                (ring, alarm)
+            })
+            .collect())
+    }
+
     /// The estimate of each night in the same order. `None` while its recording is missing.
     async fn analyze(
         &self,
@@ -293,15 +374,18 @@ fn to_period(night: &Night, analysis: NightAnalysis) -> SleepPeriod {
     }
 }
 
+/// The time zone of the bedroom. One that this server does not know keeps the offset of the start.
+pub fn find_zone(night: &Night) -> TimeZone {
+    TimeZone::get(&night.zone).unwrap_or_else(|_| {
+        Offset::from_seconds(night.offset_minutes * 60).map_or(TimeZone::UTC, TimeZone::fixed)
+    })
+}
+
 /// The offset from UTC at the end of a night, which differs from the start when the clocks change.
-/// A zone that this server does not know keeps the offset of the start.
 fn find_offset(night: &Night) -> i32 {
-    TimeZone::get(&night.zone)
-        .ok()
-        .zip(Timestamp::from_millisecond(night.ended_at_ms).ok())
-        .map_or(night.offset_minutes, |(zone, ended_at)| {
-            zone.to_offset(ended_at).seconds() / 60
-        })
+    Timestamp::from_millisecond(night.ended_at_ms).map_or(night.offset_minutes, |ended_at| {
+        find_zone(night).to_offset(ended_at).seconds() / 60
+    })
 }
 
 fn count_days(date: Date) -> i64 {

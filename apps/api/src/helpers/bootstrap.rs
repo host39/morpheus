@@ -16,6 +16,16 @@ use crate::{AppDependencies, create_app};
 /// How often expired sessions and old failed sign-ins are deleted.
 const PURGE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// The settings of RSAuth. Access tokens are on unless they are turned off, because an assistant
+/// gets in only with one that a person made for it.
+fn parse_auth(env: &Env) -> Result<AuthConfig, BoxError> {
+    let mut variables = env.vars().clone();
+    variables
+        .entry("AUTH_ACCESS_TOKENS".to_owned())
+        .or_insert_with(|| "true".to_owned());
+    Ok(AuthConfig::parse(&variables)?)
+}
+
 pub struct ApiContext {
     pub config: AppConfig,
     pub app: Router,
@@ -39,7 +49,7 @@ impl ApiContext {
         migrate::prepare(&db, config.auto_migrate).await?;
         let auth = RsAuth::builder()
             .pool(db.clone())
-            .config(AuthConfig::parse(env.vars())?)
+            .config(parse_auth(&env)?)
             .build()
             .await?;
         let app = create_app(AppDependencies {

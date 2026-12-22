@@ -32,6 +32,8 @@ pub fn router(dir: &Path) -> Router {
         .layer(cache("no-cache"));
     pages
         .nest("/static", assets)
+        // Assistants look here for ways to sign in that this server does not have.
+        .route("/.well-known/{*path}", any(not_found))
         .route("/api/{*path}", any(not_found))
 }
 

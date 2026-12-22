@@ -59,6 +59,10 @@ Open the address of the server and sign in with the account from your phone. The
 - Synced in the header is when a phone last exchanged its nights.
 - The browser stores the session and no nights. Signing out, or ending that session from another device, removes them from the screen.
 
+## With an Assistant
+
+[Assistants](assistants.md) explains how an AI assistant reads your nights through `/mcp`, and how to stop it.
+
 ## Backups
 
 Back up the database and `.env` together, and keep them apart from the server.
@@ -95,5 +99,6 @@ Method, path, status, time taken, a request id, account ids and how many records
 | `CORS_ALLOWED_ORIGINS` | none | Addresses of web apps on other hosts, separated by commas |
 | `WEB_DIR` | none, set in the image | Folder with the built web viewer. Without it the server only has the API |
 | `AUTO_MIGRATE` | `true` | `false` only checks the tables. Run `server migrate` before each update then |
+| `AUTH_ACCESS_TOKENS` | `true` | Whether people can create access tokens for [assistants](assistants.md) |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | set by Compose except the password | The PostgreSQL database |
 | `DB_SSL`, `DB_SSL_ROOT_CERT` | on outside `local` | Encrypts the connection to the database and checks its certificate |

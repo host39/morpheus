@@ -178,6 +178,42 @@ test("no page is wider than a phone", () =>
     }
   }));
 
+test("an assistant reads with a token until it is revoked", () =>
+  open("/nights", 1440, async (page) => {
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Connect An Assistant" }).click();
+    await page.getByLabel("Name Of The Assistant").fill("Test Assistant");
+    await page.getByLabel("Your Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Create Token" }).click();
+    const access = await page.getByTestId("token").innerText();
+
+    const ask = () =>
+      fetch(`${SERVER}/mcp`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${access}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "list_nights", arguments: { limit: 1 } },
+        }),
+      });
+    const answer = await (await ask()).json();
+    assert.equal(answer.result.structuredContent.nights[0].id, newest);
+    assert.ok(!JSON.stringify(answer).includes("storm"), "the note is private");
+
+    await page.getByRole("button", { name: "Revoke Test Assistant" }).click();
+    await page
+      .getByRole("button", { name: "Revoke Test Assistant" })
+      .waitFor({ state: "detached" });
+    assert.equal((await ask()).status, 401);
+  }));
+
 test("signing out in one tab signs out the other", () =>
   open("/nights", 1440, async (page) => {
     // The other tests still need the first session.
