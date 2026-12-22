@@ -1,5 +1,6 @@
 package com.host39.morpheus
 
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -10,10 +11,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.host39.morpheus.alarm.Alarm
+import com.host39.morpheus.client.Encryption
+import com.host39.morpheus.client.NewWays
+import com.host39.morpheus.client.Secret
 import com.host39.morpheus.client.Status
+import com.host39.morpheus.client.WayKind
+import com.host39.morpheus.client.createRecoveryKey
 import com.host39.morpheus.client.greet
 import com.host39.morpheus.client.signIn
 import com.host39.morpheus.client.synchronize
+import com.host39.morpheus.client.unlock
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
@@ -40,6 +47,7 @@ import org.junit.runner.RunWith
 private const val SERVER = "http://10.0.2.2:3000"
 private const val SETUP_TOKEN = "local-setup-token-change-me"
 private const val PASSWORD = "correct horse battery"
+private const val PASSPHRASE = "seven quiet foxes sleep"
 private const val WAIT_MS = 20_000L
 /** The phone decides when it uploads on its own. */
 private const val UPLOAD_MS = 90_000L
@@ -140,6 +148,95 @@ class SyncTest {
     }
 
     @Test
+    fun encryptsAnAccount() {
+        val username = createUsername()
+        library.nights.addSampleNight(daysAgo = 2)
+        assertNull(create(username))
+        val other = OtherPhone()
+        other.signIn(username)
+        assertEquals(Encryption.OFF, other.sync().encryption)
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Start Sleep")
+            compose.onNodeWithContentDescription("Settings").performClick()
+            press("End-To-End Encryption")
+            waitFor("Before You Turn It On")
+            takeScreenshot("encryption-off")
+            press("Set Up Encryption")
+            compose
+                .onNodeWithContentDescription("I Stored The Recovery Key")
+                .performScrollTo()
+                .performClick()
+            takeScreenshot("encryption-set-up")
+            fill("Your Password", PASSWORD)
+            press("Turn On Encryption")
+            waitFor("Ways To Unlock")
+            waitFor("Recovery Key")
+            press("Add A Way To Unlock")
+            press("Passphrase")
+            compose
+                .onNode(hasText("Passphrase") and hasSetTextAction())
+                .performScrollTo()
+                .performTextInput(PASSPHRASE)
+            press("Add")
+            compose.waitUntil(WAIT_MS) {
+                sync.listWays().any { it.kind == WayKind.PASSPHRASE } && !isShown("One Moment")
+            }
+            takeScreenshot("encryption-on")
+        }
+
+        // The key is only here so far, and a phone without it sends nothing.
+        library.nights.addSampleNight(daysAgo = 1)
+        assertTrue(sync.synchronize())
+        assertEquals(0, sync.state.value.status?.waiting?.toInt())
+        assertEquals(Encryption.LOCKED, other.sync().encryption)
+        assertEquals(1, other.library.nights.listNights().size)
+        other.unlock(Secret.Passphrase(PASSPHRASE))
+        assertEquals(Encryption.ON, other.sync().encryption)
+        assertEquals(library.nights.listNights(), other.library.nights.listNights())
+
+        // Signing out forgets the key, and signing in with the password brings it back.
+        sync.signOut()
+        assertNull(library.encryptionKey.read())
+        assertNull(sync.signIn(SERVER, username, PASSWORD, signUp = null))
+        assertTrue(sync.synchronize())
+        assertEquals(Encryption.ON, sync.state.value.status?.encryption)
+
+        assertNull(sync.decrypt())
+        assertEquals(Encryption.OFF, sync.state.value.status?.encryption)
+        assertEquals(Encryption.OFF, other.sync().encryption)
+        assertEquals(0, other.sync().waiting.toInt())
+    }
+
+    @Test
+    fun asksForTheKeyWhenThePasswordDoesNotUnlock() {
+        val username = createUsername()
+        library.nights.addSampleNight(daysAgo = 1)
+        assertNull(create(username))
+        val recoveryKey = createRecoveryKey()
+        val ways = NewWays(recoveryKey, passphrase = null, withPassword = false)
+        assertNull(sync.encrypt(PASSWORD, ways, replacesKey = false))
+        sync.signOut()
+        assertNull(sync.signIn(SERVER, username, PASSWORD, signUp = null))
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Start Sleep")
+            compose.onNodeWithContentDescription("Settings").performClick()
+            waitFor("Locked")
+            press("End-To-End Encryption")
+            press("Recovery Key")
+            compose
+                .onNode(hasText("Recovery Key") and hasSetTextAction())
+                .performScrollTo()
+                .performTextInput(recoveryKey)
+            takeScreenshot("encryption-locked")
+            press("Unlock")
+            waitFor("Ways To Unlock")
+        }
+        assertEquals(Encryption.ON, sync.state.value.status?.encryption)
+    }
+
+    @Test
     fun givesEveryAccountItsOwnData() {
         val (first, second) = createUsername() to createUsername()
         library.nights.addSampleNight(daysAgo = 1)
@@ -231,6 +328,8 @@ private class OtherPhone {
     fun signIn(username: String) {
         token = signIn(server, username, PASSWORD).token
     }
+
+    fun unlock(secret: Secret) = unlock(PhoneStorage(library), server, token, secret)
 
     fun sync(): Status = synchronize(PhoneStorage(library), server, token)
 }

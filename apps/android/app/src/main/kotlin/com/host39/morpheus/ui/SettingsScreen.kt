@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.host39.morpheus.alarm.Alarms
+import com.host39.morpheus.client.Encryption
 import com.host39.morpheus.sync.Account
 import com.host39.morpheus.sync.Sync
 import com.host39.morpheus.sync.SyncState
@@ -40,6 +41,7 @@ fun SettingsScreen(
     val alarms by model.alarms.collectAsStateWithLifecycle()
     val preferences by model.preferences.collectAsStateWithLifecycle()
     var signingIn by rememberSaveable { mutableStateOf(false) }
+    var encrypting by rememberSaveable { mutableStateOf(false) }
     var editingGoal by rememberSaveable { mutableStateOf(false) }
     // Why the last decision did not work.
     var obstacle by remember { mutableStateOf<String?>(null) }
@@ -47,6 +49,10 @@ fun SettingsScreen(
 
     if (signingIn) {
         SignInScreen(account, sync) { signingIn = false }
+        return
+    }
+    if (encrypting) {
+        EncryptionScreen(model, sync) { encrypting = false }
         return
     }
     BackHandler(onBack = onClose)
@@ -79,6 +85,12 @@ fun SettingsScreen(
                 onSignIn = { signingIn = true },
                 onSignOut = { scope.launch { model.signOut() } },
             )
+        }
+        val encryption = state.status?.encryption
+        if (current?.token != null && encryption != null) {
+            Panel(onClick = { encrypting = true }) {
+                Fact("End-To-End Encryption", encryption.label)
+            }
         }
         Hint("Nights and alarms keep working without the server. Changes upload when it is back.")
 
@@ -122,6 +134,11 @@ private fun AccountPanel(
                 else -> "$waiting Changes"
             },
         )
+        val unreadable = state.status?.unreadable?.toInt() ?: 0
+        if (unreadable > 0) {
+            HorizontalDivider()
+            Fact("Cannot Be Read On This Phone", "$unreadable")
+        }
         state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (signedIn) {
@@ -163,10 +180,13 @@ fun SyncNotice(model: MorpheusViewModel, onOpen: () -> Unit) {
     val state by model.sync.collectAsStateWithLifecycle()
     val alarms by model.alarms.collectAsStateWithLifecycle()
     val conflicts = state.status?.conflicts.orEmpty().size
+    val encryption = state.status?.encryption
     val arrived = alarms.alarms.count { it.arrived }
     val text =
         when {
             conflicts > 0 -> "Changed In Two Places"
+            account?.token != null && encryption == Encryption.LOCKED -> "Unlock To Sync"
+            account?.token != null && encryption == Encryption.DOUBTFUL -> "Encryption Seems Off"
             arrived > 0 -> "Alarms Restored, Still Off"
             account != null && account?.token == null && state.problem != null ->
                 "Sign In Again To Sync"

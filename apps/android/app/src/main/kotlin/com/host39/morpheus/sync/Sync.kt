@@ -3,16 +3,32 @@ package com.host39.morpheus.sync
 import android.content.Context
 import com.host39.morpheus.client.ClientException
 import com.host39.morpheus.client.Conflict
+import com.host39.morpheus.client.Encryption
+import com.host39.morpheus.client.NewWays
+import com.host39.morpheus.client.Phone
+import com.host39.morpheus.client.Secret
+import com.host39.morpheus.client.Server
 import com.host39.morpheus.client.Session
 import com.host39.morpheus.client.Status
+import com.host39.morpheus.client.Way
 import com.host39.morpheus.client.Welcome
+import com.host39.morpheus.client.acceptUnencrypted
+import com.host39.morpheus.client.addWay
 import com.host39.morpheus.client.findStatus
 import com.host39.morpheus.client.greet
+import com.host39.morpheus.client.listWays
+import com.host39.morpheus.client.lock
+import com.host39.morpheus.client.removeWay
+import com.host39.morpheus.client.replaceKey
 import com.host39.morpheus.client.resolve
 import com.host39.morpheus.client.signIn
 import com.host39.morpheus.client.signOut
 import com.host39.morpheus.client.signUp
 import com.host39.morpheus.client.synchronize
+import com.host39.morpheus.client.turnOffEncryption
+import com.host39.morpheus.client.turnOnEncryption
+import com.host39.morpheus.client.unlock
+import com.host39.morpheus.client.unlockWithSession
 import com.host39.morpheus.storage.Libraries
 import com.host39.morpheus.storage.Library
 import java.util.concurrent.TimeUnit.MINUTES
@@ -80,7 +96,9 @@ class Sync(private val context: Context, private val libraries: Libraries) {
                 .collectLatest {
                     delay(SETTLE_MS)
                     val status = refresh()
-                    if (isSignedIn() && status.waiting > 0u) SyncJob.request(context)
+                    if (isSignedIn() && status.waiting > 0u && !status.needsUser) {
+                        SyncJob.request(context)
+                    }
                 }
         }
     }
@@ -125,6 +143,70 @@ class Sync(private val context: Context, private val libraries: Libraries) {
         problem
     }
 
+    /**
+     * Encrypts the account, or replaces the key that encrypts it. The user wrote the recovery key
+     * down before. Returns what went wrong, or null.
+     */
+    fun encrypt(password: String, ways: NewWays, replacesKey: Boolean): String? =
+        withAccount { phone, server, account, token ->
+            val username = account.username
+            if (replacesKey) replaceKey(phone, server, token, username, password, ways)
+            else turnOnEncryption(phone, server, token, username, password, ways)
+        }
+
+    /** Returns what went wrong, or null. */
+    fun decrypt(): String? = withAccount { phone, server, _, token ->
+        turnOffEncryption(phone, server, token)
+    }
+
+    /** Gives this phone the key and fetches what it lacks. Returns what went wrong, or null. */
+    fun unlock(secret: Secret): String? = withAccount { phone, server, _, token ->
+        unlock(phone, server, token, secret)
+        synchronize(phone, server, token)
+    }
+
+    /** The user confirms that encryption was turned off on another device. */
+    fun acceptUnencrypted(): String? = withAccount { phone, server, _, token ->
+        acceptUnencrypted(phone)
+        synchronize(phone, server, token)
+    }
+
+    /** Ways to unlock the account. Throws a [ClientException]. */
+    fun listWays(): List<Way> = changeWays { _, server, token -> listWays(server, token) }
+
+    /** Returns the ways that there are from now on. Throws a [ClientException]. */
+    fun addWay(secret: Secret): List<Way> = changeWays { phone, server, token ->
+        addWay(phone, server, token, secret)
+    }
+
+    /** Returns the ways that are left. Throws a [ClientException]. */
+    fun removeWay(way: Way): List<Way> = changeWays { phone, server, token ->
+        removeWay(phone, server, token, way.id)
+    }
+
+    private fun changeWays(change: (Phone, Server, token: String) -> List<Way>): List<Way> =
+        turn.withLock {
+            val library = libraries.current.value
+            val account = library.account.state.value
+            val token = account?.token ?: throw ClientException.SignedOut()
+            change(PhoneStorage(library), HttpServer(account.server), token)
+        }
+
+    private fun withAccount(action: (Phone, Server, Account, token: String) -> Status): String? =
+        turn.withLock {
+            val library = libraries.current.value
+            val account = library.account.state.value
+            val problem = explainFailure {
+                val token = account?.token ?: throw ClientException.SignedOut()
+                action(PhoneStorage(library), HttpServer(account.server), account, token)
+                library.account.save(account.copy(lastSyncMs = System.currentTimeMillis()))
+                current.value = SyncState()
+                null
+            }
+            refresh()
+            problem
+        }
+
     fun greet(server: String): Welcome = greet(HttpServer(server))
 
     /**
@@ -155,20 +237,30 @@ class Sync(private val context: Context, private val libraries: Libraries) {
                     ),
                 )
                 if (library != libraries.current.value) libraries.select(library)
+                // Otherwise the settings ask for another way to unlock.
+                explainFailure {
+                    unlockWithSession(PhoneStorage(library), connection, session)
+                    null
+                }
                 current.value = SyncState()
                 startNow()
                 null
             }
         }
 
-    /** The nights and alarms stay on the phone. */
+    /** The nights and alarms stay on the phone, but not the key of an encrypted account. */
     fun signOut() {
         turn.withLock {
-            val store = libraries.current.value.account
+            val library = libraries.current.value
+            val store = library.account
             val account = store.state.value ?: return
             val token = account.token ?: return
             store.save(account.copy(token = null))
             current.update { it.copy(problem = null) }
+            explainFailure {
+                lock(PhoneStorage(library))
+                null
+            }
             // Without the server the session ends on its own later.
             explainFailure {
                 signOut(HttpServer(account.server), token)
@@ -204,6 +296,10 @@ class Sync(private val context: Context, private val libraries: Libraries) {
     }
 }
 
+/** Nothing is sent until the user unlocks the account or confirms that encryption is off. */
+private val Status.needsUser: Boolean
+    get() = encryption == Encryption.LOCKED || encryption == Encryption.DOUBTFUL
+
 private fun explainFailure(action: () -> String?): String? =
     try {
         action()
@@ -218,5 +314,8 @@ fun ClientException.explain(): String =
         is ClientException.Refused -> reason
         is ClientException.NotUnderstood ->
             "What answers there is not a Morpheus server that this app knows."
+        is ClientException.Untrusted -> reason
+        is ClientException.Changing ->
+            "Another device is changing the encryption of this account. Try again later."
         is ClientException.Phone -> "The phone could not read or store its records: $reason"
     }

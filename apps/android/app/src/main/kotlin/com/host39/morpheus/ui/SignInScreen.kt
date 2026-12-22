@@ -171,8 +171,9 @@ private fun AccountForm(
     )
 }
 
+/** A line of text without help from the keyboard. */
 @Composable
-private fun Field(
+fun Field(
     label: String,
     value: String,
     keyboard: KeyboardType,
