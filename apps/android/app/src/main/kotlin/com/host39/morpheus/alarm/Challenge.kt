@@ -5,6 +5,7 @@ import kotlin.random.Random
 enum class ChallengeKind(val label: String) {
     ARITHMETIC("Arithmetic"),
     MEMORY("Memory"),
+    BARCODE("Barcode"),
 }
 
 data class Problem(val text: String, val answer: Int)

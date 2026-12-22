@@ -24,7 +24,7 @@ Results are wellness estimates and not medical advice. Apnea and other medical d
 | --- | --- |
 | Android owns alarm scheduling and ringing, even offline or without tracking. Recurring alarms, gradual sound and vibration | Built ([alarms](../alarms.md)), nights on real phones follow ([#14](https://github.com/host39/morpheus/issues/14)) |
 | Optional smart wake within a bounded window | Built ([alarms](../alarms.md)) |
-| Limit or disable snoozing, and require a game or a physical task | Built with arithmetic and memory ([alarms](../alarms.md)), the barcode follows ([#15](https://github.com/host39/morpheus/issues/15)) |
+| Limit or disable snoozing, and require a game or a physical task | Built with arithmetic, memory and a barcode ([alarms](../alarms.md)), scanning on a real phone follows ([#15](https://github.com/host39/morpheus/issues/15)) |
 | Follow-up check after dismissal, with accessible recovery | Built ([alarms](../alarms.md)) |
 
 ## Data and Access
