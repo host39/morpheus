@@ -2,9 +2,12 @@ package com.host39.morpheus
 
 import com.host39.morpheus.domain.Epoch
 import com.host39.morpheus.domain.FinishedEpochs
+import com.host39.morpheus.domain.HeardSound
 import com.host39.morpheus.domain.Movement
 import com.host39.morpheus.domain.NightEvent
 import com.host39.morpheus.domain.NightEventKind
+import com.host39.morpheus.domain.NoiseLevel
+import com.host39.morpheus.domain.SoundKind
 import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.recorder.NightClock
 import java.time.LocalDate
@@ -64,8 +67,17 @@ fun NightStore.addSampleNight(daysAgo: Long, startMinute: Int = 10): String {
                             index < dawn -> 0.3f
                             else -> (index - dawn) * 0.6f
                         }
-                    Epoch(movement, lux)
+                    // The snoring that is listed below, and a room that is never quite silent.
+                    val snoring = index in 200..250
+                    val level = -68f + random.nextFloat() * 3 + if (snoring) 22f else 0f
+                    Epoch(movement, lux, movement?.let { NoiseLevel(level, level + 6) })
                 },
+            sounds =
+                List(300) {
+                    HeardSound(100 * MINUTE_MS + it * 5_000L, SoundKind.SNORING, 82u)
+                } +
+                    HeardSound(200 * MINUTE_MS, SoundKind.COUGHING, 55u) +
+                    HeardSound(300 * MINUTE_MS, SoundKind.NOISE, 0u),
             events = listOf(NightEvent(5 * MINUTE_MS, NightEventKind.UNLOCKED)),
         )
     appendEpochs(id, 0, finished)

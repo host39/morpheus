@@ -14,6 +14,7 @@ enum class Graph(val label: String) {
     PHASES("Phases"),
     ACTIGRAPH("Actigraph"),
     LIGHT("Light"),
+    NOISE("Noise"),
 }
 
 data class Preferences(
@@ -24,6 +25,8 @@ data class Preferences(
     val lullaby: Lullaby = Lullaby(),
     /** Looks at phone use for nights that were not tracked. */
     val suggestsNights: Boolean = false,
+    /** Listens for snoring while a night is tracked. */
+    val listens: Boolean = false,
     /** End of the last suggestion that the user turned down. */
     val dismissedNightMs: Long = 0,
 )
@@ -40,6 +43,7 @@ class Settings(context: Context) {
             putString("graphs", preferences.graphs.joinToString(",") { it.name })
             putStringSet("hidden_graphs", preferences.hiddenGraphs.map { it.name }.toSet())
             putBoolean("suggests_nights", preferences.suggestsNights)
+            putBoolean("listens", preferences.listens)
             putLong("dismissed_night_ms", preferences.dismissedNightMs)
             with(preferences.lullaby) {
                 putString("lullaby_sound", sound.name)
@@ -68,6 +72,7 @@ class Settings(context: Context) {
                     .toSet(),
             lullaby = loadLullaby(defaults.lullaby),
             suggestsNights = saved.getBoolean("suggests_nights", defaults.suggestsNights),
+            listens = saved.getBoolean("listens", defaults.listens),
             dismissedNightMs = saved.getLong("dismissed_night_ms", defaults.dismissedNightMs),
         )
     }

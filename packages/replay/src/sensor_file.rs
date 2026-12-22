@@ -56,6 +56,7 @@ pub fn replay_night(file: impl BufRead) -> Result<Recording, ReplayError> {
         source: NightSource::Recorded,
         epochs: finished.epochs,
         events: finished.events,
+        sounds: finished.sounds,
     })
 }
 

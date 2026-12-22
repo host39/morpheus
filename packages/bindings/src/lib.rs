@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use morpheus_domain::{FinishedEpochs, MOVEMENT_VERSION, NightEvent, Recorder};
+use morpheus_domain::{FinishedEpochs, MOVEMENT_VERSION, NightEvent, Recorder, SOUND_VERSION};
 
 uniffi::setup_scaffolding!();
 morpheus_domain::uniffi_reexport_scaffolding!();
@@ -12,6 +12,12 @@ morpheus_domain::uniffi_reexport_scaffolding!();
 #[uniffi::export]
 pub fn movement_version() -> u32 {
     MOVEMENT_VERSION
+}
+
+/// Version of the rules that name a sound, stored with every recording.
+#[uniffi::export]
+pub fn sound_version() -> u32 {
+    SOUND_VERSION
 }
 
 /// One accelerometer sample in m/s², `at_ms` after the night began.
@@ -53,6 +59,17 @@ impl NightRecorder {
 
     pub fn add_event(&self, event: NightEvent) {
         self.lock().add_event(event);
+    }
+
+    /// Whether the model should judge a sound of this level.
+    pub fn is_audible(&self, level: f32) -> bool {
+        self.lock().is_audible(level)
+    }
+
+    /// `level` is in dB. `scores` has one value for every class of the model, or is null when the
+    /// sound was not judged.
+    pub fn add_sound(&self, at_ms: i64, level: f32, scores: Option<Vec<f32>>) {
+        self.lock().add_sound(at_ms, level, scores.as_deref());
     }
 
     /// Closes every epoch that ended by `until_ms`.

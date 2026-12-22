@@ -28,6 +28,7 @@ import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.recorder.SensorListener
 import com.host39.morpheus.recorder.SensorReader
+import com.host39.morpheus.recorder.SoundReader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,7 @@ data class RecordingState(
     val paused: Boolean,
     val hasMotion: Boolean,
     val hasLight: Boolean,
+    val listens: Boolean,
 )
 
 /**
@@ -61,9 +63,21 @@ class NightService : Service(), SensorListener {
         val clock: NightClock,
         val recorder: NightRecorder,
         val reader: SensorReader,
+        /** Null when listening is off, or Android does not allow it now. */
+        val listener: SoundReader?,
         var epochs: Int,
         var paused: Boolean,
-    )
+    ) {
+        fun startReading() {
+            reader.start()
+            listener?.start()
+        }
+
+        fun stopReading() {
+            reader.stop()
+            listener?.stop()
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -79,14 +93,9 @@ class NightService : Service(), SensorListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val state = current.value
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION,
-            buildNotification(state?.clock, state?.paused == true),
-            serviceType(),
-        )
+        val mayListen = startInForeground(buildNotification(state?.clock, state?.paused == true))
         handler.post {
-            continueNight()
+            continueNight(mayListen)
             when (intent?.action) {
                 PAUSE -> pause()
                 RESUME -> resume()
@@ -114,7 +123,7 @@ class NightService : Service(), SensorListener {
         session?.recorder?.addEvent(event)
     }
 
-    private fun continueNight() {
+    private fun continueNight(mayListen: Boolean) {
         if (session != null) return
         val running = store.findRunning()
         if (running == null) {
@@ -124,19 +133,21 @@ class NightService : Service(), SensorListener {
         val clock = running.clock.continueAfterRestart(this)
         store.updateClock(running.id, clock)
         val reader = SensorReader(this, clock, handler, this)
+        val recorder = NightRecorder(running.epochs.toUInt())
         val session =
             Session(
                 id = running.id,
                 nap = running.nap,
                 clock = clock,
-                recorder = NightRecorder(running.epochs.toUInt()),
+                recorder = recorder,
                 reader = reader,
+                listener = if (mayListen) createListener(clock, recorder) else null,
                 epochs = running.epochs,
                 paused = running.paused,
             )
         this.session = session
         wakeLock.acquire(LONGEST_NIGHT_MS)
-        if (!session.paused) reader.start()
+        if (!session.paused) session.startReading()
         publish(session)
         saveRegularly()
     }
@@ -144,7 +155,7 @@ class NightService : Service(), SensorListener {
     private fun pause() {
         val session = session?.takeUnless { it.paused } ?: return
         session.recorder.addEvent(NightEvent(session.clock.elapsedMs(), NightEventKind.PAUSED))
-        session.reader.stop()
+        session.stopReading()
         session.paused = true
         save(session)
         publish(session)
@@ -153,7 +164,7 @@ class NightService : Service(), SensorListener {
     private fun resume() {
         val session = session?.takeIf { it.paused } ?: return
         session.recorder.addEvent(NightEvent(session.clock.elapsedMs(), NightEventKind.RESUMED))
-        session.reader.start()
+        session.startReading()
         session.paused = false
         save(session)
         publish(session)
@@ -203,7 +214,7 @@ class NightService : Service(), SensorListener {
         if (this.session != session) return
         this.session = null
         handler.removeCallbacksAndMessages(null)
-        if (!session.paused) session.reader.stop()
+        if (!session.paused) session.stopReading()
         val endedAtMs = session.clock.elapsedMs()
         store(session, endedAtMs)
         store.finishNight(session.id, endedAtMs)
@@ -220,6 +231,7 @@ class NightService : Service(), SensorListener {
                 paused = session.paused,
                 hasMotion = session.reader.hasMotion,
                 hasLight = session.reader.hasLight,
+                listens = session.listener != null,
             )
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION, buildNotification(session.clock, session.paused))
@@ -262,12 +274,46 @@ class NightService : Service(), SensorListener {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun serviceType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-        } else {
-            0
+    private fun createListener(clock: NightClock, recorder: NightRecorder): SoundReader {
+        val model = (application as MorpheusApplication).soundModel
+        return SoundReader(this, clock) { atMs, level, samples ->
+            val scores = if (recorder.isAudible(level)) model.judge(samples) else null
+            recorder.addSound(atMs, level, scores)
         }
+    }
+
+    /** Returns whether the microphone may be used too. */
+    private fun startInForeground(notification: Notification): Boolean {
+        val health =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            } else {
+                0
+            }
+        val microphone =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                0
+            }
+        val settings = (application as MorpheusApplication).settings
+        if (settings.preferences.value.listens && canListen(this)) {
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION,
+                    notification,
+                    health or microphone,
+                )
+                return true
+            } catch (_: SecurityException) {
+                // Android gives the microphone only to a service that the user started from the
+                // app. After a restart of the phone the night goes on without it.
+            }
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION, notification, health)
+        return false
+    }
 
     companion object {
         const val PAUSE = "pause"

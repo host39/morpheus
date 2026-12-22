@@ -2,17 +2,18 @@ package com.host39.morpheus.report
 
 import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.alarm.Ring
-import com.host39.morpheus.domain.Epoch
 import com.host39.morpheus.domain.NightAnalysis
 import com.host39.morpheus.domain.Regularity
 import com.host39.morpheus.domain.Score
 import com.host39.morpheus.domain.SleepPeriod
+import com.host39.morpheus.domain.SoundReport
 import com.host39.morpheus.domain.Trend
 import com.host39.morpheus.domain.TrendPoint
 import com.host39.morpheus.domain.analyzeNight
 import com.host39.morpheus.domain.buildTrendPoint
 import com.host39.morpheus.domain.calculateRegularity
 import com.host39.morpheus.domain.scoreNight
+import com.host39.morpheus.domain.summarizeSounds
 import com.host39.morpheus.domain.summarizeTrend
 import com.host39.morpheus.night.Night
 import com.host39.morpheus.night.NightStore
@@ -29,6 +30,9 @@ data class NightReport(
     val score: Score,
     /** Light by epoch of the analysis. */
     val lux: List<Float?>,
+    /** Noise by epoch of the analysis, in dB above the quietest part of the night. */
+    val noise: List<Float?>,
+    val sounds: SoundReport,
     /** Alarms that went off during the night. */
     val rings: List<Ring>,
 ) {
@@ -95,19 +99,22 @@ class ReportCalculator(private val store: NightStore, private val alarms: Alarms
         val analysis = analyzeNight(recording, night.review.correction)
         val regularity =
             calculateRegularity(summaries.map(NightSummary::toPeriod), night.day.toEpochDay())
+        val sounds = summarizeSounds(recording)
         return NightReport(
             night = night,
             analysis = analysis,
             regularity = regularity,
             score = scoreNight(analysis, regularity, (goalMinutes * 60).toUInt(), night.nap),
-            lux = alignLight(recording.epochs, analysis),
+            lux = align(recording.epochs.map { it.lux }, analysis),
+            noise = align(sounds.levels, analysis),
+            sounds = sounds,
             rings = alarms.listRings(night.startedAtMs, night.startedAtMs + (night.endedAtMs ?: 0)),
         )
     }
 
     /** A corrected bedtime moves the first epoch of the analysis away from the recording's. */
-    private fun alignLight(epochs: List<Epoch>, analysis: NightAnalysis): List<Float?> {
+    private fun align(values: List<Float?>, analysis: NightAnalysis): List<Float?> {
         val first = (analysis.startMs / EPOCH_MS).toInt()
-        return analysis.epochs.indices.map { epochs.getOrNull(first + it)?.lux }
+        return analysis.epochs.indices.map { values.getOrNull(first + it) }
     }
 }

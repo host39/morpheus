@@ -12,6 +12,7 @@ The same night has to show the same stages, totals and score on the phone, the s
 - **`packages/bindings`** exposes that crate to Kotlin with [UniFFI](https://mozilla.github.io/uniffi-rs/). The Kotlin code is generated in the build and not committed.
 - **The Android app is native Kotlin** with Jetpack Compose. The shared template wraps a web app in a Tauri shell. That does not fit here, because the recorder, alarms and lock screen are the product and would all be native plugins behind the shell.
 - **Inside the app**, each package has one job: `night` stores nights, `recording` records them, `report` applies the rules to a stored night, and `ui` shows the result. The `recorder` module reads the sensors for both the app and the sensor test. Only epochs are stored. Everything shown is calculated from them on demand, so a changed rule or correction needs no migration.
+- **Sounds are judged on the phone** by [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet), a model of 4 MB under the Apache 2.0 license that runs with LiteRT and without Google Play services. The app only asks for its scores, and the domain crate decides what they mean.
 - **The server and the web viewer** follow the shared template (axum, sqlx, React) when [#5](https://github.com/host39/morpheus/issues/5) and [#11](https://github.com/host39/morpheus/issues/11) start. The server uses the domain crate directly and the web app through WebAssembly.
 - **No Google Play services** or other proprietary dependencies.
 
@@ -19,4 +20,4 @@ The same night has to show the same stages, totals and score on the phone, the s
 
 - A rule is written and tested once. Changing one raises `ANALYSIS_VERSION`, and stored results are calculated again from the recording.
 - An Android build needs the Rust toolchain and the NDK.
-- Raw samples are discarded after a night, so a better movement formula applies to new nights only (`MOVEMENT_VERSION`). The sensor test app keeps them for research.
+- Raw samples are discarded after a night, so a better movement formula applies to new nights only (`MOVEMENT_VERSION`). The same holds for sound (`SOUND_VERSION`). The sensor test app keeps them for research.

@@ -180,6 +180,7 @@ fn builds_a_night_entered_by_hand() {
         source: NightSource::Manual,
         epochs: Vec::<Epoch>::new(),
         events: Vec::new(),
+        sounds: Vec::new(),
     };
     let correction = Correction {
         into_bed_ms: Some(0),

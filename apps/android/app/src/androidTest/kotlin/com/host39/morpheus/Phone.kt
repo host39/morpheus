@@ -19,6 +19,12 @@ object Phone {
             Manifest.permission.POST_NOTIFICATIONS,
         )
 
+    fun allowMicrophone() =
+        instrumentation.uiAutomation.grantRuntimePermission(
+            app.packageName,
+            Manifest.permission.RECORD_AUDIO,
+        )
+
     fun setDarkTheme(dark: Boolean) = run("cmd uimode night ${if (dark) "yes" else "no"}")
 
     fun allowUsageAccess() = run("appops set ${app.packageName} GET_USAGE_STATS allow")

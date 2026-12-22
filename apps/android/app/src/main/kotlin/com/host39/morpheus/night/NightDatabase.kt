@@ -32,6 +32,7 @@ class NightDatabase(context: Context, name: String? = "morpheus.db") :
                 nap INTEGER NOT NULL,
                 source TEXT NOT NULL,
                 movement_version INTEGER,
+                sound_version INTEGER,
                 started_at_ms INTEGER NOT NULL,
                 start_elapsed_ms INTEGER NOT NULL,
                 boot_count INTEGER NOT NULL,
@@ -51,6 +52,8 @@ class NightDatabase(context: Context, name: String? = "morpheus.db") :
                 movement_mean REAL,
                 movement_peak REAL,
                 lux REAL,
+                noise_mean REAL,
+                noise_peak REAL,
                 PRIMARY KEY (night_id, position)
             ) WITHOUT ROWID;
             CREATE TABLE events (
@@ -59,6 +62,13 @@ class NightDatabase(context: Context, name: String? = "morpheus.db") :
                 kind TEXT NOT NULL
             );
             CREATE INDEX events_night ON events (night_id, at_ms);
+            CREATE TABLE sounds (
+                night_id TEXT NOT NULL REFERENCES nights (id) ON DELETE CASCADE,
+                at_ms INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                confidence INTEGER NOT NULL
+            );
+            CREATE INDEX sounds_night ON sounds (night_id, at_ms);
             CREATE TABLE awake_edits (
                 night_id TEXT NOT NULL REFERENCES nights (id) ON DELETE CASCADE,
                 position INTEGER NOT NULL,

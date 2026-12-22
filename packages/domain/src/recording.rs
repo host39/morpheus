@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::sound::{HeardSound, NoiseLevel};
+
 /// Length of one entry in every nightly series.
 pub const EPOCH_SECONDS: u32 = 30;
 pub const EPOCH_MS: i64 = EPOCH_SECONDS as i64 * 1000;
@@ -22,6 +24,7 @@ pub struct Movement {
 pub struct Epoch {
     pub movement: Option<Movement>,
     pub lux: Option<f32>,
+    pub noise: Option<NoiseLevel>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,4 +70,5 @@ pub struct Recording {
     pub source: NightSource,
     pub epochs: Vec<Epoch>,
     pub events: Vec<NightEvent>,
+    pub sounds: Vec<HeardSound>,
 }

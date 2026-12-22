@@ -70,6 +70,7 @@ data class GraphColors(
     val asleep: Color,
     val movement: Color,
     val lux: Color,
+    val noise: Color,
 )
 
 private val DarkGraphColors =
@@ -81,6 +82,7 @@ private val DarkGraphColors =
         asleep = Color(0xFF7D8DD6),
         movement = Color(0xFF7D8DD6),
         lux = Color(0xFFD59A5A),
+        noise = Color(0xFF5FB3A1),
     )
 
 private val LightGraphColors =
@@ -92,6 +94,7 @@ private val LightGraphColors =
         asleep = Color(0xFF3A4A8C),
         movement = Color(0xFF3A4A8C),
         lux = Color(0xFFA8691F),
+        noise = Color(0xFF2B7F6E),
     )
 
 private val LocalGraphColors = staticCompositionLocalOf { DarkGraphColors }

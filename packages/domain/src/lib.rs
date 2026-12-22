@@ -13,6 +13,7 @@ mod regularity;
 mod score;
 mod sleep_wake;
 mod smart_wake;
+mod sound;
 mod stages;
 mod statistics;
 mod trends;
@@ -30,6 +31,9 @@ pub use regularity::{
 };
 pub use score::{SCORE_VERSION, Score, ScorePart, ScorePartKind, ScoreStatus, score_night};
 pub use smart_wake::sleeps_lightly;
+pub use sound::{
+    HeardSound, NoiseLevel, SOUND_VERSION, SoundEvent, SoundKind, SoundReport, summarize_sounds,
+};
 pub use stages::{Basis, Stage, StagedEpoch};
 pub use statistics::{Interval, Statistics};
 pub use trends::{Trend, TrendPoint, build_trend_point, night_day, summarize_trend};
