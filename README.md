@@ -36,4 +36,4 @@ Logos, icons, colors and usage rules are in [docs/brand](docs/brand/README.md).
 
 You need stable Rust. `make check` formats, lints and tests everything, and `make help` lists the other targets.
 
-The Android apps also need Java 21, the Android SDK with its NDK, and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on a connected phone or emulator. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.
+The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_HOME`), and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on a connected phone or emulator. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.

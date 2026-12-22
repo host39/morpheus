@@ -175,7 +175,7 @@ private fun ExportButton() {
     var result by remember { mutableStateOf<String?>(null) }
     val save =
         rememberLauncherForActivityResult(
-            ActivityResultContracts.CreateDocument("application/gzip")
+            ActivityResultContracts.CreateDocument("application/gzip"),
         ) { target ->
             if (target != null) {
                 scope.launch {
@@ -219,7 +219,7 @@ private fun ToneSection() {
             Text("Sonar", style = MaterialTheme.typography.titleLarge)
             Text(
                 "Plays quiet, very high tones for ten seconds and listens for them. Set the media " +
-                    "volume to half and unplug headphones. Nothing is recorded to the phone."
+                    "volume to half and unplug headphones. Nothing is recorded to the phone.",
             )
             report
                 ?.onSuccess { ToneTable(it) }

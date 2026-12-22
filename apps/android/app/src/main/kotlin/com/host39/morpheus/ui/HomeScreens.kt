@@ -88,7 +88,7 @@ fun TonightScreen(
             Text("Where To Put The Phone", style = MaterialTheme.typography.titleLarge)
             Text(
                 "On the mattress beside your pillow, screen up, uncovered and plugged in. It feels " +
-                    "you move through the mattress."
+                    "you move through the mattress.",
             )
         }
         BatteryCheck()
@@ -134,7 +134,7 @@ private fun BatteryCheck() {
         Modifier.border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
             .clickable(role = Role.Button) {
                 context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            }
+            },
     ) {
         Text("Bedtime Check · Battery Use Is Limited")
         Text(
@@ -260,7 +260,7 @@ private fun NightRow(summary: NightSummary, onClick: () -> Unit) {
     val start = formatTime(night.localTime(summary.analysis.startMs))
     val end =
         formatTime(
-            night.localTime(summary.analysis.startMs + statistics.inBedSeconds.toLong() * 1000)
+            night.localTime(summary.analysis.startMs + statistics.inBedSeconds.toLong() * 1000),
         )
     val kind =
         listOfNotNull(

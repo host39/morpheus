@@ -224,7 +224,7 @@ private fun GraphCanvas(
                 detectHorizontalDragGestures { change, _ ->
                     onCursor(findEpoch(change.position.x, GutterWidth.toPx(), size.width, epochs))
                 }
-            }
+            },
     ) {
         val plot =
             Plot(

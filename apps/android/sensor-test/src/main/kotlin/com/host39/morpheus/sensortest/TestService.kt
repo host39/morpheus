@@ -72,7 +72,7 @@ class TestService : Service(), SensorListener {
             log.addNote("restarted at ${clock.elapsedMs()} ms")
         } else {
             log.addNote(
-                "phone ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
+                "phone ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
             )
             log.addNote("placement ${progress.placement.name}, keep awake ${progress.keepAwake}")
         }
@@ -142,7 +142,7 @@ class TestService : Service(), SensorListener {
     private fun buildNotification(): Notification {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(
-                NotificationChannel(CHANNEL, "Running Test", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "Running Test", NotificationManager.IMPORTANCE_LOW),
             )
         val open =
             PendingIntent.getActivity(

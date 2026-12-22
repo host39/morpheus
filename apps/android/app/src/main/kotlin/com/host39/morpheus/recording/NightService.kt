@@ -217,7 +217,7 @@ class NightService : Service(), SensorListener {
     private fun buildNotification(clock: NightClock?, paused: Boolean): Notification {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(
-                NotificationChannel(CHANNEL, "Sleep Tracking", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "Sleep Tracking", NotificationManager.IMPORTANCE_LOW),
             )
         val open =
             PendingIntent.getActivity(
@@ -279,7 +279,7 @@ class NightService : Service(), SensorListener {
         /** Continues the running night of the store, or sends [action] to it. */
         fun send(context: Context, action: String? = null) {
             context.startForegroundService(
-                Intent(context, NightService::class.java).setAction(action)
+                Intent(context, NightService::class.java).setAction(action),
             )
         }
     }

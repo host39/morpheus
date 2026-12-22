@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.host39.morpheus.sensortest"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "com.host39.morpheus.sensortest"
         minSdk = 28

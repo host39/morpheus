@@ -31,7 +31,7 @@ class SensorTestTest {
     fun recordsRawReadings() {
         instrumentation.uiAutomation
             .executeShellCommand(
-                "pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS"
+                "pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS",
             )
             .use { FileInputStream(it.fileDescriptor).readBytes() }
         ActivityScenario.launch(TestActivity::class.java).use {
