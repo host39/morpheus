@@ -58,6 +58,9 @@ pub(crate) struct State {
     /// The highest epoch that the vault of the account ever had here, or zero without a vault.
     /// A server that shows an older vault, or none, has to prove it.
     pub epoch: i64,
+    /// The key that encrypts every record since a sync with it was complete. From then on nobody
+    /// writes plain records or ones with an earlier key, so only a server that lies has new ones.
+    pub settled: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -68,6 +71,7 @@ struct Saved {
     unreadable: BTreeSet<Key>,
     encryption: Encryption,
     epoch: i64,
+    settled: Option<String>,
 }
 
 impl State {
@@ -98,6 +102,7 @@ impl State {
             unreadable: self.unreadable.clone(),
             encryption: self.encryption,
             epoch: self.epoch,
+            settled: self.settled.clone(),
         };
         let text = serde_json::to_string(&saved).map_err(|_| ClientError::NotUnderstood)?;
         Ok(phone.save_state(text)?)
@@ -127,6 +132,7 @@ impl State {
             unreadable: saved.unreadable,
             encryption: saved.encryption,
             epoch: saved.epoch,
+            settled: saved.settled,
         })
     }
 
@@ -135,8 +141,17 @@ impl State {
         *self = Self {
             encryption: self.encryption,
             epoch: self.epoch,
+            settled: self.settled.take(),
             ..Self::default()
         };
+    }
+
+    /// Encryption ended. What was refused while it was on may be true now, so the next sync reads
+    /// everything again.
+    pub(crate) fn unsettle(&mut self) {
+        if self.settled.take().is_some() {
+            self.cursor = None;
+        }
     }
 
     /// Digest of what the server is known to hold.

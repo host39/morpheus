@@ -72,6 +72,8 @@ An account can be encrypted end to end. Then only the devices of the user can re
 - **Turning it off** sends every record again in plain text through `POST /api/v1/decrypt`, and deletes the key on the server last.
 - **A stop anywhere** is fine. The next sync of any unlocked phone goes on with what is left.
 - **A phone does not believe the server** when it says that encryption is off. It stops, and asks the user whether they turned it off themselves.
+- **A phone knows an encrypted account by its name**, not by the id that the server gives it. A server that answers a sign-in with another account is refused.
+- **A phone does not believe plain records** either, or ones with an earlier key, once a sync found every record encrypted with the current key. It leaves those that say something new alone and counts them under Cannot Be Read On This Phone. When another phone turns encryption off, it reads them again as soon as that is proven. If that phone is lost halfway, replacing the key accepts what it left.
 
 ### What the Server Still Knows
 
@@ -83,7 +85,7 @@ An account can be encrypted end to end. Then only the devices of the user can re
 - It does not reach old backups of the server. Those from before it was turned on stay readable.
 - It does not wipe the disk of the server. PostgreSQL drops the plain rows when it cleans up its tables, but traces can stay in its files, its write-ahead log and the snapshots of the disk for longer. An account that is encrypted before its first night never leaves any.
 - It cannot stop a server from deleting records, holding back new ones, or sending an older version of one as if it were new. A record proves that a device with the key wrote it, but not that it is the latest.
-- It cannot stop a server from adding plain records. Devices accept them, because a phone may have sent them before encryption was turned on, and encrypt them.
+- It cannot protect the first sync of a phone after it got the key. Until that sync is complete, the phone also accepts plain records and ones with an earlier key, because a phone may have sent them before, and encrypts them. A server can add false ones among them. The web viewer keeps nothing, so it always accepts them.
 - Removing a way to unlock does not take the key from someone who already used it. Replacing the key does, for everything that is sent from then on.
 - A phone that signs in for the first time cannot tell that the server hides the encryption of the account. Look at End-To-End Encryption in its settings before it records.
 - The web viewer runs code that the server delivers, so unlock there only if you trust the server ([ADR 003](adr/003-web-viewer.md)).

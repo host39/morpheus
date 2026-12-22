@@ -138,7 +138,7 @@ pub fn sign_in(
             credential_finalization: encode(&proof.finalization),
         },
     )?;
-    Ok(to_session(signed_in, &proof.export_key))
+    to_session(signed_in, username, &proof.export_key)
 }
 
 /// Creates an account and signs in. Only the first one of a server needs `setup_token`.
@@ -170,7 +170,7 @@ pub fn sign_up(
             registration_record: encode(&registered.upload),
         },
     )?;
-    Ok(to_session(signed_in, &registered.export_key))
+    to_session(signed_in, username, &registered.export_key)
 }
 
 /// Ends the session on the server. The records on the phone stay.
@@ -205,13 +205,24 @@ fn post<T: serde::de::DeserializeOwned>(
     Ok(data)
 }
 
-fn to_session(SignedIn { token, user }: SignedIn, export_key: &[u8]) -> Session {
-    Session {
+/// The phone finds what it knows about the encryption of an account by its name, so a server must
+/// not answer with another one.
+fn to_session(
+    SignedIn { token, user }: SignedIn,
+    username: &str,
+    export_key: &[u8],
+) -> Result<Session, ClientError> {
+    if !user.username.eq_ignore_ascii_case(username.trim()) {
+        return Err(ClientError::Untrusted {
+            reason: "The server answered with another account.".to_owned(),
+        });
+    }
+    Ok(Session {
         token,
         user_id: user.id,
         username: user.username,
         export_key: export_key.to_vec(),
-    }
+    })
 }
 
 fn explain(error: opaque::ClientError) -> ClientError {
@@ -226,5 +237,24 @@ fn explain(error: opaque::ClientError) -> ClientError {
     ClientError::Refused {
         code: code.to_owned(),
         reason,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_cannot_answer_with_another_account() {
+        let answer = |username: &str| SignedIn {
+            token: "token".to_owned(),
+            user: User {
+                id: Uuid::nil(),
+                username: username.to_owned(),
+            },
+        };
+        assert!(to_session(answer("Sleeper"), " sleeper ", &[]).is_ok());
+        let refused = to_session(answer("sleeper2"), "sleeper", &[]);
+        assert!(matches!(refused, Err(ClientError::Untrusted { .. })));
     }
 }

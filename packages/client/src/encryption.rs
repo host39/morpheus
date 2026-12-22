@@ -77,6 +77,9 @@ pub(crate) fn check_access(
     };
     if (state.encryption, state.epoch) != (encryption, epoch) {
         (state.encryption, state.epoch) = (encryption, epoch);
+        if encryption == Encryption::Off {
+            state.unsettle();
+        }
         state.save(phone)?;
     }
     let keys = held.map_or_else(Vec::new, |held| collect_keys(held, &retired));
@@ -343,6 +346,7 @@ pub fn turn_off_encryption(
     let mut state = State::load(phone)?;
     if state.encryption == Encryption::On {
         state.encryption = Encryption::Ending;
+        state.settled = None;
         state.save(phone)?;
     }
     synchronize(phone, server, token)
@@ -577,6 +581,7 @@ pub fn accept_unencrypted(phone: &dyn Phone) -> Result<(), ClientError> {
     if state.encryption == Encryption::Doubtful {
         phone.save_key(None)?;
         (state.encryption, state.epoch) = (Encryption::Off, 0);
+        state.unsettle();
         state.save(phone)?;
     }
     Ok(())
