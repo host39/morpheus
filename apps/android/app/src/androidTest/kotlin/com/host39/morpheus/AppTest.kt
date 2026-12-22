@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.host39.morpheus.lullaby.LullabyService
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
@@ -62,6 +63,29 @@ class AppTest {
             assertEquals(null, NightService.state.value)
             val recording = store.readRecording(store.listNights().single())
             assertNotNull(recording.epochs.first().movement)
+        }
+    }
+
+    @Test
+    fun playsALullabyWhileTracking() {
+        launch {
+            press("Lullaby")
+            waitFor("Fade Out Over")
+            compose.onNodeWithContentDescription("Sound Night Sea").performClick()
+            takeScreenshot("lullabies")
+            press("Play Now")
+            waitFor("Stop Playing")
+            press("Stop Playing")
+            waitFor("Play Now")
+            press("Use Tonight")
+            waitFor("Night Sea · 30 Min")
+            press("Start Sleep")
+            waitFor("Stop Night Sea")
+            takeScreenshot("tracking-lullaby")
+            press("Stop Night Sea")
+            compose.waitUntil(WAIT_MS) { LullabyService.state.value == null }
+            press("Stop")
+            waitFor("Efficiency")
         }
     }
 
@@ -175,12 +199,12 @@ class AppTest {
     fun addsANightByHand() {
         launch {
             press("Nights")
-            press("Add By Hand")
-            waitFor("Add Night By Hand")
+            press("Add Night By Hand")
+            waitFor("Evening")
             takeScreenshot("by-hand")
             compose.onNodeWithText("Add Night").performClick()
             waitFor("By Hand", substring = true)
-            compose.onNodeWithText("7h 40m").performClick()
+            press("7h 40m")
             waitFor("Hypnogram")
             compose
                 .onAllNodesWithText("entered by hand", substring = true)

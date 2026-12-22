@@ -1,13 +1,18 @@
 package com.host39.morpheus.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -62,14 +68,16 @@ fun NightScreen(
             TextButton(onClose) { Text("Close") }
         }
         Headline(report, preferences.goalMinutes)
-        report.rings.forEach { RingLine(it) }
+        SleepBar(report)
+        HighlightTiles(report)
+        report.rings.forEach { RingPanel(it) }
+        ReviewPanel(night.review, onReview)
         ScorePanel(report)
         preferences.graphs
             .filter { it !in preferences.hiddenGraphs }
             .forEach { graph ->
                 NightGraph(graph, report, cursor, onCursor = { cursor = it })
             }
-        ReviewPanel(night.review, onReview)
         SecondaryButton("Review And Correct", Modifier.fillMaxWidth()) { reviewing = true }
         SecondaryButton("Arrange Graphs", Modifier.fillMaxWidth()) { arranging = true }
         TextButton(onClick = { deleting = true }, Modifier.fillMaxWidth()) { Text("Delete") }
@@ -135,23 +143,40 @@ private fun Headline(report: NightReport, goalMinutes: Int) {
     }
 }
 
+@Composable
+private fun HighlightTiles(report: NightReport) {
+    val statistics = report.analysis.statistics
+    val latency = statistics.latencySeconds?.let { formatDuration(it.toInt()) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tile(formatShare(statistics.efficiency), "Efficiency", Modifier.weight(1f))
+        Tile(latency ?: "No Data", "To Fall Asleep", Modifier.weight(1f))
+        Tile("${statistics.awakenings.size}", "Awakenings", Modifier.weight(1f))
+    }
+}
+
 /** What woke the user up. */
 @Composable
-private fun RingLine(ring: Ring) {
-    val reason =
-        if (ring.early) " Because You Moved In Light Sleep, Before " else " For The Alarm At "
-    val snoozes =
-        when (ring.snoozes) {
-            0 -> ""
-            1 -> " · 1 Snooze"
-            else -> " · ${ring.snoozes} Snoozes"
+private fun RingPanel(ring: Ring) {
+    val snoozes = if (ring.snoozes == 1) "1 Snooze" else "${ring.snoozes} Snoozes"
+    val details =
+        listOfNotNull(
+            "Set For ${formatTime(localTime(ring.scheduledAtMs))}",
+            snoozes.takeIf { ring.snoozes > 0 },
+            "Awake Check".takeIf { ring.checks > 0 },
+            "Not Answered".takeIf { ring.outcome == Outcome.MISSED },
+            "Emergency Stop".takeIf { ring.outcome == Outcome.STOPPED },
+        )
+    Panel {
+        Row {
+            Text("Alarm At ${formatTime(localTime(ring.startedAtMs))}", Modifier.weight(1f))
+            if (ring.early) Text("Smart Window", color = MaterialTheme.colorScheme.primary)
         }
-    val missed = if (ring.outcome == Outcome.MISSED) " · Not Answered" else ""
-    Text(
-        "Rang At ${formatTime(localTime(ring.startedAtMs))}$reason" +
-            "${formatTime(localTime(ring.scheduledAtMs))}$snoozes$missed",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+        Text(
+            details.joinToString(" · "),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable
@@ -263,12 +288,12 @@ private fun formatDifference(difference: Double?, format: (Double) -> String): S
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReviewPanel(review: Review, onReview: (Review) -> Unit) {
-    Panel {
-        Text("How Rested Do You Feel?")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("How Rested Do You Feel?", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (1..5).forEach { rating ->
                 val selected = review.rating == rating
-                Pill("$rating", selected, description = "$rating of 5") {
+                RatingButton(rating, selected, Modifier.weight(1f)) {
                     onReview(review.copy(rating = rating.takeUnless { selected }))
                 }
             }
@@ -283,5 +308,32 @@ private fun ReviewPanel(review: Review, onReview: (Review) -> Unit) {
             }
         }
         if (review.note.isNotBlank()) Text(review.note)
+    }
+}
+
+@Composable
+private fun RatingButton(
+    rating: Int,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (selected) colors.primary else colors.surfaceContainer)
+            .border(1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = "$rating of 5" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "$rating",
+            color = if (selected) colors.onPrimary else colors.onSurface,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }

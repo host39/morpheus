@@ -55,6 +55,7 @@ fun BedtimeCheckPanel() {
 private fun BedtimeCheckSheet(checks: List<BedtimeCheck>, onClose: () -> Unit) {
     val context = LocalContext.current
     BottomSheet("Bedtime Check", "Done", onSave = {}, onDismiss = onClose, cancel = null) {
+        Text("Put the phone here: ${PHONE_PLACE.replaceFirstChar(Char::lowercase)}")
         checks.sortedBy(BedtimeCheck::passed).forEach { check ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

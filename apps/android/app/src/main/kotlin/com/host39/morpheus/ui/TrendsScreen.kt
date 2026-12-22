@@ -57,13 +57,9 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ScreenTitle("Trends", "${formatDate(report.firstDay)} To ${formatDate(lastDay)}")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Span.entries.forEach { option ->
-                Pill(option.label, option == span) {
-                    span = option
-                    stepsBack = 0
-                }
-            }
+        Segments(Span.entries, span, Span::label) {
+            span = it
+            stepsBack = 0
         }
         TagFilter(nights, tag) { tag = it }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

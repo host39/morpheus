@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.host39.morpheus.MorpheusApplication
 import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.domain.Correction
+import com.host39.morpheus.lullaby.Lullaby
+import com.host39.morpheus.lullaby.LullabyService
 import com.host39.morpheus.night.Night
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
@@ -34,6 +36,7 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
     val recording = NightService.state
     val preferences = settings.preferences
     val alarms = alarmClock.state
+    val lullaby = LullabyService.state
 
     /** Newest first, or null while loading. */
     val nights: StateFlow<List<NightSummary>?> =
@@ -74,8 +77,17 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
                 store.startNight(NightClock.startNow(getApplication()), nap)
             }
             NightService.send(getApplication())
+            if (!nap && preferences.value.lullaby.playsTonight)
+                LullabyService.play(getApplication())
         }
     }
+
+    fun playLullaby(lullaby: Lullaby) {
+        savePreferences(preferences.value.copy(lullaby = lullaby))
+        LullabyService.play(getApplication())
+    }
+
+    fun stopLullaby() = LullabyService.stop(getApplication())
 
     fun pauseTracking() = NightService.send(getApplication(), NightService.PAUSE)
 

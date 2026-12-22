@@ -1,7 +1,5 @@
 package com.host39.morpheus.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.host39.morpheus.domain.AwakeEdit
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.Interval
@@ -202,16 +199,10 @@ fun ManualNightSheet(
     }
 
     BottomSheet("Add Night By Hand", if (nap) "Add Nap" else "Add Night", ::save, onDismiss) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Night", !nap) {
-                nap = false
-                times = NIGHT_TIMES
-                daysAgo = maxOf(daysAgo, 1)
-            }
-            Pill("Nap", nap) {
-                nap = true
-                times = NAP_TIMES
-            }
+        Segments(listOf(false, true), nap, { if (it) "Nap" else "Night" }) {
+            nap = it
+            times = if (it) NAP_TIMES else NIGHT_TIMES
+            if (!it) daysAgo = maxOf(daysAgo, 1)
         }
         SettingRow(if (nap) "Day" else "Evening") {
             Stepper("Day", formatDay(day)) {

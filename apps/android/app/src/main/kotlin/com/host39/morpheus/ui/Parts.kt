@@ -3,6 +3,7 @@ package com.host39.morpheus.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -120,6 +122,55 @@ fun Pill(
             Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             style = MaterialTheme.typography.labelLarge,
         )
+    }
+}
+
+/** A bar that switches between a few views. */
+@Composable
+fun <Value> Segments(
+    options: List<Value>,
+    selected: Value,
+    label: (Value) -> String,
+    modifier: Modifier = Modifier,
+    role: Role = Role.RadioButton,
+    onSelect: (Value) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier, shape = CircleShape, color = colors.surfaceContainer) {
+        Row(
+            Modifier.fillMaxWidth().padding(6.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            options.forEach { option ->
+                val active = option == selected
+                Surface(
+                    Modifier.weight(1f).clip(CircleShape).selectable(active, role = role) {
+                        onSelect(option)
+                    },
+                    color = if (active) colors.secondaryContainer else Color.Transparent,
+                    contentColor = if (active) colors.onSecondaryContainer else colors.onSurface,
+                ) {
+                    Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(label(option))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A number with its name below. */
+@Composable
+fun Tile(value: String, name: String, modifier: Modifier) {
+    Panel(modifier.semantics(mergeDescendants = true) {}) {
+        Column {
+            Text(value, style = MaterialTheme.typography.titleLarge)
+            Text(
+                name,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
@@ -226,4 +277,14 @@ fun BottomSheet(
             }
         }
     }
+}
+
+/** Small print below a setting. */
+@Composable
+fun Hint(text: String) {
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
