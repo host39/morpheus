@@ -5,12 +5,15 @@ import com.host39.morpheus.domain.AwakeEdit
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.Interval
 import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.domain.QuietPeriod
 import com.host39.morpheus.domain.ScoreStatus
 import com.host39.morpheus.domain.Stage
 import com.host39.morpheus.night.NightDatabase
 import com.host39.morpheus.night.NightStore
+import com.host39.morpheus.night.PhoneUse
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
+import com.host39.morpheus.night.toCorrection
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.report.ReportCalculator
 import org.junit.Assert.assertEquals
@@ -86,5 +89,30 @@ class NightStoreTest {
         assertNull(store.findRunning())
         store.deleteNight(id)
         assertEquals(emptyList<Any>(), store.listNights())
+    }
+
+    @Test
+    fun keepsASuggestedNightWithoutStages() {
+        val quiet =
+            QuietPeriod(
+                Interval(0, 8 * 60 * MINUTE_MS),
+                listOf(Interval(180 * MINUTE_MS, 182 * MINUTE_MS)),
+            )
+        store.addNight(0, nap = false, quiet.toCorrection(), NightSource.PHONE_USE)
+
+        val statistics = calculator.summarize(store.listNights().single()).analysis.statistics
+        assertEquals(478 * 60, statistics.asleepSeconds.toInt())
+        assertEquals(1, statistics.awakenings.size)
+        assertEquals(0, statistics.lightSeconds.toInt())
+    }
+
+    @Test
+    fun readsPhoneUseOnceAllowed() {
+        Phone.allowUsageAccess()
+        val phoneUse = PhoneUse(Phone.app)
+
+        assertTrue(phoneUse.isAllowed())
+        // The emulator has not slept.
+        assertNull(phoneUse.suggestNight(emptyList(), System.currentTimeMillis()))
     }
 }

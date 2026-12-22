@@ -2,6 +2,11 @@ package com.host39.morpheus.alarm
 
 import kotlin.random.Random
 
+enum class ChallengeKind(val label: String) {
+    ARITHMETIC("Arithmetic"),
+    MEMORY("Memory"),
+}
+
 data class Problem(val text: String, val answer: Int)
 
 const val PROBLEM_COUNT = 3
@@ -30,4 +35,22 @@ fun createProblems(difficulty: Difficulty, seed: Int): List<Problem> {
             }
         }
     }
+}
+
+const val TILE_COUNT = 9
+
+/** Tiles from 0 that light up one after the other, never the same twice in a row. */
+fun createSequence(difficulty: Difficulty, seed: Int): List<Int> {
+    val random = Random(seed)
+    val length =
+        when (difficulty) {
+            Difficulty.EASY -> 4
+            Difficulty.MEDIUM -> 5
+            Difficulty.HARD -> 7
+        }
+    return generateSequence(random.nextInt(TILE_COUNT)) {
+            (it + random.nextInt(1, TILE_COUNT)) % TILE_COUNT
+        }
+        .take(length)
+        .toList()
 }

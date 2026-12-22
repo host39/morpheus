@@ -153,12 +153,12 @@ private fun AxisText(text: String) {
     )
 }
 
-/** Time in bed on the shared axis: outlined from the phone alone, dashed when entered by hand. */
+/** Time in bed on the shared axis: outlined from the phone alone, dashed without readings. */
 @Composable
 fun BedBar(summary: NightSummary, span: DaySpan, modifier: Modifier) {
     val color = MorpheusTheme.graphs.asleep
     val minutes = bedMinutes(summary)
-    val manual = summary.night.source == NightSource.MANUAL
+    val measured = summary.night.source == NightSource.RECORDED
     Canvas(modifier.height(16.dp)) {
         val line = 1.5.dp.toPx()
         val left = size.width * span.share(minutes.first).coerceIn(0f, 1f) + line / 2
@@ -169,7 +169,7 @@ fun BedBar(summary: NightSummary, span: DaySpan, modifier: Modifier) {
             Offset(left, line / 2),
             Size(right - left, size.height - line),
             CornerRadius(4.dp.toPx()),
-            style = if (manual) dashed(line) else Stroke(line),
+            style = if (measured) Stroke(line) else dashed(line),
         )
     }
 }

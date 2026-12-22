@@ -76,6 +76,7 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 put("snooze_minutes", alarm.snoozeMinutes)
                 put("snooze_limit", alarm.snoozeLimit)
                 put("challenge_use", alarm.challengeUse.name)
+                put("challenge", alarm.challenge.name)
                 put("difficulty", alarm.difficulty.name)
                 put("check_after_minutes", alarm.checkAfterMinutes)
                 put("check_answer_minutes", alarm.checkAnswerMinutes)
@@ -131,6 +132,7 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 snoozeMinutes = row.int("snooze_minutes"),
                 snoozeLimit = row.int("snooze_limit"),
                 challengeUse = ChallengeUse.valueOf(row.string("challenge_use")),
+                challenge = ChallengeKind.valueOf(row.string("challenge")),
                 difficulty = Difficulty.valueOf(row.string("difficulty")),
                 checkAfterMinutes = row.int("check_after_minutes"),
                 checkAnswerMinutes = row.int("check_answer_minutes"),
@@ -172,6 +174,7 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 snooze_minutes INTEGER NOT NULL,
                 snooze_limit INTEGER NOT NULL,
                 challenge_use TEXT NOT NULL,
+                challenge TEXT NOT NULL,
                 difficulty TEXT NOT NULL,
                 check_after_minutes INTEGER NOT NULL,
                 check_answer_minutes INTEGER NOT NULL,

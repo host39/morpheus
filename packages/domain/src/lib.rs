@@ -6,6 +6,7 @@
 mod activity;
 mod analysis;
 mod correction;
+mod quiet_period;
 mod recorder;
 mod recording;
 mod regularity;
@@ -18,6 +19,7 @@ mod trends;
 
 pub use analysis::{ANALYSIS_VERSION, NightAnalysis, analyze_night};
 pub use correction::{AwakeEdit, Correction};
+pub use quiet_period::{QuietPeriod, find_quiet_period};
 pub use recorder::{FinishedEpochs, Recorder};
 pub use recording::{
     EPOCH_MS, EPOCH_SECONDS, Epoch, MOVEMENT_VERSION, Movement, NightEvent, NightEventKind,

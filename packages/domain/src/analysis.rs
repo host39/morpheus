@@ -33,11 +33,11 @@ pub fn analyze_night(recording: &Recording, correction: &Correction) -> NightAna
             let activity = scale_movement(recording);
             stage_epochs(&classify_epochs(&activity, &recording.events), &activity)
         }
-        NightSource::Manual => Vec::new(),
+        NightSource::Manual | NightSource::PhoneUse => Vec::new(),
     };
     let mut timeline = apply_correction(estimate, correction);
-    if recording.source == NightSource::Manual {
-        fill_manual_night(&mut timeline);
+    if recording.source != NightSource::Recorded {
+        fill_unmeasured_night(&mut timeline);
     }
     NightAnalysis {
         version: ANALYSIS_VERSION,
@@ -47,8 +47,8 @@ pub fn analyze_night(recording: &Recording, correction: &Correction) -> NightAna
     }
 }
 
-/// A night entered by hand has no readings that could be missing, so what is not awake is asleep.
-fn fill_manual_night(timeline: &mut Timeline) {
+/// Without sensors no reading can be missing, so what is not awake is asleep.
+fn fill_unmeasured_night(timeline: &mut Timeline) {
     for epoch in &mut timeline.epochs {
         if epoch.stage == Stage::Unknown {
             *epoch = StagedEpoch {

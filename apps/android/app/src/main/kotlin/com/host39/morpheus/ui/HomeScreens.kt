@@ -56,7 +56,8 @@ fun TonightScreen(
     onStart: (nap: Boolean) -> Unit,
     onOpen: (NightSummary) -> Unit,
     onPreferences: (Preferences) -> Unit,
-    lullaby: @Composable () -> Unit,
+    /** What belongs to other parts of the app: the suggested night and the lullaby. */
+    panels: @Composable () -> Unit,
 ) {
     var editingGoal by rememberSaveable { mutableStateOf(false) }
     var startingNap by rememberSaveable { mutableStateOf(false) }
@@ -89,7 +90,7 @@ fun TonightScreen(
                 }
             }
             BedtimeCheckPanel()
-            lullaby()
+            panels()
             Panel(onClick = { editingGoal = true }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Sleep Goal")

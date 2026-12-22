@@ -20,6 +20,7 @@ data class Alarm(
     val snoozeMinutes: Int = 9,
     val snoozeLimit: Int = 2,
     val challengeUse: ChallengeUse = ChallengeUse.NEVER,
+    val challenge: ChallengeKind = ChallengeKind.ARITHMETIC,
     val difficulty: Difficulty = Difficulty.EASY,
     /** Asks this long after the alarm was dismissed whether the user is awake. Zero is never. */
     val checkAfterMinutes: Int = 0,

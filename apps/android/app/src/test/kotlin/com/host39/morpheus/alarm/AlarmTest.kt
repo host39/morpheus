@@ -8,6 +8,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val BERLIN = ZoneId.of("Europe/Berlin")
@@ -59,11 +60,16 @@ class AlarmTest {
     }
 
     @Test
-    fun givesProblemsThatStayTheSame() {
+    fun givesTasksThatStayTheSame() {
         for (difficulty in Difficulty.entries) {
             val problems = createProblems(difficulty, seed = 7)
             assertEquals(PROBLEM_COUNT, problems.size)
             assertEquals(problems, createProblems(difficulty, seed = 7))
+
+            val tiles = createSequence(difficulty, seed = 7)
+            assertEquals(tiles, createSequence(difficulty, seed = 7))
+            assertTrue(tiles.zipWithNext().none { (first, second) -> first == second })
+            assertTrue(tiles.all { it in 0..<TILE_COUNT })
         }
     }
 
