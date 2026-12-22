@@ -1,0 +1,18 @@
+[package]
+name = "morpheus-domain"
+description = "Sleep rules shared by every Morpheus client: no IO, no clock, no randomness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Derives the Kotlin bindings for `packages/bindings`.
+uniffi = ["dep:uniffi"]
+
+[dependencies]
+serde = { workspace = true }
+uniffi = { workspace = true, optional = true }
+
+[lints]
+workspace = true

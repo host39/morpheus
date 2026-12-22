@@ -1,0 +1,47 @@
+# Requirements
+
+Each requirement links to the issue that tracks it. "Built" means the behavior is in the repository and tested.
+
+## Sleep Health Comes First
+
+| Requirement | Status |
+| --- | --- |
+| Android records nights and naps with a phone alone | [#7](https://github.com/host39/morpheus/issues/7), [#22](https://github.com/host39/morpheus/issues/22) |
+| A paired Wear OS watch adds its sensors | [#8](https://github.com/host39/morpheus/issues/8) |
+| Show which signals were available, where gaps occurred and which results are estimates. Allow corrections | Rules built ([sleep rules](../sleep-rules.md)), shown by [#27](https://github.com/host39/morpheus/issues/27) |
+| Stages, hypnogram and score from the phone alone, always marked as estimates | Rules built ([sleep rules](../sleep-rules.md)), shown by [#27](https://github.com/host39/morpheus/issues/27) |
+| Breathing and sound from the nightstand | [#23](https://github.com/host39/morpheus/issues/23), [#24](https://github.com/host39/morpheus/issues/24) |
+| Offline lullabies with a gentle stop | [#13](https://github.com/host39/morpheus/issues/13) |
+| Morning report, and nights compared by duration, regularity, efficiency and sleep debt | [#9](https://github.com/host39/morpheus/issues/9), [#10](https://github.com/host39/morpheus/issues/10) |
+
+Results are wellness estimates and not medical advice. Apnea and other medical detection are out of scope.
+
+## Waking Up Reliably
+
+| Requirement | Status |
+| --- | --- |
+| Android owns alarm scheduling and ringing, even offline or without tracking. Recurring alarms, gradual sound and vibration | [#14](https://github.com/host39/morpheus/issues/14) |
+| Optional smart wake within a bounded window | [#17](https://github.com/host39/morpheus/issues/17) |
+| Limit or disable snoozing, and require a game or a physical task | [#15](https://github.com/host39/morpheus/issues/15) |
+| Follow-up check after dismissal, with accessible recovery | [#16](https://github.com/host39/morpheus/issues/16) |
+
+## Data and Access
+
+| Requirement | Status |
+| --- | --- |
+| Two clients: Android with Wear OS support, and a read-only web viewer. Device controls stay on Android | [#10](https://github.com/host39/morpheus/issues/10), [#11](https://github.com/host39/morpheus/issues/11) |
+| Records, derived metrics, settings and wake outcomes on the owner's authenticated server | [#5](https://github.com/host39/morpheus/issues/5) |
+| Offline changes queue locally | [#6](https://github.com/host39/morpheus/issues/6) |
+| Read-only Model Context Protocol access to authorized data | [#12](https://github.com/host39/morpheus/issues/12) |
+| Direct installation without a Play Store account, licensing check or Play services | [#4](https://github.com/host39/morpheus/issues/4) |
+
+## Validation
+
+Record a night offline, wake through a challenge, reconnect and compare the same night across Android, web and Model Context Protocol ([#19](https://github.com/host39/morpheus/issues/19)). Verify that the alarm also works when no night is recorded. General reminders, unrelated health domains and additional clients are outside this scope.
+
+## Open Decisions
+
+- Which phones and Android versions are supported, and whether the mattress or the nightstand is the default place for the phone. Real nights decide this ([#21](https://github.com/host39/morpheus/issues/21)).
+- How close the stages come to a reference. No annotated night has been compared yet ([#25](https://github.com/host39/morpheus/issues/25)).
+- Whether sonar ships, after a patent check ([#23](https://github.com/host39/morpheus/issues/23)).
+- What an assistant may read and later change through Model Context Protocol ([#12](https://github.com/host39/morpheus/issues/12)).

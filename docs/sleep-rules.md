@@ -1,0 +1,82 @@
+# Sleep Rules
+
+How Morpheus turns a recording into stages, totals and a score. The code is [`packages/domain`](../packages/domain), and this page describes analysis version 1, movement version 1 and score version 1.
+
+Everything here is an estimate for wellness and not a medical result. No constant has been checked against a sleep lab yet. The [replay tool](#comparing-with-a-reference) exists to do that.
+
+## Recording
+
+- A night is a series of 30 second epochs. Times are counted from the start with a clock that never jumps, so a clock change cannot stretch a night.
+- **Movement** is measured in windows of one second. Each window gives the standard deviation of the three acceleration axes together. Gravity is constant within a second, so it drops out whatever way the phone lies. The epoch keeps the average and the highest window, in m/s².
+- An epoch with fewer than 15 usable seconds has unknown movement. It is never stored as zero.
+- **Light** is the average in lux weighted by time. The sensor reports changes only, so a reading holds until the next one. A covered or face-down sensor is unknown, never dark.
+- **Events** are the screen turning on, an unlock, the phone picked up, the charger connected or removed, pause and resume.
+
+## Scaled Movement
+
+The actigraph shows movement from 0 to 1 against the same night. Zero is the level of the 20th percentile (0.06 m/s² at most), which is the noise of the sensor. One is the 98th percentile, and at least 0.05 m/s² above zero, so a night without movement stays flat. The unscaled value is kept.
+
+## Awake or Asleep
+
+1. Scaled movement is averaged per minute, multiplied by 5 and weighted over the four minutes before, the minute itself and the two after (Cole-Kripke: 0.106, 0.054, 0.058, 0.076, 0.230, 0.074, 0.067). A total of 1 or more is awake. The weights were made for wrist sensors, and the factor 5 is our own choice.
+2. An unlock, a pick-up, the charger, pause and resume make that minute and the next awake. A lit screen counts only together with movement, because a notification lights it too.
+3. Webster's rules follow. After 4, 10 or 15 minutes awake, the next 1, 3 or 4 minutes are awake too. Up to 6 minutes of sleep between two awake periods of 10 minutes are awake, and up to 10 minutes between two of 20.
+4. Sleep starts with the first 10 minutes asleep in a row.
+
+A gap is unknown. It is not sleep, not waking and not an awakening.
+
+Lying still while awake looks like sleep to every method based on movement, so time asleep is more likely too long than too short.
+
+## Stages
+
+| Stage | Rule | Confidence |
+| --- | --- | --- |
+| Awake | As above | 90 from an event, 60 from movement |
+| Deep | Average movement below 0.04 over the 5 minutes on each side, for 10 minutes or longer. In the second half of the sleep it takes 25 minutes, because deep sleep fades towards the morning | 40 |
+| REM | Starts 5 minutes after deep sleep ends and at least 60 minutes after falling asleep, and lasts from 10 up to 35 minutes later in the night | 20 |
+| Light | All other sleep | 50 |
+
+A sleep stage shorter than 3 minutes joins the one before it. Confidence is a judgement about the method and not a measured accuracy.
+
+"Deep" means lying very still for long. It is not what a sleep lab calls deep sleep, and its share can be much higher. REM is a guess from the usual order of the stages, because movement cannot show it. It has no influence on the score.
+
+## Corrections
+
+The recording never changes. Corrections are stored beside it and applied to the estimate. Sleep that the user adds has an unknown depth and counts as asleep without a stage. A night entered by hand works the same way with no recording under it.
+
+## Totals
+
+- **Efficiency** and the **awake share** divide by the time in bed that has readings.
+- The shares of light, deep and REM divide by the time asleep with a known stage.
+- An **awakening** is one minute or longer awake between falling asleep and the last sleep.
+- A **night belongs to the evening before it**: the day of its start time minus 12 hours. A nap belongs to the day it started.
+- **Sleep debt** is the goal times the days with a recording, minus all sleep on those days including naps, and never below zero. Days without a recording are left out.
+
+## Regularity
+
+The Sleep Regularity Index compares every minute with the same minute one day later. 100 is the same schedule every day and 0 is no pattern. It looks at the last 14 days and needs 4 pairs of recorded days in a row, for example 5 nights without a break. Days without a recording are unknown. The middle-of-sleep shift is the average change from one night to the next.
+
+## Score
+
+| Part | Weight | 100 points | 0 points |
+| --- | --- | --- | --- |
+| Duration | 35 | The personal goal or more | 40% of the goal or less |
+| Efficiency | 20 | 90% | 60% |
+| Regularity | 20 | 90 | 40 |
+| Awakenings | 15 | 2 or fewer | 10 or more |
+| Deep sleep (estimated) | 10 | 15% | 0% |
+
+Points between the two are linear, and the score is the weighted average. A part without usable data is left out and shown as such. Naps, nights without sleep and nights with readings for less than 70% of the time get no score.
+
+## Comparing With a Reference
+
+```bash
+cargo run -p morpheus-replay -- night.csv.gz reference.csv
+```
+
+The first file comes from the sensor test app. The optional second one is a hypnogram with `start_seconds,end_seconds,stage` on each line, counted from the start of the recording. The report has the series, the analysis, and the accuracy, Cohen's kappa, sensitivity and precision of each stage. Another app is a comparison and not the truth.
+
+## Sources
+
+- Cole et al., [Automatic sleep/wake identification from wrist activity](https://doi.org/10.1093/sleep/15.5.461), 1992, for the weights and the rescoring. The values were taken from later descriptions, such as [this comparison of scoring methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC8472753/).
+- Phillips et al., [Irregular sleep/wake patterns](https://doi.org/10.1038/s41598-017-03171-4), 2017, for the Sleep Regularity Index.
