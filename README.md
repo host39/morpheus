@@ -24,7 +24,10 @@ Morpheus is in development and has no release yet. The [idea](docs/product/idea.
 | [`packages/replay`](packages/replay) | Command line tool that replays a recorded night and compares it with a reference |
 | [`apps/android/app`](apps/android/app) | The Android app: recording, night view, trends and [alarms](docs/alarms.md) |
 | [`apps/android/sensor-test`](apps/android/sensor-test) | App that records [test nights](docs/sensor-test.md) on real phones |
-| [`docs`](docs) | Product documents, rules and [decisions](docs/adr/001-stack.md) |
+| [`packages/records`](packages/records) | What phones and the server exchange, and [how changes merge](docs/sync.md) |
+| [`apps/api`](apps/api) | The optional [server](docs/server.md). Its services are in `packages/core`, its queries in `packages/database`, its JSON in `packages/contracts` |
+| [`deploy`](deploy) | Compose file for your own server |
+| [`docs`](docs) | Product documents, rules and decisions ([stack](docs/adr/001-stack.md), [server](docs/adr/002-server.md)) |
 
 ## Design
 
@@ -34,6 +37,8 @@ Logos, icons, colors and usage rules are in [docs/brand](docs/brand/README.md).
 
 ## Development
 
-You need stable Rust. `make check` formats, lints and tests everything, and `make help` lists the other targets.
+You need stable Rust. `make check` formats, lints and tests everything, and `make help` lists the other targets. The check of crate dependencies needs Node.js.
+
+For the server, `make setup` starts PostgreSQL in Docker and writes local settings, `make server` runs it with its API documentation at <http://localhost:3000/ui>, and `make test-server` runs the tests that need the database.
 
 The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_HOME`), and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on a connected phone or emulator. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.

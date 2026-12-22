@@ -30,6 +30,7 @@ pub(crate) fn local_time(at_ms: i64, offset_minutes: i32) -> i64 {
 /// One night or nap as a point in the trends. Clock times are minutes since noon of `day`, so that
 /// a bedtime before and one after midnight can be averaged.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TrendPoint {
     pub day: i64,
@@ -42,6 +43,7 @@ pub struct TrendPoint {
 
 /// Averages of a period. Days without a recording are left out and never counted as sleepless.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Trend {
     /// Days with a recorded night. The averages cover these and leave naps out.

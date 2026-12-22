@@ -1,0 +1,9 @@
+.git
+.github
+**/target
+**/build
+**/.gradle
+**/.env
+**/.env.*
+apps/android
+docs

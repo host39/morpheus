@@ -19,6 +19,7 @@ struct Report {
     agreement: Option<Agreement>,
 }
 
+#[expect(clippy::print_stdout, reason = "the report is the output")]
 fn main() -> Result<(), Box<dyn Error>> {
     let mut paths = env::args().skip(1);
     let night = paths.next().ok_or(USAGE)?;

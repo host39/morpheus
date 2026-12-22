@@ -1,0 +1,37 @@
+//! Route modules. Each exposes `router()` with its OpenAPI-documented handlers; mount it here.
+
+#[cfg(feature = "docs")]
+pub mod docs;
+pub mod health;
+pub mod records;
+
+use morpheus_contracts::ErrorResponse;
+use rsauth::RsAuth;
+use utoipa::OpenApi;
+use utoipa_axum::router::OpenApiRouter;
+
+use crate::config::AppState;
+
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Morpheus API",
+        version = "0.1.0",
+        description = "Keeps a copy of the nights of its accounts and merges the changes of their devices."
+    ),
+    tags(
+        (name = "health", description = "Liveness and readiness checks"),
+        (name = "records", description = "Nights, recordings, alarms, rings and settings (docs/sync.md)")
+    ),
+    components(schemas(ErrorResponse))
+)]
+pub struct ApiDoc;
+
+/// The health checks are public. RSAuth brings its own routes under `/api/auth` and `/api/admin`
+/// and guards everything under `/api/v1`.
+pub fn router(auth: &RsAuth) -> OpenApiRouter<AppState> {
+    let records = records::router().layer(auth.guard());
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(health::router())
+        .nest("/api", auth.router().merge(records))
+}

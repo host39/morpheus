@@ -1,0 +1,45 @@
+# The server and its database. docs/server.md explains the setup, HTTPS and backups.
+name: morpheus
+
+services:
+  postgres:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: morpheus
+      POSTGRES_USER: morpheus
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set it in .env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U morpheus -d morpheus"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    image: morpheus-server
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      ENVIRONMENT: production
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: morpheus
+      DB_USER: morpheus
+      # The database is only on the private network of these two containers.
+      DB_SSL: "false"
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-3000}:3000"
+
+volumes:
+  postgres:

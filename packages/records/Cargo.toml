@@ -1,0 +1,21 @@
+[package]
+name = "morpheus-records"
+description = "The records that phones and the server exchange, and the rules for merging them: no IO"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+jiff = { workspace = true }
+morpheus-domain = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+uuid = { workspace = true, features = ["v4"] }
+
+[lints]
+workspace = true

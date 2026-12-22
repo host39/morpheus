@@ -36,6 +36,7 @@ pub enum Basis {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct StagedEpoch {
     pub stage: Stage,

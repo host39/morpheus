@@ -12,6 +12,7 @@ pub const MOVEMENT_VERSION: u32 = 1;
 
 /// Unscaled movement in one epoch, in m/s² with gravity removed.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Movement {
     pub mean: f32,
@@ -20,6 +21,7 @@ pub struct Movement {
 
 /// What the sensors reported in one epoch. `None` means unknown, never zero.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Epoch {
     pub movement: Option<Movement>,
@@ -42,6 +44,7 @@ pub enum NightEventKind {
 
 /// Something that happened `at_ms` after the recording started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NightEvent {
     pub at_ms: i64,
@@ -65,6 +68,7 @@ pub enum NightSource {
 /// Every time inside is elapsed time since the start, so a clock change during the night cannot
 /// stretch or shrink it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Recording {
     pub source: NightSource,

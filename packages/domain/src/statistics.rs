@@ -7,6 +7,7 @@ const AWAKENING_EPOCHS: usize = 2;
 
 /// Elapsed milliseconds since the recording started, end exclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Interval {
     pub start_ms: i64,
@@ -15,6 +16,7 @@ pub struct Interval {
 
 /// Totals of one night. Shares are from 0 to 100 and missing when there is nothing to divide by.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Statistics {
     pub in_bed_seconds: u32,

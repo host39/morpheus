@@ -13,6 +13,7 @@ const QUIET_AROUND_MS: i64 = 60 * MINUTE_MS;
 
 /// A long time without phone use, which may have been sleep.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct QuietPeriod {
     pub period: Interval,
