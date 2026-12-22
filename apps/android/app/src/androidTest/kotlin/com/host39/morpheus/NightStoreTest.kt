@@ -1,0 +1,90 @@
+package com.host39.morpheus
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.host39.morpheus.domain.AwakeEdit
+import com.host39.morpheus.domain.Correction
+import com.host39.morpheus.domain.Interval
+import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.domain.ScoreStatus
+import com.host39.morpheus.domain.Stage
+import com.host39.morpheus.night.NightDatabase
+import com.host39.morpheus.night.NightStore
+import com.host39.morpheus.night.Review
+import com.host39.morpheus.night.Tag
+import com.host39.morpheus.recorder.NightClock
+import com.host39.morpheus.report.ReportCalculator
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val MINUTE_MS = 60_000L
+
+@RunWith(AndroidJUnit4::class)
+class NightStoreTest {
+    private val store = NightStore(NightDatabase(Phone.app, name = null))
+    private val calculator = ReportCalculator(store)
+
+    @Test
+    fun reportsARecordedNight() {
+        store.addSampleNight(daysAgo = 1)
+        val summary = calculator.summarize(store.listNights().single())
+        val report = calculator.calculate(summary.night, listOf(summary), goalMinutes = 480)
+
+        val statistics = report.analysis.statistics
+        assertEquals(25 * 60, statistics.unknownSeconds.toInt())
+        assertTrue(statistics.asleepSeconds.toInt() in 5 * 3600..7 * 3600)
+        assertEquals(ScoreStatus.SCORED, report.score.status)
+        assertEquals(report.analysis.epochs.size, report.lux.size)
+        assertNull(report.regularity.index)
+    }
+
+    @Test
+    fun keepsACorrectionBesideTheReadings() {
+        val id = store.addSampleNight(daysAgo = 1)
+        val before = store.readRecording(store.listNights().single())
+        val gap = Interval(310 * MINUTE_MS, 335 * MINUTE_MS)
+        val review =
+            Review(
+                correction =
+                    Correction(-10 * MINUTE_MS, null, null, null, listOf(AwakeEdit(gap, true))),
+                rating = 4,
+                tags = setOf(Tag.WORKOUT, Tag.CAFFEINE),
+                note = "Window open",
+            )
+        store.saveReview(id, review)
+
+        val night = store.listNights().single()
+        assertEquals(review, night.review)
+        assertEquals(before, store.readRecording(night))
+        val analysis = calculator.summarize(night).analysis
+        assertEquals(-10 * MINUTE_MS, analysis.startMs)
+        assertEquals(gap, analysis.statistics.awakenings.last { it == gap })
+    }
+
+    @Test
+    fun addsANightByHandWithoutStages() {
+        val correction =
+            Correction(0, 15 * MINUTE_MS, 465 * MINUTE_MS, 480 * MINUTE_MS, emptyList())
+        store.addNight(startedAtMs = 1_800_000_000_000, nap = false, correction)
+
+        val summary = calculator.summarize(store.listNights().single())
+        assertEquals(NightSource.MANUAL, summary.night.source)
+        assertEquals(450 * 60, summary.analysis.statistics.asleepSeconds.toInt())
+        assertFalse(summary.analysis.epochs.any { it.stage == Stage.DEEP })
+    }
+
+    @Test
+    fun continuesANightThatTheSystemStopped() {
+        val id = store.startNight(NightClock(1_800_000_000_000, 5_000, bootCount = 3), nap = true)
+        assertEquals(emptyList<Any>(), store.listNights())
+        assertEquals(id, store.findRunning()?.id)
+
+        store.finishNight(id, 20 * MINUTE_MS)
+        assertNull(store.findRunning())
+        store.deleteNight(id)
+        assertEquals(emptyList<Any>(), store.listNights())
+    }
+}

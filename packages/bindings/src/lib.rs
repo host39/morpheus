@@ -3,10 +3,16 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use morpheus_domain::{FinishedEpochs, NightEvent, Recorder};
+use morpheus_domain::{FinishedEpochs, MOVEMENT_VERSION, NightEvent, Recorder};
 
 uniffi::setup_scaffolding!();
 morpheus_domain::uniffi_reexport_scaffolding!();
+
+/// Version of the movement formula, stored with every recording.
+#[uniffi::export]
+pub fn movement_version() -> u32 {
+    MOVEMENT_VERSION
+}
 
 /// One accelerometer sample in m/s², `at_ms` after the night began.
 #[derive(uniffi::Record)]
