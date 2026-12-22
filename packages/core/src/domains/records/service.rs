@@ -57,7 +57,8 @@ impl RecordService {
         from: Date,
         to: Date,
     ) -> DomainResult<Vec<NightEntry>> {
-        if to < from || from.saturating_add(MAX_DAYS.days()) <= to {
+        // PostgreSQL reads no date before the year 1 in this form.
+        if from.year() < 1 || to < from || from.saturating_add(MAX_DAYS.days()) <= to {
             return Err(DomainError::validation(format!(
                 "Ask for 1 to {MAX_DAYS} days, the earliest first."
             ))

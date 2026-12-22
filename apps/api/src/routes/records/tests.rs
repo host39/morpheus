@@ -330,7 +330,12 @@ async fn nights_are_found_by_day_with_their_estimates(db: DbPool) {
     );
     let one = phone.get(&days("2025-12-23", "2025-12-23")).await;
     assert_eq!(one.body["total"], json!(1));
-    for (from, to) in [("2025-12-23", "2025-12-22"), ("2024-01-01", "2025-12-22")] {
+    for (from, to) in [
+        ("2025-12-23", "2025-12-22"),
+        ("2024-01-01", "2025-12-22"),
+        ("0000-01-01", "0000-01-02"),
+        ("-000001-01-01", "-000001-01-02"),
+    ] {
         let refused = phone.get(&days(from, to)).await;
         assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{from} to {to}");
     }
