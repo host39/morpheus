@@ -10,6 +10,7 @@ on:
       - "packages/domain/**"
       - "Cargo.lock"
       - "scripts/android-emulator.sh"
+      - "scripts/show-failed-tests.py"
       - ".github/workflows/android.yml"
   push:
     branches: ["main"]
@@ -72,7 +73,11 @@ jobs:
         working-directory: apps/android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          ./gradlew --continue connectedDebugAndroidTest
+          ./gradlew --continue --no-parallel connectedDebugAndroidTest
+
+      - name: Show the failed tests
+        if: failure()
+        run: scripts/show-failed-tests.py apps/android
 
       - name: Keep the reports and screenshots
         if: "!cancelled()"
