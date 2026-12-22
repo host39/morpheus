@@ -25,7 +25,7 @@ private const val MINUTE_MS = 60_000L
 @RunWith(AndroidJUnit4::class)
 class NightStoreTest {
     private val store = NightStore(NightDatabase(Phone.app, name = null))
-    private val calculator = ReportCalculator(store)
+    private val calculator = ReportCalculator(store, Phone.app.alarms)
 
     @Test
     fun reportsARecordedNight() {

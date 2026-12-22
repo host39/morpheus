@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -88,6 +93,60 @@ fun SecondaryButton(label: String, modifier: Modifier = Modifier, onClick: () ->
     }
 }
 
+/** A choice that can be on or off. [description] tells screen readers more than the label. */
+@Composable
+fun Pill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    description: String = label,
+    role: Role = Role.RadioButton,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .selectable(selected, role = role, onClick = onClick)
+            .semantics { contentDescription = description },
+        shape = CircleShape,
+        color = if (selected) colors.primary else colors.surface,
+        contentColor = if (selected) colors.onPrimary else colors.onSurface,
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+    ) {
+        Text(
+            label,
+            Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+/** One of several values, with the name above them. */
+@Composable
+fun <Value> Choice(
+    name: String,
+    options: List<Value>,
+    selected: Value,
+    label: (Value) -> String,
+    onSelect: (Value) -> Unit,
+) {
+    Column {
+        Text(name)
+        FlowRow(
+            Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { option ->
+                Pill(label(option), option == selected, description = "$name ${label(option)}") {
+                    onSelect(option)
+                }
+            }
+        }
+    }
+}
+
 /** A value with buttons that lower and raise it. [name] tells screen readers what changes. */
 @Composable
 fun Stepper(name: String, value: String, onStep: (Int) -> Unit) {
@@ -99,7 +158,7 @@ fun Stepper(name: String, value: String, onStep: (Int) -> Unit) {
 }
 
 @Composable
-private fun StepButton(sign: String, description: String, onClick: () -> Unit) {
+fun StepButton(sign: String, description: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick,
         Modifier.semantics { contentDescription = description },
@@ -129,6 +188,7 @@ fun BottomSheet(
     save: String,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
+    cancel: String? = "Cancel",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
@@ -158,7 +218,7 @@ fun BottomSheet(
                 Modifier.padding(bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SecondaryButton("Cancel", Modifier.weight(1f), onDismiss)
+                if (cancel != null) SecondaryButton(cancel, Modifier.weight(1f), onDismiss)
                 PrimaryButton(save, Modifier.weight(1f)) {
                     onSave()
                     onDismiss()

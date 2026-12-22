@@ -1,0 +1,189 @@
+package com.host39.morpheus
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.host39.morpheus.alarm.Alarm
+import com.host39.morpheus.alarm.ChallengeUse
+import com.host39.morpheus.alarm.Outcome
+import com.host39.morpheus.alarm.PROBLEM_COUNT
+import com.host39.morpheus.alarm.Phase
+import java.time.DayOfWeek
+import java.time.LocalTime
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val WAIT_MS = 15_000L
+/** Alarms ring on the full minute. */
+private const val RING_MS = 80_000L
+
+/** Rings the real alarm of the app. */
+@RunWith(AndroidJUnit4::class)
+class RingTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val alarms = Phone.app.alarms
+
+    @Before
+    @After
+    fun startClean() {
+        Phone.setDarkTheme(true)
+        Phone.allowNotifications()
+        Phone.unlock()
+        alarms.state.value.rings.forEach { alarms.stop(it.ring) }
+        alarms.state.value.alarms.forEach { alarms.delete(it.alarm) }
+    }
+
+    @Test
+    fun makesAnAlarm() {
+        alarms.save(
+            Alarm(
+                time = LocalTime.of(5, 15),
+                label = "Airport",
+                snoozeLimit = 0,
+                challengeUse = ChallengeUse.BOTH,
+                checkAfterMinutes = 5,
+            ),
+        )
+        ActivityScenario.launch(MainActivity::class.java).use {
+            press("Alarms")
+            press("New Alarm")
+            waitFor("Rings Once")
+            compose.onNodeWithContentDescription("Time Earlier").performClick()
+            for (day in listOf("Monday", "Tuesday", "Wednesday")) {
+                compose.onNodeWithContentDescription(day).performClick()
+            }
+            compose.onNodeWithContentDescription("Smart Wake").performScrollTo().performClick()
+            takeScreenshot("alarm-edit")
+            compose
+                .onNodeWithContentDescription("Needed For Dismiss")
+                .performScrollTo()
+                .performClick()
+            compose
+                .onNodeWithContentDescription("Difficulty Medium")
+                .performScrollTo()
+                .performClick()
+            takeScreenshot("alarm-edit-challenge")
+            compose.onNodeWithText("Practice Now").performScrollTo().performClick()
+            waitFor("Problem 1 Of 3")
+            takeScreenshot("challenge-practice")
+            press("End Practice")
+            compose.onNodeWithText("Vibrate").performScrollTo()
+            takeScreenshot("alarm-edit-sound")
+            press("Save")
+            waitFor("Mon To Wed")
+            takeScreenshot("alarms")
+            press("Bedtime Check")
+            waitFor("Do Not Disturb")
+            takeScreenshot("bedtime-check")
+        }
+        val alarm = alarms.state.value.alarms.last().alarm
+        assertEquals(LocalTime.of(6, 55), alarm.time)
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY), alarm.days)
+        assertEquals(30, alarm.smartMinutes)
+        assertEquals(ChallengeUse.DISMISS, alarm.challengeUse)
+    }
+
+    @Test
+    fun ringsUntilTheChallengeIsSolved() {
+        val next = LocalTime.now().plusSeconds(75)
+        alarms.save(
+            Alarm(
+                time = LocalTime.of(next.hour, next.minute),
+                label = "Work",
+                snoozeLimit = 1,
+                challengeUse = ChallengeUse.DISMISS,
+                checkAfterMinutes = 3,
+            ),
+        )
+        Phone.turnScreenOff()
+        waitFor("Solve To Dismiss", RING_MS)
+        takeScreenshot("ringing")
+        press("Snooze 9 Min")
+        compose.waitUntil(WAIT_MS) { currentPhase() == Phase.SILENT }
+
+        // The snooze ends now instead of in nine minutes.
+        alarms.ringNow(alarms.state.value.rings.single().ring)
+        waitFor("No Snoozes Left")
+        takeScreenshot("ringing-no-snooze")
+        press("Solve To Dismiss")
+        waitFor("Problem 1 Of 3")
+        press("Check")
+        waitFor("Not Quite, Try Again")
+        takeScreenshot("challenge")
+        repeat(PROBLEM_COUNT) { solve(it + 1) }
+        compose.waitUntil(WAIT_MS) { currentPhase() == Phase.RESTING }
+        Phone.unlock()
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            press("Alarms")
+            waitFor("I'm Awake")
+            takeScreenshot("alarms-check")
+            press("I'm Awake")
+            compose.waitUntil(WAIT_MS) { currentPhase() == null }
+        }
+        val ring = alarms.listRings(0, Long.MAX_VALUE).single()
+        assertEquals(Outcome.DISMISSED, ring.outcome)
+        assertEquals(1, ring.snoozes)
+        assertTrue(ring.startedAtMs - ring.scheduledAtMs in 0..5_000)
+    }
+
+    @Test
+    fun stopsInAnEmergency() {
+        alarms.save(
+            Alarm(time = LocalTime.of(3, 0), enabled = false, challengeUse = ChallengeUse.BOTH),
+        )
+        alarms.test(alarms.state.value.alarms.single().alarm)
+        press("Emergency Stop")
+        waitFor("Stops In", substring = true)
+        compose.waitUntil(WAIT_MS) { currentPhase() == null }
+
+        assertEquals(Outcome.STOPPED, alarms.listRings(0, Long.MAX_VALUE).single().outcome)
+    }
+
+    private fun currentPhase(): Phase? = alarms.state.value.rings.singleOrNull()?.ring?.phase
+
+    private fun solve(problem: Int) {
+        waitFor("Problem $problem Of 3")
+        val text =
+            compose
+                .onNode(hasText(" + ", substring = true))
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .single()
+                .text
+        val answer = text.split(" + ").sumOf(String::toInt)
+        "$answer".forEach { compose.onNodeWithContentDescription("$it").performClick() }
+        press("Check")
+    }
+
+    private fun takeScreenshot(name: String) {
+        compose.waitForIdle()
+        Phone.takeScreenshot(name)
+    }
+
+    private fun press(text: String) {
+        waitFor(text)
+        compose.onNodeWithText(text).performClick()
+    }
+
+    private fun waitFor(text: String, timeoutMs: Long = WAIT_MS, substring: Boolean = false) {
+        compose.waitUntil(timeoutMs) {
+            compose
+                .onAllNodes(hasText(text, substring))
+                .fetchSemanticsNodes(atLeastOneRootRequired = false)
+                .isNotEmpty()
+        }
+    }
+}

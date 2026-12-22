@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,14 +59,10 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
         ScreenTitle("Trends", "${formatDate(report.firstDay)} To ${formatDate(lastDay)}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Span.entries.forEach { option ->
-                FilterChip(
-                    option == span,
-                    onClick = {
-                        span = option
-                        stepsBack = 0
-                    },
-                    label = { Text(option.label) },
-                )
+                Pill(option.label, option == span) {
+                    span = option
+                    stepsBack = 0
+                }
             }
         }
         TagFilter(nights, tag) { tag = it }
@@ -97,11 +93,9 @@ private fun TagFilter(nights: List<NightSummary>, selected: Tag?, onSelect: (Tag
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         used.forEach { tag ->
-            FilterChip(
-                tag == selected,
-                onClick = { onSelect(tag.takeUnless { it == selected }) },
-                label = { Text(tag.label) },
-            )
+            Pill(tag.label, tag == selected, role = Role.Checkbox) {
+                onSelect(tag.takeUnless { it == selected })
+            }
         }
     }
 }

@@ -33,6 +33,7 @@ private enum class Tab(val label: String) {
     TONIGHT("Tonight"),
     NIGHTS("Nights"),
     TRENDS("Trends"),
+    ALARMS("Alarms"),
 }
 
 @Composable
@@ -41,6 +42,7 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
     val report by model.report.collectAsStateWithLifecycle()
     val nights by model.nights.collectAsStateWithLifecycle()
     val preferences by model.preferences.collectAsStateWithLifecycle()
+    val alarms by model.alarms.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TONIGHT) }
 
     recording?.let {
@@ -71,6 +73,7 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
                         onPreferences = model::savePreferences,
                     )
                 tab == Tab.TRENDS -> TrendsScreen(nights.orEmpty(), preferences.goalMinutes)
+                tab == Tab.ALARMS -> AlarmsScreen(alarms, model::changeAlarms)
                 else ->
                     NightsScreen(
                         nights,

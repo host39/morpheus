@@ -1,11 +1,16 @@
 package com.host39.morpheus.ui
 
 import com.host39.morpheus.domain.Stage
+import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -15,6 +20,21 @@ private val dateFormat = DateTimeFormatter.ofPattern("MMM d")
 private val weekdayFormat = DateTimeFormatter.ofPattern("EEE")
 
 fun formatTime(time: LocalDateTime): String = time.format(timeFormat)
+
+fun formatTime(time: LocalTime): String = time.format(timeFormat)
+
+/** The digits and the part of the day, which is empty where the clock has 24 hours. */
+fun splitTime(time: LocalTime): Pair<String, String> {
+    val (digits, period) =
+        formatTime(time).split(' ', '\u00a0', '\u202f').partition { part ->
+            part.any(Char::isDigit)
+        }
+    return digits.joinToString(" ") to period.joinToString(" ")
+}
+
+/** Moves a UTC time to the time zone of the phone. */
+fun localTime(atMs: Long): LocalDateTime =
+    LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), ZoneId.systemDefault())
 
 fun formatDay(day: LocalDate): String = day.format(dayFormat)
 
@@ -30,6 +50,26 @@ fun formatMinutesAfterNoon(minutes: Int): String =
 fun formatDuration(seconds: Int): String {
     val minutes = abs(seconds) / 60
     return if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${"%02d".format(minutes % 60)}m"
+}
+
+/** Rounded up to the next minute, for example "2d 7h" or "7h 15m". */
+fun formatWait(ms: Long): String {
+    val minutes = (ms.coerceAtLeast(0) + 59_999) / 60_000
+    val hours = minutes / 60
+    return if (hours >= 24) "${hours / 24}d ${hours % 24}h"
+    else formatDuration(minutes.toInt() * 60)
+}
+
+/** For example "Mon To Sat", or "Mon, Wed" for days that do not follow each other. */
+fun formatDays(days: Set<DayOfWeek>): String {
+    val sorted = days.sorted()
+    fun name(day: DayOfWeek) = day.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    val inARow = sorted.last().value - sorted.first().value == sorted.size - 1
+    return when {
+        sorted.size == 7 -> "Every Day"
+        sorted.size > 2 && inARow -> "${name(sorted.first())} To ${name(sorted.last())}"
+        else -> sorted.joinToString(transform = ::name)
+    }
 }
 
 fun formatShare(share: Double?): String = share?.let { "${it.roundToInt()}%" } ?: "No Data"

@@ -3,9 +3,6 @@ package com.host39.morpheus.night
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import androidx.core.database.getFloatOrNull
-import androidx.core.database.getIntOrNull
-import androidx.core.database.getLongOrNull
 import androidx.core.database.sqlite.transaction
 import com.host39.morpheus.bindings.movementVersion
 import com.host39.morpheus.domain.AwakeEdit
@@ -19,6 +16,13 @@ import com.host39.morpheus.domain.NightEventKind
 import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.domain.Recording
 import com.host39.morpheus.recorder.NightClock
+import com.host39.morpheus.storage.floatOrNull
+import com.host39.morpheus.storage.int
+import com.host39.morpheus.storage.intOrNull
+import com.host39.morpheus.storage.long
+import com.host39.morpheus.storage.longOrNull
+import com.host39.morpheus.storage.map
+import com.host39.morpheus.storage.string
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -140,30 +144,31 @@ class NightStore(private val helper: NightDatabase) {
             .use { rows -> rows.map { readNight(it) } }
 
     /** The original readings, untouched by corrections. */
-    fun readRecording(night: Night): Recording {
+    fun readRecording(night: Night): Recording = readRecording(night.id, night.source)
+
+    fun readRecording(id: String, source: NightSource): Recording {
         val epochs =
             database
-                .rawQuery("SELECT * FROM epochs WHERE night_id = ? ORDER BY position", night.id)
+                .rawQuery("SELECT * FROM epochs WHERE night_id = ? ORDER BY position", id)
                 .use { rows ->
                     rows.map { row ->
-                        val mean = row.getFloatOrNull(row.getColumnIndexOrThrow("movement_mean"))
-                        val peak = row.getFloatOrNull(row.getColumnIndexOrThrow("movement_peak"))
+                        val mean = row.floatOrNull("movement_mean")
+                        val peak = row.floatOrNull("movement_peak")
                         Epoch(
                             movement =
                                 if (mean != null && peak != null) Movement(mean, peak) else null,
-                            lux = row.getFloatOrNull(row.getColumnIndexOrThrow("lux")),
+                            lux = row.floatOrNull("lux"),
                         )
                     }
                 }
         val events =
-            database
-                .rawQuery("SELECT * FROM events WHERE night_id = ? ORDER BY at_ms", night.id)
-                .use { rows ->
-                    rows.map {
-                        NightEvent(it.long("at_ms"), NightEventKind.valueOf(it.string("kind")))
-                    }
+            database.rawQuery("SELECT * FROM events WHERE night_id = ? ORDER BY at_ms", id).use {
+                rows ->
+                rows.map {
+                    NightEvent(it.long("at_ms"), NightEventKind.valueOf(it.string("kind")))
                 }
-        return Recording(night.source, epochs, events)
+            }
+        return Recording(source, epochs, events)
     }
 
     private fun insertNight(
@@ -259,7 +264,7 @@ class NightStore(private val helper: NightDatabase) {
                             outOfBedMs = row.longOrNull("out_of_bed_ms"),
                             awakeEdits = edits,
                         ),
-                    rating = row.getIntOrNull(row.getColumnIndexOrThrow("rating")),
+                    rating = row.intOrNull("rating"),
                     tags = tags,
                     note = row.string("note"),
                 ),
@@ -295,14 +300,3 @@ data class RunningNight(
 
 private fun SQLiteDatabase.rawQuery(sql: String, vararg arguments: String): Cursor =
     rawQuery(sql, arguments)
-
-private fun <Value> Cursor.map(read: (Cursor) -> Value): List<Value> =
-    buildList(count) { while (moveToNext()) add(read(this@map)) }
-
-private fun Cursor.string(column: String): String = getString(getColumnIndexOrThrow(column))
-
-private fun Cursor.int(column: String): Int = getInt(getColumnIndexOrThrow(column))
-
-private fun Cursor.long(column: String): Long = getLong(getColumnIndexOrThrow(column))
-
-private fun Cursor.longOrNull(column: String): Long? = getLongOrNull(getColumnIndexOrThrow(column))
