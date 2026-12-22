@@ -1,0 +1,253 @@
+/**
+ * Fills a new account with a month of made-up nights, for the browser tests and for a look at the
+ * app during development: `pnpm demo` with a server from `make server`.
+ */
+
+import * as opaque from "@serenity-kit/opaque";
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const EPOCH_MS = 30_000;
+
+export const PASSWORD = "correct horse battery";
+const SETUP_TOKEN = process.env.AUTH_SETUP_TOKEN ?? "local-setup-token-change-me";
+
+async function post(server: string, path: string, body: unknown, token?: string) {
+  const response = await fetch(`${server}/api${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+  return response.json();
+}
+
+/** Creates an account the way a phone does, and returns the token of that phone. */
+export async function signUp(server: string, username: string): Promise<string> {
+  await opaque.ready;
+  const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({
+    password: PASSWORD,
+  });
+  const started = await post(server, "/auth/opaque/register/start", {
+    username,
+    registrationRequest,
+  });
+  const { registrationRecord } = opaque.client.finishRegistration({
+    clientRegistrationState,
+    registrationResponse: started.data.registrationResponse,
+    password: PASSWORD,
+  });
+  const finished = await post(server, "/auth/opaque/register/finish", {
+    registration: started.data.registration,
+    displayName: "Ada Lovelace",
+    setupToken: SETUP_TOKEN,
+    registrationRecord,
+  });
+  return finished.data.token;
+}
+
+/** Numbers between 0 and 1 that are the same on every run. */
+function createRandom(seed: number): () => number {
+  // Neighboring seeds would start almost alike.
+  let state = ((seed + 1) * 1_103_515_245) % 2_147_483_647;
+  return () => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state / 2_147_483_647;
+  };
+}
+
+function createReadings(random: () => number, epochs: number) {
+  const fallAsleep = 16 + Math.floor(random() * 40);
+  const wakings = [0.3, 0.55, 0.8].map((share) => Math.floor((share + random() * 0.1) * epochs));
+  const gap = random() < 0.25 ? Math.floor(epochs * 0.62) : null;
+  const snoring = Math.floor(epochs * 0.2);
+  const sounds = [];
+  for (let second = 0; second < 900; second += 3) {
+    sounds.push({ atMs: snoring * EPOCH_MS + second * 1000, kind: "snoring", confidence: 71 });
+  }
+  const readings = Array.from({ length: epochs }, (_, epoch) => {
+    const awake =
+      epoch < fallAsleep ||
+      epoch > epochs - 12 ||
+      wakings.some((start) => epoch >= start && epoch < start + 9);
+    // Sleep of about ninety minutes gets lighter towards the end of each round.
+    const light = Math.sin((epoch / 180) * Math.PI * 2) > 0.35;
+    const moves = awake ? random() < 0.7 : light && random() < 0.06;
+    const mean = moves ? 0.1 + random() * 0.4 : 0.003 + random() * 0.002;
+    const covered = gap !== null && epoch >= gap && epoch < gap + 24;
+    const snores = epoch >= snoring && epoch < snoring + 30;
+    return {
+      movement: covered ? null : { mean, peak: mean * 4 },
+      lux: covered
+        ? null
+        : epoch < 10
+          ? 40 - epoch * 4
+          : epoch > epochs - 60
+            ? epoch + 60 - epochs
+            : 0.1,
+      noise: covered
+        ? null
+        : { mean: (snores ? -48 : -62) + random() * 3, peak: (snores ? -35 : -52) + random() * 5 },
+    };
+  });
+  return {
+    movementVersion: 1,
+    soundVersion: 1,
+    readings: {
+      source: "recorded",
+      epochs: readings,
+      events: [
+        { atMs: 2 * EPOCH_MS, kind: "charger_connected" },
+        { atMs: (epochs - 6) * EPOCH_MS, kind: "picked_up" },
+        { atMs: (epochs - 5) * EPOCH_MS, kind: "unlocked" },
+      ],
+      sounds,
+    },
+  };
+}
+
+interface Demo {
+  /** The night with a correction, a rating, tags, a note and an alarm. */
+  newest: string;
+  days: number;
+}
+
+/** Uploads one night for each of the last days, some of them incomplete. */
+export async function uploadNights(server: string, token: string, days = 45): Promise<Demo> {
+  const zone = "Asia/Kolkata";
+  const offsetMinutes = 330;
+  const alarmId = crypto.randomUUID();
+  const now = new Date();
+  const lastDay = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - DAY_MS;
+  const noCorrection = {
+    intoBedMs: null as number | null,
+    fellAsleepMs: null as number | null,
+    wokeUpMs: null as number | null,
+    outOfBedMs: null as number | null,
+    awakeEdits: [] as unknown[],
+  };
+  const change = (kind: string, id: string, body: unknown) => ({ kind, id, base: null, body });
+  const night = (startedAtMs: number, lengthMs: number, values = {}) => ({
+    nap: false,
+    source: "recorded",
+    startedAtMs,
+    endedAtMs: startedAtMs + lengthMs,
+    zone,
+    offsetMinutes,
+    correction: noCorrection,
+    rating: null,
+    tags: [] as string[],
+    note: "",
+    ...values,
+  });
+
+  const changes = [
+    change("settings", "00000000-0000-0000-0000-000000000000", {
+      goalMinutes: 450,
+      graphs: ["hypnogram", "phases", "actigraph", "light", "noise"],
+      hiddenGraphs: [],
+      lullaby: {
+        sound: "night_sea",
+        volumePercent: 40,
+        minutes: 30,
+        fadeMinutes: 3,
+        stopsOnSleep: true,
+        playsTonight: false,
+      },
+      suggestsNights: false,
+      listens: true,
+    }),
+    change("alarm", alarmId, {
+      minuteOfDay: 420,
+      days: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+      label: "Work",
+      smartMinutes: 30,
+      snoozeMinutes: 9,
+      snoozeLimit: 2,
+      challengeUse: "dismiss",
+      challenge: "arithmetic",
+      barcode: null,
+      difficulty: "medium",
+      checkAfterMinutes: 5,
+      checkAnswerMinutes: 2,
+      riseSeconds: 60,
+      vibrate: true,
+    }),
+  ];
+  const tags = ["caffeine", "late_screen", "workout", "travel"];
+  let newest = "";
+  for (let back = 0; back < days; back++) {
+    // A forgotten night leaves its day empty.
+    if (back === 9) continue;
+    const random = createRandom(back * 97);
+    const id = crypto.randomUUID();
+    const bedtime = lastDay - back * DAY_MS + (22.4 + random() * 2.2) * HOUR_MS;
+    const startedAtMs = Math.round(bedtime) - offsetMinutes * 60_000;
+    const epochs = Math.floor((6.6 + random() * 1.9) * 120);
+    const lengthMs = epochs * EPOCH_MS;
+    if (back === 5) {
+      // Entered by hand, so nothing is known but the times.
+      const correction = { ...noCorrection, intoBedMs: 0, outOfBedMs: lengthMs };
+      changes.push(
+        change("night", id, night(startedAtMs, lengthMs, { source: "manual", correction })),
+      );
+      continue;
+    }
+    const values =
+      back === 0
+        ? {
+            rating: 4,
+            tags: ["workout", "late_screen"],
+            note: "Window open, slept through the storm.",
+            correction: { ...noCorrection, wokeUpMs: lengthMs - 20 * EPOCH_MS },
+          }
+        : { tags: random() < 0.4 ? [tags[back % tags.length]] : [] };
+    if (back === 0) newest = id;
+    changes.push(change("night", id, night(startedAtMs, lengthMs, values)));
+    // The recording of one night is still on its way.
+    if (back !== 3) changes.push(change("recording", id, createReadings(random, epochs)));
+    if (back % 7 < 5) {
+      const rangAtMs = startedAtMs + lengthMs - 14 * EPOCH_MS;
+      changes.push(
+        change("ring", crypto.randomUUID(), {
+          alarmId,
+          scheduledAtMs: rangAtMs + 12 * 60_000,
+          startedAtMs: rangAtMs,
+          endedAtMs: rangAtMs + 10 * 60_000,
+          snoozes: 1,
+          checks: 1,
+          outcome: "dismissed",
+        }),
+      );
+    }
+  }
+  changes.push(
+    change(
+      "night",
+      crypto.randomUUID(),
+      night(lastDay - 4 * DAY_MS + 9 * HOUR_MS, 42 * 60_000, {
+        nap: true,
+        source: "manual",
+        correction: { ...noCorrection, intoBedMs: 0, outOfBedMs: 42 * 60_000 },
+      }),
+    ),
+  );
+  for (let start = 0; start < changes.length; start += 40) {
+    await post(
+      server,
+      "/v1/sync",
+      { cursor: null, changes: changes.slice(start, start + 40) },
+      token,
+    );
+  }
+  return { newest, days };
+}
+
+if (import.meta.main) {
+  const server = process.env.SERVER_URL ?? "http://localhost:3000";
+  await uploadNights(server, await signUp(server, "demo"));
+  process.stdout.write(`Sign in as "demo" with the password "${PASSWORD}".\n`);
+}

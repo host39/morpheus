@@ -11,6 +11,17 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      web-dependencies:
+        patterns:
+          - "*"
+
   - package-ecosystem: gradle
     directory: /apps/android
     schedule:

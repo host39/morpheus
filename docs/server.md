@@ -1,6 +1,6 @@
 # Your Own Server
 
-The server keeps a copy of your nights, merges several devices and will feed the web viewer. The phone does not need it: recording, estimates and alarms work without one.
+The server keeps a copy of your nights, merges several devices and shows your nights in a browser. The phone does not need it: recording, estimates and alarms work without one.
 
 ## Install
 
@@ -36,6 +36,8 @@ morpheus.example.com {
 
 Set `AUTH_TRUSTED_PROXIES` in `.env` to the address the proxy has inside the network of the containers, usually its gateway (`docker network inspect morpheus_default`). Without it all clients share one limit for failed sign-ins.
 
+The address then also opens the web viewer. Serve Morpheus from the root of a host name of its own, because the browser keeps your session for everything on that name.
+
 A server that only your home network or VPN can reach is safer still.
 
 ## Accounts
@@ -48,6 +50,14 @@ Open Settings in the app with the gear on the Tonight screen, choose Connect To 
 - **Lost phone.** Every sign-in is a session. `GET /api/auth/sessions` lists yours, `DELETE /api/auth/sessions/{id}` ends one and `POST /api/auth/sessions/revoke-others` ends all but the current one. A phone that is signed out keeps the nights it has.
 
 RSAuth describes [every `AUTH_` setting](https://github.com/atb00ker/rsauth/blob/main/docs/integration.md#4-configure).
+
+## In a Browser
+
+Open the address of the server and sign in with the account from your phone. The web viewer shows nights, trends, notes and the devices that are signed in, and downloads everything you have. It changes nothing: recording, corrections, the goal and alarms stay on the phone.
+
+- Times are those of the bedroom, whatever the clock of the browser says.
+- Synced in the header is when a phone last exchanged its nights.
+- The browser stores the session and no nights. Signing out, or ending that session from another device, removes them from the screen.
 
 ## Backups
 
@@ -83,6 +93,7 @@ Method, path, status, time taken, a request id, account ids and how many records
 | `HOST`, `PORT` | `127.0.0.1`, `3000` | Where the server listens. The image listens on `0.0.0.0` inside its container |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `CORS_ALLOWED_ORIGINS` | none | Addresses of web apps on other hosts, separated by commas |
+| `WEB_DIR` | none, set in the image | Folder with the built web viewer. Without it the server only has the API |
 | `AUTO_MIGRATE` | `true` | `false` only checks the tables. Run `server migrate` before each update then |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | set by Compose except the password | The PostgreSQL database |
 | `DB_SSL`, `DB_SSL_ROOT_CERT` | on outside `local` | Encrypts the connection to the database and checks its certificate |

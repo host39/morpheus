@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use jiff::civil::Date;
-use morpheus_records::{Change, Kind, Record};
+use morpheus_records::{Change, Kind, Record, Ring, Tag, VersionedRecording};
 use uuid::Uuid;
 
 use crate::domains::records::entities::{Cursor, NightEntry, SyncResult};
@@ -28,6 +28,36 @@ pub trait RecordRepository: Send + Sync {
         from: Date,
         to: Date,
     ) -> DomainResult<Vec<NightEntry>>;
+
+    /// At most `limit` nights whose note contains `text` in any case and that have `tag`, the latest
+    /// first. An empty `text` matches every night.
+    async fn search_nights(
+        &self,
+        user_id: Uuid,
+        text: &str,
+        tag: Option<Tag>,
+        limit: usize,
+    ) -> DomainResult<Vec<NightEntry>>;
+
+    /// The nights that started just before and just after this one.
+    async fn find_neighbors(
+        &self,
+        user_id: Uuid,
+        night: &NightEntry,
+    ) -> DomainResult<(Option<Uuid>, Option<Uuid>)>;
+
+    /// The recordings of these nights in any order, without those that are missing.
+    async fn list_recordings(
+        &self,
+        user_id: Uuid,
+        night_ids: &[Uuid],
+    ) -> DomainResult<Vec<(Uuid, VersionedRecording)>>;
+
+    /// Alarms that went off between two moments, both included, the oldest first.
+    async fn list_rings(&self, user_id: Uuid, from_ms: i64, to_ms: i64) -> DomainResult<Vec<Ring>>;
+
+    /// When a device of the account last synced, in UTC milliseconds.
+    async fn find_last_sync(&self, user_id: Uuid) -> DomainResult<Option<i64>>;
 
     /// `None` for a record that was deleted or never existed.
     async fn find(&self, user_id: Uuid, kind: Kind, id: Uuid) -> DomainResult<Option<Record>>;

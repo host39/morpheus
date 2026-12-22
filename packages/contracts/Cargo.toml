@@ -6,11 +6,16 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Derives the types of the web app for `make contracts`.
+typescript = ["dep:ts-rs", "morpheus-domain/typescript", "morpheus-records/typescript"]
+
 [dependencies]
 morpheus-domain = { workspace = true }
 morpheus-records = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+ts-rs = { workspace = true, optional = true }
 utoipa = { workspace = true, features = ["uuid"] }
 uuid = { workspace = true }
 

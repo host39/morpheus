@@ -63,8 +63,12 @@ The connection has to be encrypted. The app accepts certificates from an authori
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/v1/nights?from=2026-12-01&to=2026-12-31` | Nights and naps of up to 400 days without readings. A night belongs to its evening |
-| `GET /api/v1/nights/{id}` | One night with its readings, estimated stages, totals and sounds by the current rules |
+| `GET /api/v1/account` | The sleep goal, the tags in use and when a phone last synced |
+| `GET /api/v1/nights?from=2026-12-01&to=2026-12-31` | Nights and naps of up to 400 days with their estimate and alarms. A night belongs to its evening |
+| `GET /api/v1/nights/search?text=storm&tag=travel` | The latest 100 nights with these words in the note, this tag, or both |
+| `GET /api/v1/nights/{id}` | One night with everything the current rules say about it: stages, totals, score, readings, sounds and alarms |
+| `GET /api/v1/trends?from=2026-12-01&to=2026-12-31` | Up to 200 days side by side, compared with as many before them. `tag` limits the averages |
+| `GET /api/v1/recordings/{id}` | The readings of one night as the phone sent them |
 | `GET /api/v1/export` | Everything in the account, one change per line. Sending the lines to `/api/v1/sync` of any account restores them |
 | `DELETE /api/v1/records` | Deletes every record of the account at once |
 

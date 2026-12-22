@@ -32,6 +32,7 @@ pub struct SleepPeriod {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Regularity {
     /// Sleep Regularity Index. 100 is the same schedule every day, 0 is no pattern at all.
     pub index: Option<f64>,

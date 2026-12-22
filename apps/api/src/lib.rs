@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::middleware::from_fn;
-use morpheus_core::{RecordRepository, RecordService};
+use morpheus_core::{RecordRepository, RecordService, ReportService};
 use morpheus_database::DbPool;
 use morpheus_middleware::{
     CorsOptions, catch_panics, cors, deadline, method_not_allowed, not_found, request_id,
@@ -43,14 +43,17 @@ pub fn create_app(dependencies: AppDependencies) -> Router {
     let state = AppState {
         config: Arc::new(config),
         db,
-        records: Arc::new(RecordService::new(records)),
+        records: Arc::new(RecordService::new(Arc::clone(&records))),
+        reports: Arc::new(ReportService::new(records)),
     };
 
     let (router, openapi) = routes::router(&auth).split_for_parts();
 
-    let router = router
-        .method_not_allowed_fallback(method_not_allowed)
-        .fallback(not_found);
+    let router = router.method_not_allowed_fallback(method_not_allowed);
+    let router = match &state.config.web_dir {
+        Some(dir) => router.fallback_service(routes::web::router(dir)),
+        None => router.fallback(not_found),
+    };
     #[cfg(feature = "docs")]
     let router = if state.config.environment.is_local() {
         router.merge(routes::docs::router(openapi))

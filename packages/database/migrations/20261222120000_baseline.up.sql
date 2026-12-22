@@ -2,12 +2,14 @@
 -- in the schema `auth`.
 
 CREATE TABLE histories (
-  revision bigint NOT NULL DEFAULT 0,
-  user_id  uuid   PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
-  id       uuid   NOT NULL DEFAULT gen_random_uuid()
+  synced_at timestamptz NOT NULL DEFAULT now(),
+  revision  bigint      NOT NULL DEFAULT 0,
+  user_id   uuid        PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
+  id        uuid        NOT NULL DEFAULT gen_random_uuid()
 );
 
 COMMENT ON COLUMN histories.revision IS 'Revision of the latest change in the account. The row is locked while an account syncs';
+COMMENT ON COLUMN histories.synced_at IS 'When a device last synced, also without a change';
 COMMENT ON COLUMN histories.id IS 'Part of every cursor. A new id makes every device compare all of its records again';
 
 CREATE TABLE records (

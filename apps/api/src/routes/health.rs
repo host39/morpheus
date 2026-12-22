@@ -1,9 +1,9 @@
-//! Health routes: API info, liveness, and readiness (database connectivity).
+//! Health routes: liveness and readiness (database connectivity).
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use morpheus_contracts::{HealthResponse, ReadyResponse, RootResponse};
+use morpheus_contracts::{HealthResponse, ReadyResponse};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -11,21 +11,8 @@ use crate::config::AppState;
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(root))
         .routes(routes!(health))
         .routes(routes!(ready))
-}
-
-#[utoipa::path(
-    get,
-    path = "/",
-    tag = "health",
-    responses((status = OK, description = "API info", body = RootResponse))
-)]
-pub async fn root() -> Json<RootResponse> {
-    Json(RootResponse {
-        status: "ok".to_owned(),
-    })
 }
 
 #[utoipa::path(
@@ -73,13 +60,6 @@ mod tests {
     use serde_json::json;
 
     use crate::helpers::testing::{app, get, send};
-
-    #[tokio::test]
-    async fn root_returns_api_info() {
-        let response = get(app().await, "/").await;
-        assert_eq!(response.status, StatusCode::OK);
-        assert_eq!(response.body, json!({ "status": "ok" }));
-    }
 
     #[tokio::test]
     async fn health_returns_healthy_status() {

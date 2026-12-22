@@ -3,7 +3,9 @@ use jiff::civil::Date;
 use morpheus_core::{
     Accepted, Cursor, DomainError, DomainResult, NightEntry, RecordRepository, SyncResult,
 };
-use morpheus_records::{Body, Change, Decision, Kind, Record, decide};
+use morpheus_records::{
+    Body, Change, Decision, Kind, Record, Ring, Tag, VersionedRecording, decide,
+};
 use sqlx::types::Json;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
@@ -46,6 +48,22 @@ impl Row {
 
 fn unreadable(error: impl Into<morpheus_core::BoxError>) -> DomainError {
     DomainError::internal("database.records.read.failed", error)
+}
+
+fn read_night(row: Row) -> DomainResult<NightEntry> {
+    match row.read()? {
+        Record {
+            id,
+            revision,
+            body: Some(Body::Night(night)),
+            ..
+        } => Ok(NightEntry {
+            id,
+            revision,
+            night,
+        }),
+        _ => Err(unreadable("a day on a record that is not a night")),
+    }
 }
 
 fn sync_failed(error: sqlx::Error) -> DomainError {
@@ -159,21 +177,114 @@ impl RecordRepository for SqlxRecordRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(|error| DomainError::internal("database.records.list-nights.failed", error))?;
+        rows.into_iter().map(read_night).collect()
+    }
+
+    async fn search_nights(
+        &self,
+        user_id: Uuid,
+        text: &str,
+        tag: Option<Tag>,
+        limit: usize,
+    ) -> DomainResult<Vec<NightEntry>> {
+        let tags: Vec<Tag> = tag.into_iter().collect();
+        let rows = sqlx::query_as::<_, Row>(
+            "SELECT kind, id, revision, body::text AS body FROM records
+             WHERE user_id = $1 AND day IS NOT NULL
+               AND strpos(lower(body ->> 'note'), lower($2)) > 0
+               AND body -> 'tags' @> $3
+             ORDER BY day DESC, (body ->> 'startedAtMs')::bigint DESC, id LIMIT $4",
+        )
+        .bind(user_id)
+        .bind(text)
+        .bind(Json(tags))
+        .bind(limit as i64)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.records.search-nights.failed", error))?;
+        rows.into_iter().map(read_night).collect()
+    }
+
+    async fn find_neighbors(
+        &self,
+        user_id: Uuid,
+        night: &NightEntry,
+    ) -> DomainResult<(Option<Uuid>, Option<Uuid>)> {
+        sqlx::query_as(
+            "WITH nights AS (
+               SELECT id, (body ->> 'startedAtMs')::bigint AS started_at_ms FROM records
+               WHERE user_id = $1 AND day IS NOT NULL
+             )
+             SELECT
+               (SELECT id FROM nights WHERE (started_at_ms, id) < ($2, $3)
+                ORDER BY started_at_ms DESC, id DESC LIMIT 1),
+               (SELECT id FROM nights WHERE (started_at_ms, id) > ($2, $3)
+                ORDER BY started_at_ms, id LIMIT 1)",
+        )
+        .bind(user_id)
+        .bind(night.night.started_at_ms)
+        .bind(night.id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.records.find-neighbors.failed", error))
+    }
+
+    async fn list_recordings(
+        &self,
+        user_id: Uuid,
+        night_ids: &[Uuid],
+    ) -> DomainResult<Vec<(Uuid, VersionedRecording)>> {
+        let rows = sqlx::query_as::<_, Row>(
+            "SELECT kind, id, revision, body::text AS body FROM records
+             WHERE user_id = $1 AND kind = 'recording' AND id = ANY($2) AND body IS NOT NULL",
+        )
+        .bind(user_id)
+        .bind(night_ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.records.list-recordings.failed", error))?;
         rows.into_iter()
-            .map(|row| {
-                let Record {
-                    id, revision, body, ..
-                } = row.read()?;
-                match body {
-                    Some(Body::Night(night)) => Ok(NightEntry {
-                        id,
-                        revision,
-                        night,
-                    }),
-                    _ => Err(unreadable("a day on a record that is not a night")),
-                }
+            .map(|row| match row.read()? {
+                Record {
+                    id,
+                    body: Some(Body::Recording(recording)),
+                    ..
+                } => Ok((id, recording)),
+                _ => Err(unreadable("a recording without readings")),
             })
             .collect()
+    }
+
+    async fn list_rings(&self, user_id: Uuid, from_ms: i64, to_ms: i64) -> DomainResult<Vec<Ring>> {
+        let rows = sqlx::query_as::<_, Row>(
+            "SELECT kind, id, revision, body::text AS body FROM records
+             WHERE user_id = $1 AND kind = 'ring'
+               AND (body ->> 'startedAtMs')::bigint BETWEEN $2 AND $3
+             ORDER BY (body ->> 'startedAtMs')::bigint, id",
+        )
+        .bind(user_id)
+        .bind(from_ms)
+        .bind(to_ms)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.records.list-rings.failed", error))?;
+        rows.into_iter()
+            .map(|row| match row.read()?.body {
+                Some(Body::Ring(ring)) => Ok(ring),
+                _ => Err(unreadable("a ring without its times")),
+            })
+            .collect()
+    }
+
+    async fn find_last_sync(&self, user_id: Uuid) -> DomainResult<Option<i64>> {
+        sqlx::query_scalar(
+            "SELECT floor(extract(epoch FROM synced_at) * 1000)::bigint FROM histories
+             WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.records.find-last-sync.failed", error))
     }
 
     async fn find(&self, user_id: Uuid, kind: Kind, id: Uuid) -> DomainResult<Option<Record>> {
@@ -234,7 +345,7 @@ impl RecordRepository for SqlxRecordRepository {
 async fn lock_history(connection: &mut PgConnection, user_id: Uuid) -> DomainResult<Cursor> {
     let (history, revision) = sqlx::query_as(
         "INSERT INTO histories (user_id) VALUES ($1)
-         ON CONFLICT (user_id) DO UPDATE SET revision = histories.revision
+         ON CONFLICT (user_id) DO UPDATE SET synced_at = now()
          RETURNING id, revision",
     )
     .bind(user_id)

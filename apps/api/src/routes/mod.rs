@@ -4,6 +4,8 @@
 pub mod docs;
 pub mod health;
 pub mod records;
+pub mod reports;
+pub mod web;
 
 use morpheus_contracts::ErrorResponse;
 use rsauth::RsAuth;
@@ -21,7 +23,8 @@ use crate::config::AppState;
     ),
     tags(
         (name = "health", description = "Liveness and readiness checks"),
-        (name = "records", description = "Nights, recordings, alarms, rings and settings (docs/sync.md)")
+        (name = "records", description = "Nights, recordings, alarms, rings and settings (docs/sync.md)"),
+        (name = "reports", description = "Estimates and trends for the web app")
     ),
     components(schemas(ErrorResponse))
 )]
@@ -30,8 +33,10 @@ pub struct ApiDoc;
 /// The health checks are public. RSAuth brings its own routes under `/api/auth` and `/api/admin`
 /// and guards everything under `/api/v1`.
 pub fn router(auth: &RsAuth) -> OpenApiRouter<AppState> {
-    let records = records::router().layer(auth.guard());
+    let guarded = records::router()
+        .merge(reports::router())
+        .layer(auth.guard());
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
-        .nest("/api", auth.router().merge(records))
+        .nest("/api", auth.router().merge(guarded))
 }

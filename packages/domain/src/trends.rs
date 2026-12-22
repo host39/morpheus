@@ -32,6 +32,7 @@ pub(crate) fn local_time(at_ms: i64, offset_minutes: i32) -> i64 {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct TrendPoint {
     pub day: i64,
     pub nap: bool,
@@ -45,6 +46,7 @@ pub struct TrendPoint {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Trend {
     /// Days with a recorded night. The averages cover these and leave naps out.
     pub nights: u32,

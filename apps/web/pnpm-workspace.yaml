@@ -1,0 +1,2 @@
+# New versions wait seven days, so a compromised release is likely pulled before it gets here.
+minimumReleaseAge: 10080

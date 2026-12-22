@@ -2,8 +2,11 @@
 .github
 **/target
 **/build
+**/node_modules
+**/dist
 **/.gradle
 **/.env
 **/.env.*
 apps/android
-docs
+docs/*
+!docs/brand

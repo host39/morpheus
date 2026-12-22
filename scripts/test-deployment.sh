@@ -24,6 +24,8 @@ docker compose build server
 docker compose run --rm --no-deps -T server secrets >> .env
 docker compose up --detach
 wait_until_ready
+page="$(curl --silent --show-error --fail "http://127.0.0.1:$SERVER_PORT/")"
+[[ "$page" == *"<title>Morpheus</title>"* ]]
 
 query --command "
   INSERT INTO auth.users (created_at, updated_at, id, username, display_name, role)
