@@ -1,5 +1,6 @@
 package com.host39.morpheus.alarm
 
+import java.util.UUID
 import java.util.concurrent.TimeUnit.MINUTES
 
 enum class Phase {
@@ -26,8 +27,8 @@ enum class Outcome {
  * Every step is a pure function. Times are UTC milliseconds.
  */
 data class Ring(
-    val id: Long = 0,
-    val alarmId: Long,
+    val id: String = UUID.randomUUID().toString(),
+    val alarmId: String,
     val scheduledAtMs: Long,
     val startedAtMs: Long,
     val phase: Phase = Phase.SILENT,

@@ -47,8 +47,8 @@ import kotlinx.coroutines.delay
 /** [change] runs a change to the alarms in the background. */
 @Composable
 fun AlarmsScreen(state: AlarmState, change: ((Alarms) -> Unit) -> Unit) {
-    // Zero is a new alarm.
-    var editedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Empty for a new alarm.
+    var editedId by rememberSaveable { mutableStateOf<String?>(null) }
     val askNotifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             // The bedtime check tells what is missing without them.
@@ -81,7 +81,7 @@ fun AlarmsScreen(state: AlarmState, change: ((Alarms) -> Unit) -> Unit) {
                 onOpen = { editedId = stored.alarm.id },
             )
         }
-        PrimaryButton("New Alarm", Modifier.fillMaxWidth()) { editedId = 0 }
+        PrimaryButton("New Alarm", Modifier.fillMaxWidth()) { editedId = "" }
     }
 
     val id = editedId ?: return
@@ -157,7 +157,7 @@ private fun AlarmCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    describeRules(alarm).forEach { Tag(it) }
+                    describeRules(stored).forEach { Tag(it) }
                 }
             }
             Switch(
@@ -209,8 +209,10 @@ private fun describeDays(stored: StoredAlarm): String {
     }
 }
 
-private fun describeRules(alarm: Alarm): List<String> =
-    listOfNotNull(
+private fun describeRules(stored: StoredAlarm): List<String> {
+    val alarm = stored.alarm
+    return listOfNotNull(
+        "From Another Phone".takeIf { stored.arrived },
         alarm.smartMinutes
             .takeIf { it > 0 }
             ?.let { "Smart From ${splitTime(alarm.time.minusMinutes(it.toLong())).first}" },
@@ -222,3 +224,4 @@ private fun describeRules(alarm: Alarm): List<String> =
         alarm.challenge.label.takeIf { alarm.challengeUse != ChallengeUse.NEVER },
         "Awake Check".takeIf { alarm.checkAfterMinutes > 0 },
     )
+}

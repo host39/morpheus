@@ -12,11 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.host39.morpheus.MorpheusApplication
+import com.host39.morpheus.sync.Sync
 
 private enum class Tab(val label: String) {
     TONIGHT("Tonight"),
@@ -26,7 +29,14 @@ private enum class Tab(val label: String) {
 }
 
 @Composable
-fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
+fun MorpheusApp() {
+    val app = LocalContext.current.applicationContext as MorpheusApplication
+    val library by app.libraries.current.collectAsStateWithLifecycle()
+    Screens(viewModel(key = library.id) { MorpheusViewModel(app, library) }, app.sync)
+}
+
+@Composable
+private fun Screens(model: MorpheusViewModel, sync: Sync) {
     val recording by model.recording.collectAsStateWithLifecycle()
     val report by model.report.collectAsStateWithLifecycle()
     val nights by model.nights.collectAsStateWithLifecycle()
@@ -40,6 +50,7 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
         onPauseOrDispose {}
     }
     var tab by rememberSaveable { mutableStateOf(Tab.TONIGHT) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     recording?.let {
         TrackingScreen(
@@ -52,7 +63,8 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
         )
         return
     }
-    Scaffold(bottomBar = { if (report == null) TabBar(tab) { tab = it } }) { padding ->
+    val showsTabs = report == null && !settingsOpen
+    Scaffold(bottomBar = { if (showsTabs) TabBar(tab) { tab = it } }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             val current = report
             when {
@@ -67,6 +79,16 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
                         onClose = { model.openNight(null) },
                     )
                 }
+                settingsOpen ->
+                    SettingsScreen(
+                        model,
+                        sync,
+                        onReviewAlarms = {
+                            settingsOpen = false
+                            tab = Tab.ALARMS
+                        },
+                        onClose = { settingsOpen = false },
+                    )
                 tab == Tab.TONIGHT ->
                     TonightScreen(
                         nights?.firstOrNull(),
@@ -75,7 +97,9 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
                         onStart = model::startTracking,
                         onOpen = { model.openNight(it.night.id) },
                         onPreferences = model::savePreferences,
+                        onSettings = { settingsOpen = true },
                     ) {
+                        SyncNotice(model) { settingsOpen = true }
                         suggestion?.let {
                             SuggestedNightPanel(
                                 it,

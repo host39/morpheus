@@ -15,6 +15,7 @@ import com.host39.morpheus.alarm.ChallengeUse
 import com.host39.morpheus.alarm.Outcome
 import com.host39.morpheus.alarm.PROBLEM_COUNT
 import com.host39.morpheus.alarm.Phase
+import com.host39.morpheus.alarm.Ring
 import java.time.DayOfWeek
 import java.time.LocalTime
 import org.junit.After
@@ -35,6 +36,7 @@ class RingTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     private val alarms = Phone.app.alarms
+    private val startedAtMs = System.currentTimeMillis()
 
     @Before
     @After
@@ -144,7 +146,7 @@ class RingTest {
             press("I'm Awake")
             compose.waitUntil(WAIT_MS) { currentPhase() == null }
         }
-        val ring = alarms.listRings(0, Long.MAX_VALUE).single()
+        val ring = lastRing()
         assertEquals(Outcome.DISMISSED, ring.outcome)
         assertEquals(1, ring.snoozes)
         assertTrue(ring.startedAtMs - ring.scheduledAtMs in 0..5_000)
@@ -169,7 +171,7 @@ class RingTest {
         repeat(PROBLEM_COUNT) { solve(it + 1) }
         compose.waitUntil(WAIT_MS) { currentPhase() == null }
 
-        assertEquals(Outcome.DISMISSED, alarms.listRings(0, Long.MAX_VALUE).single().outcome)
+        assertEquals(Outcome.DISMISSED, lastRing().outcome)
     }
 
     @Test
@@ -182,8 +184,10 @@ class RingTest {
         waitFor("Stops In", substring = true)
         compose.waitUntil(WAIT_MS) { currentPhase() == null }
 
-        assertEquals(Outcome.STOPPED, alarms.listRings(0, Long.MAX_VALUE).single().outcome)
+        assertEquals(Outcome.STOPPED, lastRing().outcome)
     }
+
+    private fun lastRing(): Ring = alarms.listRings(startedAtMs, Long.MAX_VALUE).single()
 
     private fun currentPhase(): Phase? = alarms.state.value.rings.singleOrNull()?.ring?.phase
 

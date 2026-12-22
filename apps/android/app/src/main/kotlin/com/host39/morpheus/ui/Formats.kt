@@ -40,6 +40,13 @@ fun formatDay(day: LocalDate): String = day.format(dayFormat)
 
 fun formatDate(day: LocalDate): String = day.format(dateFormat)
 
+/** For example "Today, 6:52 AM". */
+fun formatMoment(at: LocalDateTime): String {
+    val day = at.toLocalDate()
+    val name = if (day == LocalDate.now()) "Today" else formatDate(day)
+    return "$name, ${formatTime(at)}"
+}
+
 fun formatWeekday(day: LocalDate): String = day.format(weekdayFormat)
 
 /** Clock time of a [TrendPoint][com.host39.morpheus.domain.TrendPoint]. */

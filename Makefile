@@ -15,7 +15,7 @@ help:
 	@echo "  server        Run the server on port 3000"
 	@echo "  test-server   Run the tests that need the local database"
 	@echo "  android       Check and build the Android apps"
-	@echo "  android-test  Test the Android apps on a connected phone or emulator"
+	@echo "  android-test  Test the Android apps on an emulator, while \`make server\` runs"
 	@echo "  audit         Dependency advisories, licenses and sources (needs cargo-deny and the network)"
 
 test:

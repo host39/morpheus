@@ -11,7 +11,7 @@
 
 </div>
 
-Sleep tracking with the phone you already have. Morpheus records movement and light through the night, estimates when and how you slept, and shows how it got there. It works offline and without Google Play services.
+Sleep tracking with the phone you already have. Morpheus records movement and light through the night, estimates when and how you slept, and shows how it got there. It works offline and without Google Play services. Connect it to [your own server](docs/server.md) for a copy that a new phone can restore.
 
 Morpheus is in development and has no release yet. The [idea](docs/product/idea.md) and [requirements](docs/product/requirements.md) say what it will do, and [#20](https://github.com/host39/morpheus/issues/20) has the build order.
 
@@ -25,6 +25,7 @@ Morpheus is in development and has no release yet. The [idea](docs/product/idea.
 | [`apps/android/app`](apps/android/app) | The Android app: recording, night view, trends and [alarms](docs/alarms.md) |
 | [`apps/android/sensor-test`](apps/android/sensor-test) | App that records [test nights](docs/sensor-test.md) on real phones |
 | [`packages/records`](packages/records) | What phones and the server exchange, and [how changes merge](docs/sync.md) |
+| [`packages/client`](packages/client) | Sign-in and sync on the side of the phone |
 | [`apps/api`](apps/api) | The optional [server](docs/server.md). Its services are in `packages/core`, its queries in `packages/database`, its JSON in `packages/contracts` |
 | [`deploy`](deploy) | Compose file for your own server |
 | [`docs`](docs) | Product documents, rules and decisions ([stack](docs/adr/001-stack.md), [server](docs/adr/002-server.md)) |
@@ -41,4 +42,4 @@ You need stable Rust. `make check` formats, lints and tests everything, and `mak
 
 For the server, `make setup` starts PostgreSQL in Docker and writes local settings, `make server` runs it with its API documentation at <http://localhost:3000/ui>, and `make test-server` runs the tests that need the database.
 
-The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_HOME`), and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on a connected phone or emulator. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.
+The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_HOME`), and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on an emulator. The sync tests there need `make server` on the same computer. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.

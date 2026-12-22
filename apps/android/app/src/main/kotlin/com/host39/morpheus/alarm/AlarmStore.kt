@@ -21,6 +21,8 @@ data class StoredAlarm(
     val nextAtMs: Long?,
     /** Later than now after an early ring, so that the same morning does not ring twice. */
     val handledUntilMs: Long,
+    /** Came from another device, and the user has not decided about it here. */
+    val arrived: Boolean = false,
 )
 
 /**
@@ -28,12 +30,8 @@ data class StoredAlarm(
  *
  * @param name null keeps everything in memory
  */
-class AlarmStore(context: Context, name: String? = "alarms.db") :
+class AlarmStore(context: Context, name: String?) :
     SQLiteOpenHelper(context.createDeviceProtectedStorageContext(), name, null, VERSION) {
-
-    override fun onConfigure(database: SQLiteDatabase) {
-        database.setForeignKeyConstraintsEnabled(true)
-    }
 
     override fun onCreate(database: SQLiteDatabase) {
         SCHEMA.split(";").filter(String::isNotBlank).forEach(database::execSQL)
@@ -63,10 +61,11 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
             )
             .use { it.map(::readRing) }
 
-    fun saveAlarm(stored: StoredAlarm): Long {
+    fun saveAlarm(stored: StoredAlarm) {
         val alarm = stored.alarm
         val values =
             ContentValues().apply {
+                put("id", alarm.id)
                 put("minute_of_day", alarm.time.toSecondOfDay() / 60)
                 put("days", alarm.days.sorted().joinToString(",") { it.name })
                 put("label", alarm.label)
@@ -86,20 +85,30 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 put("vibrate", alarm.vibrate)
                 put("next_at_ms", stored.nextAtMs)
                 put("handled_until_ms", stored.handledUntilMs)
+                put("arrived", stored.arrived)
             }
-        if (alarm.id == 0L) return writableDatabase.insertOrThrow("alarms", null, values)
-        writableDatabase.update("alarms", values, "id = ?", arrayOf("${alarm.id}"))
-        return alarm.id
+        writableDatabase.replaceOrThrow("alarms", null, values)
     }
 
-    /** Also deletes what is known about its rings. */
-    fun deleteAlarm(id: Long) {
-        writableDatabase.delete("alarms", "id = ?", arrayOf("$id"))
+    /** Its rings stay, because the nights show them. */
+    fun deleteAlarm(id: String) {
+        writableDatabase.delete("alarms", "id = ?", arrayOf(id))
     }
 
-    fun saveRing(ring: Ring): Long {
+    fun findRing(id: String): Ring? =
+        readableDatabase
+            .rawQuery("SELECT * FROM rings WHERE id = ?", arrayOf(id))
+            .use { it.map(::readRing) }
+            .singleOrNull()
+
+    fun deleteRing(id: String) {
+        writableDatabase.delete("rings", "id = ?", arrayOf(id))
+    }
+
+    fun saveRing(ring: Ring) {
         val values =
             ContentValues().apply {
+                put("id", ring.id)
                 put("alarm_id", ring.alarmId)
                 put("scheduled_at_ms", ring.scheduledAtMs)
                 put("started_at_ms", ring.startedAtMs)
@@ -110,15 +119,13 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 put("ended_at_ms", ring.endedAtMs)
                 put("outcome", ring.outcome?.name)
             }
-        if (ring.id == 0L) return writableDatabase.insertOrThrow("rings", null, values)
-        writableDatabase.update("rings", values, "id = ?", arrayOf("${ring.id}"))
-        return ring.id
+        writableDatabase.replaceOrThrow("rings", null, values)
     }
 
     private fun readAlarm(row: Cursor): StoredAlarm {
         val alarm =
             Alarm(
-                id = row.long("id"),
+                id = row.string("id"),
                 time = LocalTime.ofSecondOfDay(row.long("minute_of_day") * 60),
                 days =
                     row.string("days")
@@ -142,13 +149,18 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 riseSeconds = row.int("rise_seconds"),
                 vibrate = row.int("vibrate") == 1,
             )
-        return StoredAlarm(alarm, row.longOrNull("next_at_ms"), row.long("handled_until_ms"))
+        return StoredAlarm(
+            alarm,
+            nextAtMs = row.longOrNull("next_at_ms"),
+            handledUntilMs = row.long("handled_until_ms"),
+            arrived = row.int("arrived") == 1,
+        )
     }
 
     private fun readRing(row: Cursor): Ring =
         Ring(
-            id = row.long("id"),
-            alarmId = row.long("alarm_id"),
+            id = row.string("id"),
+            alarmId = row.string("alarm_id"),
             scheduledAtMs = row.long("scheduled_at_ms"),
             startedAtMs = row.long("started_at_ms"),
             phase = Phase.valueOf(row.string("phase")),
@@ -166,7 +178,7 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
         const val SCHEMA =
             """
             CREATE TABLE alarms (
-                id INTEGER PRIMARY KEY,
+                id TEXT PRIMARY KEY,
                 minute_of_day INTEGER NOT NULL,
                 days TEXT NOT NULL,
                 label TEXT NOT NULL,
@@ -185,11 +197,12 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 rise_seconds INTEGER NOT NULL,
                 vibrate INTEGER NOT NULL,
                 next_at_ms INTEGER,
-                handled_until_ms INTEGER NOT NULL
+                handled_until_ms INTEGER NOT NULL,
+                arrived INTEGER NOT NULL
             );
             CREATE TABLE rings (
-                id INTEGER PRIMARY KEY,
-                alarm_id INTEGER NOT NULL REFERENCES alarms (id) ON DELETE CASCADE,
+                id TEXT PRIMARY KEY,
+                alarm_id TEXT NOT NULL,
                 scheduled_at_ms INTEGER NOT NULL,
                 started_at_ms INTEGER NOT NULL,
                 phase TEXT NOT NULL,
@@ -199,7 +212,7 @@ class AlarmStore(context: Context, name: String? = "alarms.db") :
                 ended_at_ms INTEGER,
                 outcome TEXT
             );
-            CREATE INDEX rings_alarm ON rings (alarm_id)
+            CREATE INDEX rings_started ON rings (started_at_ms)
             """
     }
 }

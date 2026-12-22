@@ -9,7 +9,7 @@ Morpheus is a sleep tracker: a native Android app, with a self-hosted server and
 - Sleep rules live in `packages/domain` and nowhere else. The clients call them and never repeat them. The crate does no IO, takes times as arguments and uses only exactly defined arithmetic (no `sin`, `exp` or `pow`).
 - Unknown is `None`, never zero. A gap is never sleep, and a covered light sensor is never dark.
 - A change that gives another result for the same recording raises `ANALYSIS_VERSION`, `MOVEMENT_VERSION`, `SOUND_VERSION` or `SCORE_VERSION` and updates [docs/sleep-rules.md](docs/sleep-rules.md) in the same pull request.
-- What a phone and the server exchange lives in `packages/records`, with [docs/sync.md](docs/sync.md) in step. The server never logs a record, and nothing on the phone waits for the server.
+- What a phone and the server exchange lives in `packages/records`, with [docs/sync.md](docs/sync.md) in step. What the phone sends, stores and asks is decided in `packages/client`, and Kotlin only brings storage and network. The server never logs a record, and nothing on the phone waits for the server.
 - `packages/core` has the services and ports, `packages/database` their sqlx side, and `apps/api` wires them. Handlers hold no rules. Sign-in comes from RSAuth and is never written here. `node scripts/boundaries.mjs` checks the layers.
 - Stages are always shown as estimates. No apnea or other medical claims.
 - No Google Play services, analytics, tracking or crash reporting. Audio is never stored or sent by default.

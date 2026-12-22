@@ -1,10 +1,10 @@
 package com.host39.morpheus.ui
 
-import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.host39.morpheus.MorpheusApplication
 import com.host39.morpheus.alarm.Alarms
+import com.host39.morpheus.client.Conflict
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.domain.QuietPeriod
@@ -20,6 +20,7 @@ import com.host39.morpheus.recording.NightService
 import com.host39.morpheus.report.NightReport
 import com.host39.morpheus.report.NightSummary
 import com.host39.morpheus.report.ReportCalculator
+import com.host39.morpheus.storage.Library
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,17 +33,23 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class MorpheusViewModel(application: Application) : AndroidViewModel(application) {
-    private val store = (application as MorpheusApplication).nights
-    private val settings = (application as MorpheusApplication).settings
-    private val alarmClock = (application as MorpheusApplication).alarms
+/** State of the screens for one library. */
+class MorpheusViewModel(application: MorpheusApplication, library: Library) :
+    AndroidViewModel(application) {
+    private val store = library.nights
+    private val settings = library.settings
+    private val alarmClock = library.alarms
+    private val syncing = application.sync
     private val calculator = ReportCalculator(store, alarmClock)
 
     val recording = NightService.state
     val preferences = settings.preferences
     val alarms = alarmClock.state
     val lullaby = LullabyService.state
+    val account = library.account.state
+    val sync = syncing.state
 
     /** Newest first, or null while loading. */
     val nights: StateFlow<List<NightSummary>?> =
@@ -94,6 +101,7 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
     /** The user may come back from the Android settings, or in the morning. */
     fun resume() {
         usageAllowed.value = phoneUse.isAllowed()
+        viewModelScope.launch(Dispatchers.IO) { syncing.startIfOld() }
         resumes.update { it + 1 }
     }
 
@@ -168,4 +176,12 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun savePreferences(preferences: Preferences) = settings.save(preferences)
+
+    fun syncNow() = syncing.startNow()
+
+    /** Returns what is in the way, or null. */
+    suspend fun decide(conflict: Conflict, keepsHere: Boolean): String? =
+        withContext(Dispatchers.IO) { syncing.decide(conflict, keepsHere) }
+
+    suspend fun signOut() = withContext(Dispatchers.IO) { syncing.signOut() }
 }

@@ -1,6 +1,7 @@
 package com.host39.morpheus.night
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.host39.morpheus.lullaby.Lullaby
 import com.host39.morpheus.lullaby.Sound
@@ -31,31 +32,45 @@ data class Preferences(
     val dismissedNightMs: Long = 0,
 )
 
-class Settings(context: Context) {
-    private val saved = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+/** @param name file of the preferences */
+class Settings(context: Context, name: String) {
+    private val saved = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val current = MutableStateFlow(load())
 
     val preferences: StateFlow<Preferences> = current.asStateFlow()
 
+    @Synchronized
     fun save(preferences: Preferences) {
-        saved.edit {
-            putInt("goal_minutes", preferences.goalMinutes)
-            putString("graphs", preferences.graphs.joinToString(",") { it.name })
-            putStringSet("hidden_graphs", preferences.hiddenGraphs.map { it.name }.toSet())
-            putBoolean("suggests_nights", preferences.suggestsNights)
-            putBoolean("listens", preferences.listens)
-            putLong("dismissed_night_ms", preferences.dismissedNightMs)
-            with(preferences.lullaby) {
-                putString("lullaby_sound", sound.name)
-                putString("lullaby_file", file)
-                putInt("lullaby_volume_percent", volumePercent)
-                putInt("lullaby_minutes", minutes)
-                putInt("lullaby_fade_minutes", fadeMinutes)
-                putBoolean("lullaby_stops_on_sleep", stopsOnSleep)
-                putBoolean("lullaby_plays_tonight", playsTonight)
-            }
-        }
+        saved.edit { write(preferences) }
         current.value = preferences
+    }
+
+    /** Changes the preferences if [isOld] still holds, and returns once they are on the disk. */
+    @Synchronized
+    fun replace(isOld: (Preferences) -> Boolean, change: (Preferences) -> Preferences): Boolean {
+        if (!isOld(current.value)) return false
+        val preferences = change(current.value)
+        saved.edit(commit = true) { write(preferences) }
+        current.value = preferences
+        return true
+    }
+
+    private fun SharedPreferences.Editor.write(preferences: Preferences) {
+        putInt("goal_minutes", preferences.goalMinutes)
+        putString("graphs", preferences.graphs.joinToString(",") { it.name })
+        putStringSet("hidden_graphs", preferences.hiddenGraphs.map { it.name }.toSet())
+        putBoolean("suggests_nights", preferences.suggestsNights)
+        putBoolean("listens", preferences.listens)
+        putLong("dismissed_night_ms", preferences.dismissedNightMs)
+        with(preferences.lullaby) {
+            putString("lullaby_sound", sound.name)
+            putString("lullaby_file", file)
+            putInt("lullaby_volume_percent", volumePercent)
+            putInt("lullaby_minutes", minutes)
+            putInt("lullaby_fade_minutes", fadeMinutes)
+            putBoolean("lullaby_stops_on_sleep", stopsOnSleep)
+            putBoolean("lullaby_plays_tonight", playsTonight)
+        }
     }
 
     private fun load(): Preferences {

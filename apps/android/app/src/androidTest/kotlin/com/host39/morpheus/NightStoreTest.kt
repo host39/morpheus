@@ -107,6 +107,38 @@ class NightStoreTest {
     }
 
     @Test
+    fun replacesOnlyTheNightThatItKnows() {
+        val id = store.addSampleNight(daysAgo = 1)
+        val night = store.listNights().single()
+        val edited = night.copy(review = Review(rating = 2, tags = setOf(Tag.TRAVEL)))
+        assertFalse(store.replaceNight(id, old = edited, new = null))
+        assertTrue(store.replaceNight(id, old = night, new = edited))
+
+        assertEquals(edited, store.listNights().single())
+        assertEquals(listOf(id), store.listRecordings())
+        assertTrue(store.readRecording(edited).epochs.isNotEmpty())
+        assertTrue(store.replaceNight(id, old = edited, new = null))
+        assertEquals(emptyList<String>(), store.listRecordings())
+    }
+
+    @Test
+    fun takesReadingsBeforeTheirNight() {
+        store.addSampleNight(daysAgo = 1)
+        val night = store.listNights().single()
+        val recording = store.readRecording(night)
+        val versions = checkNotNull(store.findVersions(night.id))
+
+        val other = NightStore(NightDatabase(Phone.app, name = null))
+        assertTrue(other.addRecording(night.id, versions, recording))
+        assertFalse(other.addRecording(night.id, versions, recording))
+        val away = night.copy(zoneName = "Mars/Olympus_Mons", startOffsetMinutes = 90)
+        assertTrue(other.replaceNight(night.id, old = null, new = away))
+        assertEquals(away, other.listNights().single())
+        assertEquals(recording, other.readRecording(away))
+        assertEquals(90, away.offsetMinutes(0))
+    }
+
+    @Test
     fun readsPhoneUseOnceAllowed() {
         Phone.allowUsageAccess()
         val phoneUse = PhoneUse(Phone.app)

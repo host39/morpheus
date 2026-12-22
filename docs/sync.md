@@ -8,7 +8,7 @@ How a device and the server exchange records. [ADR 002](adr/002-server.md) has t
 | --- | --- | --- |
 | `night` | Made on the phone | One finished night or nap: start, end, time zone, source, corrections, rating, tags and note |
 | `recording` | The id of its night | Sensor readings in epochs of 30 seconds, events, sounds, and the versions of the formulas behind them. It never changes |
-| `alarm` | Made on the phone | The schedule of one alarm with its snooze, smart wake and wake-up task |
+| `alarm` | Made on the phone | The schedule of one alarm with its snooze, smart wake and wake-up task. Whether it is on stays on each phone |
 | `ring` | Made on the phone | One time an alarm went off, once it is over |
 | `settings` | All zeros | The sleep goal, graphs, lullaby and switches. An account has one |
 
@@ -42,8 +42,22 @@ At most 500 changes and 16 MiB go into one request.
 1. A change that says what the server already holds is taken and changes nothing. A device can repeat an upload whose answer got lost.
 2. Otherwise the change is taken only if `base` is the current revision. If not, `conflicts` has the current record. The device shows both, and sends the choice with that revision as `base`.
 3. A deleted record stays as a marker without a body, so every device deletes it too. An old copy on another device is a conflict and cannot bring it back by itself.
-4. Deleting a night also deletes its recording.
+4. Deleting a night also deletes its recording. Readings that arrive for a deleted night are a conflict and are not stored.
 5. A cursor belongs to one history. After an account was cleared or a server restored, the answer is `409` with `CURSOR_UNKNOWN` and nothing is stored. The device then forgets its cursor and revisions and sends all of its records with `base` `null`. By rule 1 only real differences need a decision.
+
+## On the Phone
+
+[`packages/client`](../packages/client) has these rules, and its tests run them with simulated phones against the real server.
+
+- **What changed** is found by comparing every record with what the server got last. An app that is stopped in the middle of an upload has nothing to clean up.
+- **When.** A change uploads within moments if there is a network, and later if not. The phone also looks for changes of other devices every six hours and when the app opens.
+- **Conflicts** wait in the settings, where the user keeps one of both versions. Everything else goes on meanwhile. Readings follow the decision about their night.
+- **Alarms.** An alarm that is new on a phone is off until the user turns it on there, so two phones do not both ring. Another device can change an alarm that is on, but deleting it asks first. An alarm that goes off does not change until it is over.
+- **Settings** that were never touched give way to those of the account.
+- **Accounts.** The data on the phone joins the first account. Another account gets files of its own, and only the alarms of the account in use ring. Signing out keeps everything on the phone.
+- **A record that breaks a limit** stays on the phone, counts as waiting, and holds up nothing else.
+
+The connection has to be encrypted. The app accepts certificates from an authority that you installed on the phone yourself.
 
 ## Reading
 
