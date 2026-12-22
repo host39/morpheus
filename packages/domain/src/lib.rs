@@ -28,7 +28,7 @@ pub use regularity::{
 pub use score::{SCORE_VERSION, Score, ScorePart, ScorePartKind, ScoreStatus, score_night};
 pub use stages::{Basis, Stage, StagedEpoch};
 pub use statistics::{Interval, Statistics};
-pub use trends::{NightTotal, SleepDebt, calculate_debt, night_day};
+pub use trends::{Trend, TrendPoint, build_trend_point, night_day, summarize_trend};
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();

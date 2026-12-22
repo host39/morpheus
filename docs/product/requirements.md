@@ -12,7 +12,7 @@ Each requirement links to the issue that tracks it. "Built" means the behavior i
 | Stages, hypnogram and score from the phone alone, always marked as estimates | Built ([sleep rules](../sleep-rules.md)) |
 | Breathing and sound from the nightstand | [#23](https://github.com/host39/morpheus/issues/23), [#24](https://github.com/host39/morpheus/issues/24) |
 | Offline lullabies with a gentle stop | [#13](https://github.com/host39/morpheus/issues/13) |
-| Morning report, and nights compared by duration, regularity, efficiency and sleep debt | [#9](https://github.com/host39/morpheus/issues/9), [#10](https://github.com/host39/morpheus/issues/10) |
+| Nights compared by duration, regularity, efficiency and sleep debt | Built ([sleep rules](../sleep-rules.md)), wake events follow with the alarms ([#10](https://github.com/host39/morpheus/issues/10)) |
 
 Results are wellness estimates and not medical advice. Apnea and other medical detection are out of scope.
 

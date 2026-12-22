@@ -3,6 +3,7 @@ package com.host39.morpheus.ui
 import com.host39.morpheus.domain.Stage
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.abs
@@ -10,10 +11,20 @@ import kotlin.math.roundToInt
 
 private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 private val dayFormat = DateTimeFormatter.ofPattern("EEEE, MMM d")
+private val dateFormat = DateTimeFormatter.ofPattern("MMM d")
+private val weekdayFormat = DateTimeFormatter.ofPattern("EEE")
 
 fun formatTime(time: LocalDateTime): String = time.format(timeFormat)
 
 fun formatDay(day: LocalDate): String = day.format(dayFormat)
+
+fun formatDate(day: LocalDate): String = day.format(dateFormat)
+
+fun formatWeekday(day: LocalDate): String = day.format(weekdayFormat)
+
+/** Clock time of a [TrendPoint][com.host39.morpheus.domain.TrendPoint]. */
+fun formatMinutesAfterNoon(minutes: Int): String =
+    LocalTime.NOON.plusMinutes(minutes.toLong()).format(timeFormat)
 
 /** For example "7h 12m", or "18m" below one hour. */
 fun formatDuration(seconds: Int): String {

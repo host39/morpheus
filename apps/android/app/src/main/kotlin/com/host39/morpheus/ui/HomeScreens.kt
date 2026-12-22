@@ -92,7 +92,7 @@ fun TonightScreen(
             )
         }
         BatteryCheck()
-        Panel(Modifier.clickable(role = Role.Button) { editingGoal = true }) {
+        Panel(onClick = { editingGoal = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Sleep Goal")
                 Text(formatDuration(preferences.goalMinutes * 60))
@@ -103,7 +103,7 @@ fun TonightScreen(
             SecondaryButton("Nap") { start(nap = true) }
         }
         if (latest != null) {
-            Panel(Modifier.clickable(role = Role.Button) { onOpen(latest) }) {
+            Panel(onClick = { onOpen(latest) }) {
                 Text(
                     if (latest.night.nap) "Last Nap" else "Last Night",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -131,10 +131,10 @@ private fun BatteryCheck() {
     }
     if (!limited) return
     Panel(
-        Modifier.border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button) {
-                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            },
+        Modifier.border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium),
+        onClick = {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        },
     ) {
         Text("Bedtime Check · Battery Use Is Limited")
         Text(
