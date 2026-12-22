@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,11 +21,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.host39.morpheus.alarm.Outcome
+import com.host39.morpheus.alarm.Ring
 import com.host39.morpheus.domain.ScorePart
 import com.host39.morpheus.domain.ScorePartKind
 import com.host39.morpheus.domain.ScoreStatus
@@ -60,6 +62,7 @@ fun NightScreen(
             TextButton(onClose) { Text("Close") }
         }
         Headline(report, preferences.goalMinutes)
+        report.rings.forEach { RingLine(it) }
         ScorePanel(report)
         preferences.graphs
             .filter { it !in preferences.hiddenGraphs }
@@ -130,6 +133,25 @@ private fun Headline(report: NightReport, goalMinutes: Int) {
             )
         }
     }
+}
+
+/** What woke the user up. */
+@Composable
+private fun RingLine(ring: Ring) {
+    val reason =
+        if (ring.early) " Because You Moved In Light Sleep, Before " else " For The Alarm At "
+    val snoozes =
+        when (ring.snoozes) {
+            0 -> ""
+            1 -> " · 1 Snooze"
+            else -> " · ${ring.snoozes} Snoozes"
+        }
+    val missed = if (ring.outcome == Outcome.MISSED) " · Not Answered" else ""
+    Text(
+        "Rang At ${formatTime(localTime(ring.startedAtMs))}$reason" +
+            "${formatTime(localTime(ring.scheduledAtMs))}$snoozes$missed",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -246,25 +268,18 @@ private fun ReviewPanel(review: Review, onReview: (Review) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (1..5).forEach { rating ->
                 val selected = review.rating == rating
-                FilterChip(
-                    selected,
-                    onClick = { onReview(review.copy(rating = rating.takeUnless { selected })) },
-                    label = { Text("$rating") },
-                    modifier = Modifier.semantics { contentDescription = "$rating of 5" },
-                )
+                Pill("$rating", selected, description = "$rating of 5") {
+                    onReview(review.copy(rating = rating.takeUnless { selected }))
+                }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tag.entries.forEach { tag ->
                 val selected = tag in review.tags
-                FilterChip(
-                    selected,
-                    onClick = {
-                        val tags = if (selected) review.tags - tag else review.tags + tag
-                        onReview(review.copy(tags = tags))
-                    },
-                    label = { Text(tag.label) },
-                )
+                Pill(tag.label, selected, role = Role.Checkbox) {
+                    val tags = if (selected) review.tags - tag else review.tags + tag
+                    onReview(review.copy(tags = tags))
+                }
             }
         }
         if (review.note.isNotBlank()) Text(review.note)

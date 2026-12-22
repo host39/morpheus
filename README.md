@@ -22,7 +22,7 @@ Morpheus is in development and has no release yet. The [idea](docs/product/idea.
 | [`packages/domain`](packages/domain) | Every sleep rule, in plain Rust: epochs, stages, totals, regularity and score ([how they work](docs/sleep-rules.md)) |
 | [`packages/bindings`](packages/bindings) | Kotlin bindings of those rules |
 | [`packages/replay`](packages/replay) | Command line tool that replays a recorded night and compares it with a reference |
-| [`apps/android/app`](apps/android/app) | The Android app: recording, night view and corrections |
+| [`apps/android/app`](apps/android/app) | The Android app: recording, night view, trends and [alarms](docs/alarms.md) |
 | [`apps/android/sensor-test`](apps/android/sensor-test) | App that records [test nights](docs/sensor-test.md) on real phones |
 | [`docs`](docs) | Product documents, rules and [decisions](docs/adr/001-stack.md) |
 

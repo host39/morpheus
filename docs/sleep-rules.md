@@ -40,6 +40,17 @@ A sleep stage shorter than 3 minutes joins the one before it. Confidence is a ju
 
 "Deep" means lying very still for long. It is not what a sleep lab calls deep sleep, and its share can be much higher. REM is a guess from the usual order of the stages, because movement cannot show it. It has no influence on the score.
 
+## Smart Wake
+
+An alarm with a smart window may ring before its time. While a night is tracked, the phone looks every 30 seconds whether all of this is true:
+
+- The newest reading is at most 3 minutes old.
+- The person has slept in this recording.
+- The current stage is not deep.
+- Scaled movement reached 0.1 in at least one of the last 10 epochs.
+
+Otherwise the alarm rings at its time, which the phone has scheduled on its own. A movement is a sign of lighter sleep and no proof of it, so the moment is an estimate like the stages. Nobody has measured yet whether it makes waking up easier.
+
 ## Corrections
 
 The recording never changes. Corrections are stored beside it and applied to the estimate. Sleep that the user adds has an unknown depth and counts as asleep without a stage. A night entered by hand works the same way with no recording under it.

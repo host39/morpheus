@@ -1,12 +1,7 @@
 package com.host39.morpheus.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.os.PowerManager
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -42,10 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.night.Preferences
@@ -91,7 +84,7 @@ fun TonightScreen(
                     "you move through the mattress.",
             )
         }
-        BatteryCheck()
+        BedtimeCheckPanel()
         Panel(onClick = { editingGoal = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Sleep Goal")
@@ -118,36 +111,6 @@ fun TonightScreen(
     }
     if (editingGoal) GoalSheet(preferences, onPreferences) { editingGoal = false }
 }
-
-/** Some phones stop apps at night unless the user lifts the battery limit. */
-@SuppressLint("BatteryLife")
-@Composable
-private fun BatteryCheck() {
-    val context = LocalContext.current
-    var limited by remember { mutableStateOf(isBatteryLimited(context)) }
-    LifecycleResumeEffect(Unit) {
-        limited = isBatteryLimited(context)
-        onPauseOrDispose {}
-    }
-    if (!limited) return
-    Panel(
-        Modifier.border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium),
-        onClick = {
-            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        },
-    ) {
-        Text("Bedtime Check · Battery Use Is Limited")
-        Text(
-            "Your phone may stop tracking at night. Allow Morpheus to run without a battery limit.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-private fun isBatteryLimited(context: Context): Boolean =
-    !context
-        .getSystemService(PowerManager::class.java)
-        .isIgnoringBatteryOptimizations(context.packageName)
 
 private val NightText = Color(0xFFD59A5A)
 private val NightDetail = Color(0xFFB87A3E)

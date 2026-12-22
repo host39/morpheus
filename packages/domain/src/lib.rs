@@ -11,6 +11,7 @@ mod recording;
 mod regularity;
 mod score;
 mod sleep_wake;
+mod smart_wake;
 mod stages;
 mod statistics;
 mod trends;
@@ -26,6 +27,7 @@ pub use regularity::{
     REGULARITY_DAYS, REGULARITY_PAIRS, Regularity, SleepPeriod, calculate_regularity,
 };
 pub use score::{SCORE_VERSION, Score, ScorePart, ScorePartKind, ScoreStatus, score_night};
+pub use smart_wake::sleeps_lightly;
 pub use stages::{Basis, Stage, StagedEpoch};
 pub use statistics::{Interval, Statistics};
 pub use trends::{Trend, TrendPoint, build_trend_point, night_day, summarize_trend};

@@ -20,7 +20,7 @@ check:
 	$(MAKE) --no-print-directory test
 
 android:
-	cd apps/android && ./gradlew ktfmtFormat lintDebug assembleDebug
+	cd apps/android && ./gradlew ktfmtFormat lintDebug testDebugUnitTest assembleDebug
 
 android-test:
 	cd apps/android && ./gradlew connectedDebugAndroidTest

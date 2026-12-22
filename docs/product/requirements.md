@@ -12,7 +12,7 @@ Each requirement links to the issue that tracks it. "Built" means the behavior i
 | Stages, hypnogram and score from the phone alone, always marked as estimates | Built ([sleep rules](../sleep-rules.md)) |
 | Breathing and sound from the nightstand | [#23](https://github.com/host39/morpheus/issues/23), [#24](https://github.com/host39/morpheus/issues/24) |
 | Offline lullabies with a gentle stop | [#13](https://github.com/host39/morpheus/issues/13) |
-| Nights compared by duration, regularity, efficiency and sleep debt | Built ([sleep rules](../sleep-rules.md)), wake events follow with the alarms ([#10](https://github.com/host39/morpheus/issues/10)) |
+| Nights compared by duration, regularity, efficiency and sleep debt | Built ([sleep rules](../sleep-rules.md)) ([#10](https://github.com/host39/morpheus/issues/10)) |
 
 Results are wellness estimates and not medical advice. Apnea and other medical detection are out of scope.
 
@@ -20,10 +20,10 @@ Results are wellness estimates and not medical advice. Apnea and other medical d
 
 | Requirement | Status |
 | --- | --- |
-| Android owns alarm scheduling and ringing, even offline or without tracking. Recurring alarms, gradual sound and vibration | [#14](https://github.com/host39/morpheus/issues/14) |
-| Optional smart wake within a bounded window | [#17](https://github.com/host39/morpheus/issues/17) |
-| Limit or disable snoozing, and require a game or a physical task | [#15](https://github.com/host39/morpheus/issues/15) |
-| Follow-up check after dismissal, with accessible recovery | [#16](https://github.com/host39/morpheus/issues/16) |
+| Android owns alarm scheduling and ringing, even offline or without tracking. Recurring alarms, gradual sound and vibration | Built ([alarms](../alarms.md)), nights on real phones follow ([#14](https://github.com/host39/morpheus/issues/14)) |
+| Optional smart wake within a bounded window | Built ([alarms](../alarms.md)) |
+| Limit or disable snoozing, and require a game or a physical task | Built with arithmetic ([alarms](../alarms.md)), memory and barcode follow ([#15](https://github.com/host39/morpheus/issues/15)) |
+| Follow-up check after dismissal, with accessible recovery | Built ([alarms](../alarms.md)) |
 
 ## Data and Access
 

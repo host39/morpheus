@@ -21,6 +21,13 @@ object Phone {
 
     fun setDarkTheme(dark: Boolean) = run("cmd uimode night ${if (dark) "yes" else "no"}")
 
+    fun turnScreenOff() = run("input keyevent KEYCODE_SLEEP")
+
+    fun unlock() {
+        run("input keyevent KEYCODE_WAKEUP")
+        run("wm dismiss-keyguard")
+    }
+
     /** Gradle copies the pictures to the computer, so that a person can look at them. */
     fun takeScreenshot(name: String) {
         val folder =

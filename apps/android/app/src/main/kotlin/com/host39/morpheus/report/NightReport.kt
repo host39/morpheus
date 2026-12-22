@@ -1,5 +1,7 @@
 package com.host39.morpheus.report
 
+import com.host39.morpheus.alarm.Alarms
+import com.host39.morpheus.alarm.Ring
 import com.host39.morpheus.domain.Epoch
 import com.host39.morpheus.domain.NightAnalysis
 import com.host39.morpheus.domain.Regularity
@@ -27,6 +29,8 @@ data class NightReport(
     val score: Score,
     /** Light by epoch of the analysis. */
     val lux: List<Float?>,
+    /** Alarms that went off during the night. */
+    val rings: List<Ring>,
 ) {
     /** Milliseconds since the start of the recording at which an epoch begins. */
     fun startMs(epoch: Int): Long = analysis.startMs + epoch * EPOCH_MS
@@ -82,7 +86,7 @@ fun compareNights(
 }
 
 /** Calculates reports from the stored readings, so that a changed rule applies to every night. */
-class ReportCalculator(private val store: NightStore) {
+class ReportCalculator(private val store: NightStore, private val alarms: Alarms) {
     fun summarize(night: Night): NightSummary =
         NightSummary(night, analyzeNight(store.readRecording(night), night.review.correction))
 
@@ -97,6 +101,7 @@ class ReportCalculator(private val store: NightStore) {
             regularity = regularity,
             score = scoreNight(analysis, regularity, (goalMinutes * 60).toUInt(), night.nap),
             lux = alignLight(recording.epochs, analysis),
+            rings = alarms.listRings(night.startedAtMs, night.startedAtMs + (night.endedAtMs ?: 0)),
         )
     }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.host39.morpheus.MorpheusApplication
+import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.night.Night
 import com.host39.morpheus.night.Preferences
@@ -27,10 +28,12 @@ import kotlinx.coroutines.launch
 class MorpheusViewModel(application: Application) : AndroidViewModel(application) {
     private val store = (application as MorpheusApplication).nights
     private val settings = (application as MorpheusApplication).settings
-    private val calculator = ReportCalculator(store)
+    private val alarmClock = (application as MorpheusApplication).alarms
+    private val calculator = ReportCalculator(store, alarmClock)
 
     val recording = NightService.state
     val preferences = settings.preferences
+    val alarms = alarmClock.state
 
     /** Newest first, or null while loading. */
     val nights: StateFlow<List<NightSummary>?> =
@@ -51,6 +54,8 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
+        // Nothing rings after a force-stop until the app has planned its alarms again.
+        changeAlarms(Alarms::wake)
         // Continues a night after the system stopped the service.
         viewModelScope.launch(Dispatchers.IO) {
             if (recording.value == null && store.findRunning() != null) {
@@ -97,6 +102,10 @@ class MorpheusViewModel(application: Application) : AndroidViewModel(application
     fun deleteNight(night: Night) {
         openNight(null)
         viewModelScope.launch(Dispatchers.IO) { store.deleteNight(night.id) }
+    }
+
+    fun changeAlarms(change: (Alarms) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) { change(alarmClock) }
     }
 
     fun savePreferences(preferences: Preferences) = settings.save(preferences)

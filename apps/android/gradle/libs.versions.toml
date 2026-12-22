@@ -7,6 +7,7 @@ core = "1.17.0"
 coroutines = "1.10.2"
 jna = "5.19.1"
 ktfmt = "0.29.0"
+junit = "4.13.2"
 lifecycle = "2.10.0"
 test-runner = "1.7.0"
 test-junit = "1.3.0"
@@ -20,6 +21,7 @@ compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 core = { module = "androidx.core:core-ktx", version.ref = "core" }
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+junit = { module = "junit:junit", version.ref = "junit" }
 lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 test-runner = { module = "androidx.test:runner", version.ref = "test-runner" }

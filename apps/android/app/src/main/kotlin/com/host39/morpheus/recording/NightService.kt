@@ -22,6 +22,8 @@ import com.host39.morpheus.bindings.MotionSample
 import com.host39.morpheus.bindings.NightRecorder
 import com.host39.morpheus.domain.NightEvent
 import com.host39.morpheus.domain.NightEventKind
+import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.domain.sleepsLightly
 import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.recorder.SensorListener
@@ -160,12 +162,21 @@ class NightService : Service(), SensorListener {
     private fun saveRegularly() {
         val session = session ?: return
         save(session)
+        ringInLightSleep(session)
         // Nobody sleeps this long. The user forgot to stop.
         if (session.clock.elapsedMs() >= LONGEST_NIGHT_MS) {
             finish(session)
         } else {
             handler.postDelayed(::saveRegularly, SAVE_MS)
         }
+    }
+
+    /** Wakes the user before the time of an alarm that allows it. */
+    private fun ringInLightSleep(session: Session) {
+        val alarms = (application as MorpheusApplication).alarms
+        val alarm = alarms.findSmartAlarm() ?: return
+        val recording = store.readRecording(session.id, NightSource.RECORDED)
+        if (sleepsLightly(recording, session.clock.elapsedMs())) alarms.startEarly(alarm.alarm.id)
     }
 
     private fun save(session: Session) {
