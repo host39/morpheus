@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.host39.morpheus.MorpheusApplication
 import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.client.Conflict
+import com.host39.morpheus.client.createRecoveryKey
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.domain.QuietPeriod
@@ -182,6 +183,16 @@ class MorpheusViewModel(application: MorpheusApplication, library: Library) :
     /** Returns what is in the way, or null. */
     suspend fun decide(conflict: Conflict, keepsHere: Boolean): String? =
         withContext(Dispatchers.IO) { syncing.decide(conflict, keepsHere) }
+
+    private var draftedKey: String? = null
+
+    /** The recovery key that the user writes down. It stays the same while the screen turns. */
+    fun draftRecoveryKey(): String = draftedKey ?: createRecoveryKey().also { draftedKey = it }
+
+    /** The next one is another one. */
+    fun forgetRecoveryKey() {
+        draftedKey = null
+    }
 
     suspend fun signOut() = withContext(Dispatchers.IO) { syncing.signOut() }
 }

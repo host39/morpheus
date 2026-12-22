@@ -32,6 +32,7 @@ class HttpServer(private val address: String) : Server {
             when (request.method) {
                 Method.GET -> "GET"
                 Method.POST -> "POST"
+                Method.PATCH -> "PATCH"
             }
         connectTimeout = CONNECT_TIMEOUT_MS
         readTimeout = READ_TIMEOUT_MS
@@ -40,7 +41,7 @@ class HttpServer(private val address: String) : Server {
         instanceFollowRedirects = false
         setRequestProperty("Accept", "application/json")
         request.token?.let { setRequestProperty("Authorization", "Bearer $it") }
-        if (request.method == Method.POST) {
+        if (request.method != Method.GET) {
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setFixedLengthStreamingMode(request.body.size)

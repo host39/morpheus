@@ -26,6 +26,10 @@ class PhoneStorage(private val library: Library) : Phone {
 
     override fun saveState(state: String) = library.syncState.write(state)
 
+    override fun loadKey(): String? = library.encryptionKey.read()
+
+    override fun saveKey(key: String?) = library.encryptionKey.write(key)
+
     override fun list(): List<Held> = buildList {
         nights.listNights().mapTo(this) {
             Held(it.id, Body.Night(it.toRecord()), Standing.NORMAL)
