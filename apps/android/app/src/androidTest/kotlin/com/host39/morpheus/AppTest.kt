@@ -157,7 +157,9 @@ class AppTest {
                 .onNodeWithContentDescription("Efficiency for", substring = true)
                 .performScrollTo()
             takeScreenshot("trends-charts")
-            compose.onNodeWithText("Alcohol").performScrollTo().performClick()
+            // The tags scroll sideways themselves, so this goes to the row above them.
+            compose.onNodeWithText("Week").performScrollTo()
+            press("Alcohol")
             waitFor("Averages of 1 Night")
             press("Alcohol")
             press("30 Days")
