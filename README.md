@@ -13,6 +13,10 @@ Morpheus is in development and has no release yet. The [idea](docs/product/idea.
 | [`packages/replay`](packages/replay) | Command line tool that replays a recorded night and compares it with a reference |
 | [`docs`](docs) | Product documents, rules and [decisions](docs/adr/001-stack.md) |
 
+## Design
+
+The [Morpheus UI Designs page](https://claude.ai/artifact/UVjPedGBUkFFc52NDRVKpW) covers the web viewer, Android and Wear OS. Version 2 (dark) and Light Mode are the ones to build from. The page is private to its owner, so [#30](https://github.com/host39/morpheus/issues/30) shows every screen with the UI guide.
+
 ## Development
 
 You need stable Rust. `make check` formats, lints and tests everything, and `make help` lists the other targets.
