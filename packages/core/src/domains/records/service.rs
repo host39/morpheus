@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use jiff::ToSpan;
 use jiff::civil::Date;
-use morpheus_domain::{NightSource, Recording as Readings, analyze_night, summarize_sounds};
-use morpheus_records::{Body, Change, Kind, Record, Recording, SETTINGS_ID};
+use morpheus_domain::{NightSource, Recording, analyze_night, summarize_sounds};
+use morpheus_records::{Body, Change, Kind, Record, SETTINGS_ID, VersionedRecording};
 use uuid::Uuid;
 
 use crate::domains::records::entities::{Cursor, NightDetail, NightEntry, SyncResult};
@@ -106,13 +106,13 @@ impl RecordService {
     }
 }
 
-fn describe(entry: NightEntry, recording: Option<Recording>) -> NightDetail {
+fn describe(entry: NightEntry, recording: Option<VersionedRecording>) -> NightDetail {
     let correction = &entry.night.correction;
     let analysis = match (&recording, entry.night.source) {
         (Some(recording), _) => Some(analyze_night(&recording.readings, correction)),
         (None, NightSource::Recorded) => None,
         (None, source) => {
-            let without_sensors = Readings {
+            let without_sensors = Recording {
                 source,
                 epochs: Vec::new(),
                 events: Vec::new(),

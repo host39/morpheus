@@ -1,11 +1,10 @@
-use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use jiff::{ToSpan, civil::Date};
 use morpheus_domain::{Correction, NightSource, night_day};
 use serde::{Deserialize, Serialize};
 
-use crate::limits::{DAY_MS, Invalid, check_moment, check_text, require};
+use crate::limits::{DAY_MS, Invalid, check_moment, check_order, check_text, require};
 
 const LONGEST_NIGHT_MS: i64 = 2 * DAY_MS;
 /// Times inside a night, counted from its start. A correction may begin before it.
@@ -14,11 +13,11 @@ const OFFSETS: RangeInclusive<i32> = -18 * 60..=18 * 60;
 const MOST_EPOCHS: usize = 2 * 24 * 60 * 2;
 const MOST_ENTRIES: usize = 20_000;
 const MOST_EDITS: usize = 1_000;
-const MOST_TAGS: usize = 50;
 
 /// One finished night or nap with everything the user added, but without sensor readings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Night {
     pub nap: bool,
     pub source: NightSource,
@@ -31,8 +30,24 @@ pub struct Night {
     pub correction: Correction,
     /// From 1 to 5.
     pub rating: Option<u8>,
-    pub tags: BTreeSet<String>,
+    /// In the order of [`Tag`].
+    pub tags: Vec<Tag>,
     pub note: String,
+}
+
+/// What may have influenced a night.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum Tag {
+    Workout,
+    LateMeal,
+    Alcohol,
+    Caffeine,
+    Stress,
+    LateScreen,
+    Travel,
+    Illness,
 }
 
 impl Night {
@@ -64,11 +79,7 @@ impl Night {
             "rating",
             "is not from 1 to 5",
         )?;
-        require(self.tags.len() <= MOST_TAGS, "tags", "has too many entries")?;
-        for tag in &self.tags {
-            require(!tag.is_empty(), "tags", "has an empty entry")?;
-            check_text(tag, 64, "tags")?;
-        }
+        check_order(&self.tags, "tags")?;
         check_text(&self.note, 10_000, "note")
     }
 
@@ -104,14 +115,15 @@ impl Night {
 /// The sensor readings of a night. They have the id of the night and never change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Recording {
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct VersionedRecording {
     /// Versions of the formulas on the phone that turned raw samples into these readings.
     pub movement_version: u32,
     pub sound_version: Option<u32>,
     pub readings: morpheus_domain::Recording,
 }
 
-impl Recording {
+impl VersionedRecording {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
         let readings = &self.readings;
         require(

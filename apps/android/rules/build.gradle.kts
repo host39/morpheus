@@ -19,7 +19,8 @@ val abis =
 val workspace: Directory = rootProject.layout.projectDirectory.dir("../..")
 val rustSources =
     fileTree(workspace) {
-        include("Cargo.toml", "Cargo.lock", "packages/domain/**", "packages/bindings/**")
+        include("Cargo.toml", "Cargo.lock")
+        for (crate in listOf("bindings", "client", "domain", "records")) include("packages/$crate/**")
     }
 
 abstract class RustLibraries @Inject constructor(private val exec: ExecOperations) : DefaultTask() {

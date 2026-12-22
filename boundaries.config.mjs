@@ -20,14 +20,22 @@ export default {
       severity: "error",
       comment: "packages/domain runs on every device: no IO, and no other crate of the workspace",
       from: "morpheus-domain",
-      to: [...FRAMEWORKS, ...SERVER, "morpheus-records"],
+      to: [...FRAMEWORKS, ...SERVER, "morpheus-client", "morpheus-records"],
     },
     {
       name: "records-are-pure",
       severity: "error",
       comment: "packages/records is shared by the phone and the server: no IO",
       from: "morpheus-records",
-      to: [...FRAMEWORKS, ...SERVER],
+      to: [...FRAMEWORKS, ...SERVER, "morpheus-client"],
+    },
+    {
+      name: "client-has-ports",
+      severity: "error",
+      comment: "packages/client leaves storage and network to the phone that calls it",
+      from: "morpheus-client",
+      // The client side of a password sign-in comes from rsauth.
+      to: [...FRAMEWORKS.filter((name) => name !== "rsauth"), ...SERVER],
     },
     {
       name: "core-no-infrastructure",

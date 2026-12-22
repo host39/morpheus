@@ -96,8 +96,6 @@ fn everything() -> Vec<Value> {
                 "minuteOfDay": 390,
                 "days": ["monday", "friday"],
                 "label": "Work",
-                "enabled": true,
-                "skippedDay": "2025-12-26",
                 "smartMinutes": 20,
                 "snoozeMinutes": 9,
                 "snoozeLimit": 2,

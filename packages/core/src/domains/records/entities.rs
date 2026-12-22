@@ -3,7 +3,7 @@ use std::str::FromStr;
 
 use jiff::civil::Date;
 use morpheus_domain::{NightAnalysis, SoundReport};
-use morpheus_records::{Kind, Night, Record, Recording};
+use morpheus_records::{Kind, Night, Record, VersionedRecording};
 use uuid::Uuid;
 
 /// How far a device has read the changes of its account.
@@ -71,7 +71,7 @@ impl NightEntry {
 pub struct NightDetail {
     pub entry: NightEntry,
     /// Absent for a night without sensors, and until the phone has sent it.
-    pub recording: Option<Recording>,
+    pub recording: Option<VersionedRecording>,
     /// Absent only while the recording of a tracked night is missing.
     pub analysis: Option<NightAnalysis>,
     pub sounds: Option<SoundReport>,

@@ -1,0 +1,24 @@
+[package]
+name = "morpheus-client"
+description = "What a phone does with a server: sign in and exchange records. Storage and network are ports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+morpheus-records = { workspace = true, features = ["uniffi"] }
+# Only the client side of password sign-in, without HTTP or a database.
+rsauth = { workspace = true, features = ["opaque"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+uniffi = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+morpheus-domain = { workspace = true }
+
+[lints]
+workspace = true

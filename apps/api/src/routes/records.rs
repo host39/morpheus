@@ -300,4 +300,6 @@ async fn clear(State(state): State<AppState>, caller: Caller) -> Result<StatusCo
 }
 
 #[cfg(test)]
+mod phone_tests;
+#[cfg(test)]
 mod tests;

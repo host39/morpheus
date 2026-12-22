@@ -20,7 +20,7 @@ fn night() -> Value {
             ],
         },
         "rating": 4,
-        "tags": ["caffeine", "late_meal"],
+        "tags": ["late_meal", "caffeine"],
         "note": "Slept with the window open.",
     })
 }
@@ -46,8 +46,6 @@ fn alarm() -> Value {
         "minuteOfDay": 390,
         "days": ["monday", "friday"],
         "label": "Work",
-        "enabled": true,
-        "skippedDay": "2026-12-25",
         "smartMinutes": 20,
         "snoozeMinutes": 9,
         "snoozeLimit": 2,
@@ -164,7 +162,16 @@ fn values_that_no_app_writes_are_refused() {
             "correction",
         ),
         (Kind::Night, with(night(), "/note", json!("a\0b")), "note"),
-        (Kind::Night, with(night(), "/tags", json!([""])), "tags"),
+        (
+            Kind::Night,
+            with(night(), "/tags", json!(["caffeine", "late_meal"])),
+            "tags",
+        ),
+        (
+            Kind::Alarm,
+            with(alarm(), "/days", json!(["monday", "monday"])),
+            "days",
+        ),
         (
             Kind::Recording,
             with(recording(), "/readings/source", json!("manual")),

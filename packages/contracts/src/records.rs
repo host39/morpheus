@@ -1,5 +1,5 @@
 use morpheus_domain::{NightAnalysis, SoundReport};
-use morpheus_records::{Kind, Night, Recording};
+use morpheus_records::{Kind, Night, VersionedRecording};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use utoipa::ToSchema;
@@ -83,7 +83,7 @@ pub struct NightDetails {
     pub summary: NightSummary,
     /// Sensor readings, or null for a night without them.
     #[schema(value_type = Option<Object>)]
-    pub recording: Option<Recording>,
+    pub recording: Option<VersionedRecording>,
     /// Estimated stages and totals with the corrections applied. Null only while the recording of
     /// a tracked night is missing.
     #[schema(value_type = Option<Object>)]
