@@ -46,3 +46,9 @@ For the server, `make setup` starts PostgreSQL in Docker and writes local settin
 For the web viewer, run `pnpm dev` in `apps/web` next to `make server` and open <http://localhost:4000>. `pnpm demo` creates the account `demo` with a month of made-up nights. `make contracts` regenerates its types after a change to the JSON of the server. `make web` builds it, `make server` then delivers it too, and `make test-web` tests that in Chrome.
 
 The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_HOME`), and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on an emulator. The sync tests there need `make server` on the same computer. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](./LICENSE). Noncommercial use, changes, and redistribution are allowed as long as the license terms and the `Required Notice` line travel with the code. Commercial use needs a separate license from the copyright holder.
+
+The sound model YAMNet in the Android app keeps its [Apache 2.0 license](apps/android/app/src/main/assets/yamnet-license.txt).
