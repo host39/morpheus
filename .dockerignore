@@ -4,6 +4,7 @@
 **/build
 **/node_modules
 **/dist
+apps/web/wasm
 **/.gradle
 **/.env
 **/.env.*

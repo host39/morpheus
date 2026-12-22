@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { call } from "#web/api/client.ts";
+import { load } from "#web/api/vault.ts";
 
 /** How often a page that stays open looks for nights that a phone synced. */
 const REFRESH_MS = 5 * 60_000;
@@ -25,12 +25,12 @@ export function useRequest<T>(path: string | null, key = ""): Request<T> {
       return;
     }
     let running: AbortController | null = null;
-    const load = async () => {
+    const start = async () => {
       running?.abort();
       const controller = new AbortController();
       running = controller;
       try {
-        const data = await call<T>(path, { signal: controller.signal });
+        const data = await load<T>(path, controller.signal);
         if (!controller.signal.aborted) setState({ data, error: null, loading: false });
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -38,10 +38,10 @@ export function useRequest<T>(path: string | null, key = ""): Request<T> {
       }
     };
     const refresh = () => {
-      if (document.visibilityState === "visible") load();
+      if (document.visibilityState === "visible") start();
     };
     setState((state) => ({ ...state, loading: true }));
-    load();
+    start();
     document.addEventListener("visibilitychange", refresh);
     const timer = setInterval(refresh, REFRESH_MS);
     return () => {

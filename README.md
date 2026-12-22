@@ -11,7 +11,7 @@
 
 </div>
 
-Sleep tracking with the phone you already have. Morpheus records movement and light through the night, estimates when and how you slept, and shows how it got there. It works offline and without Google Play services. Connect it to [your own server](docs/server.md) for a copy that a new phone can restore, to look at your nights in a browser, and to let an [assistant](docs/assistants.md) answer questions about them.
+Sleep tracking with the phone you already have. Morpheus records movement and light through the night, estimates when and how you slept, and shows how it got there. It works offline and without Google Play services. Connect it to [your own server](docs/server.md) for a copy that a new phone can restore, to look at your nights in a browser, and to let an [assistant](docs/assistants.md) answer questions about them. With [end-to-end encryption](docs/server.md#end-to-end-encryption), only your own devices can read that copy.
 
 Morpheus is in development and has no release yet. The [idea](docs/product/idea.md) and [requirements](docs/product/requirements.md) say what it will do, and [#20](https://github.com/host39/morpheus/issues/20) has the build order.
 
@@ -26,8 +26,9 @@ Morpheus is in development and has no release yet. The [idea](docs/product/idea.
 | [`apps/android/sensor-test`](apps/android/sensor-test) | App that records [test nights](docs/sensor-test.md) on real phones |
 | [`packages/records`](packages/records) | What phones and the server exchange, and [how changes merge](docs/sync.md) |
 | [`packages/client`](packages/client) | Sign-in and sync on the side of the phone |
-| [`apps/api`](apps/api) | The optional [server](docs/server.md). Its services are in `packages/core`, its queries in `packages/database`, its JSON in `packages/contracts` |
+| [`apps/api`](apps/api) | The optional [server](docs/server.md). Its services are in `packages/core`, its queries in `packages/database`, its JSON in `packages/contracts` and `packages/presenter` |
 | [`apps/web`](apps/web) | The [web viewer](docs/adr/003-web-viewer.md), which the server delivers |
+| [`packages/viewer`](packages/viewer) | The part of the web viewer that opens an encrypted account and calculates in the browser |
 | [`deploy`](deploy) | Compose file for your own server |
 | [`docs`](docs) | Product documents, rules and decisions ([stack](docs/adr/001-stack.md), [server](docs/adr/002-server.md), [web viewer](docs/adr/003-web-viewer.md)) |
 
@@ -39,11 +40,11 @@ Logos, icons, colors and usage rules are in [docs/brand](docs/brand/README.md).
 
 ## Development
 
-You need stable Rust, Node.js 22 and pnpm. `make check` formats, lints and tests everything, and `make help` lists the other targets.
+You need stable Rust, Node.js 22 and pnpm, and once `make tools` for the WebAssembly of the web viewer. `make check` formats, lints and tests everything, and `make help` lists the other targets.
 
 For the server, `make setup` starts PostgreSQL in Docker and writes local settings, `make server` runs it with its API documentation at <http://localhost:3000/ui>, and `make test-server` runs the tests that need the database.
 
-For the web viewer, run `pnpm dev` in `apps/web` next to `make server` and open <http://localhost:4000>. `pnpm demo` creates the account `demo` with a month of made-up nights. `make contracts` regenerates its types after a change to the JSON of the server. `make web` builds it, `make server` then delivers it too, and `make test-web` tests that in Chrome.
+For the web viewer, run `make wasm` once and `pnpm dev` in `apps/web` next to `make server` and open <http://localhost:4000>. `pnpm demo` creates the account `demo` with a month of made-up nights, and `packages/client/examples/encrypt.rs` turns on its encryption. `make contracts` regenerates its types after a change to the JSON of the server. `make web` builds it, `make server` then delivers it too, and `make test-web` tests that in Chrome.
 
 The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_HOME`), and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `make android` builds both apps, and `make android-test` tests them on an emulator. The sync tests there need `make server` on the same computer. Every [Android workflow run](https://github.com/host39/morpheus/actions/workflows/android.yml) keeps installable debug builds and screenshots.
 

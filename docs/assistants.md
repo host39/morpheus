@@ -4,6 +4,8 @@ An AI assistant can answer questions such as "How long did I sleep last night?" 
 
 What an assistant reads goes to the company that runs its model. Choose one that you trust with your sleep, or a model on your own hardware.
 
+An account with [end-to-end encryption](server.md#end-to-end-encryption) cannot use an assistant, because the server has nothing that it could read to one.
+
 ## Connect
 
 1. Open your server in a browser, then Settings, and choose Connect An Assistant.

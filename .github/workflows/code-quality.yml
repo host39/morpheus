@@ -97,6 +97,21 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/web/pnpm-lock.yaml
 
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update --target wasm32-unknown-unknown
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Read the wasm-bindgen version
+        id: bindgen
+        run: echo "version=$(sed -n 's/^wasm-bindgen = "=\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Install wasm-bindgen
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: wasm-bindgen-cli@${{ steps.bindgen.outputs.version }}
+
       - name: Build
         run: make web
 
@@ -104,16 +119,11 @@ jobs:
         working-directory: apps/web
         run: pnpm check && pnpm test
 
-      - name: Setup Rust
-        run: rustup toolchain install stable --profile minimal --no-self-update
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
       - name: Start a server with the web app
         run: |
           make setup
           cargo build --locked --package morpheus-api
+          cargo build --locked --package morpheus-client --example encrypt
           nohup make server >"$RUNNER_TEMP/server.log" 2>&1 &
           curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors \
             http://127.0.0.1:3000/health/ready

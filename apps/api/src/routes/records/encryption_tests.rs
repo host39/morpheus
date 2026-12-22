@@ -12,10 +12,10 @@ use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
 use morpheus_records::{Kind, SETTINGS_ID};
 
-use super::{
+use crate::helpers::testing::{PASSWORD, app_on};
+use crate::routes::records::phone_tests::{
     Network, Pocket, alarm, assert_done, id, join, night, recording, ring, settings, sync,
 };
-use crate::helpers::testing::{PASSWORD, app_on};
 
 const USER: &str = "sleeper";
 const PASSPHRASE: &str = "seven sheep jumped over it";
