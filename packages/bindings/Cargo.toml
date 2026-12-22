@@ -1,0 +1,26 @@
+[package]
+name = "morpheus-bindings"
+description = "Kotlin bindings of the sleep rules for the Android apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "morpheus"
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["bindgen"]
+
+[features]
+# The generator that writes the Kotlin sources. Off in the library that ships.
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+morpheus-domain = { workspace = true, features = ["uniffi"] }
+uniffi = { workspace = true }
+
+[lints]
+workspace = true
