@@ -1,14 +1,14 @@
 package com.host39.morpheus.sensortest
 
+import android.Manifest
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.FileInputStream
 import java.util.zip.GZIPInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,11 +29,10 @@ class SensorTestTest {
 
     @Test
     fun recordsRawReadings() {
-        instrumentation.uiAutomation
-            .executeShellCommand(
-                "pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS",
-            )
-            .use { FileInputStream(it.fileDescriptor).readBytes() }
+        instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
         ActivityScenario.launch(TestActivity::class.java).use {
             click("Start Test")
             waitFor("Stop")
