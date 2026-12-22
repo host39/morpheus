@@ -27,6 +27,7 @@ import com.host39.morpheus.storage.long
 import com.host39.morpheus.storage.longOrNull
 import com.host39.morpheus.storage.map
 import com.host39.morpheus.storage.string
+import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,8 +47,12 @@ class NightStore(private val helper: NightDatabase) {
     /** Grows with every change, except the readings of a running night. */
     val changes: StateFlow<Int> = changeCount.asStateFlow()
 
-    fun startNight(clock: NightClock, nap: Boolean): String =
-        insertNight(nap, NightSource.RECORDED, clock)
+    fun startNight(clock: NightClock, nap: Boolean): String = database.transaction {
+        val id = UUID.randomUUID().toString()
+        insertNight(createNight(id, nap, NightSource.RECORDED, clock.startedAtMs), clock)
+        insertRecording(id, RecordingVersions(movementVersion(), soundVersion()))
+        id
+    }
 
     /** The night that is being recorded, also when the app was stopped in between. */
     fun findRunning(): RunningNight? =
@@ -83,39 +88,45 @@ class NightStore(private val helper: NightDatabase) {
     }
 
     fun appendEpochs(id: String, firstPosition: Int, finished: FinishedEpochs) {
-        database.transaction {
-            finished.epochs.forEachIndexed { index, epoch ->
-                val values =
-                    ContentValues().apply {
-                        put("night_id", id)
-                        put("position", firstPosition + index)
-                        put("movement_mean", epoch.movement?.mean)
-                        put("movement_peak", epoch.movement?.peak)
-                        put("lux", epoch.lux)
-                        put("noise_mean", epoch.noise?.mean)
-                        put("noise_peak", epoch.noise?.peak)
-                    }
-                insertOrThrow("epochs", null, values)
-            }
-            finished.events.forEach { event ->
-                val values =
-                    ContentValues().apply {
-                        put("night_id", id)
-                        put("at_ms", event.atMs)
-                        put("kind", event.kind.name)
-                    }
-                insertOrThrow("events", null, values)
-            }
-            finished.sounds.forEach { sound ->
-                val values =
-                    ContentValues().apply {
-                        put("night_id", id)
-                        put("at_ms", sound.atMs)
-                        put("kind", sound.kind.name)
-                        put("confidence", sound.confidence.toInt())
-                    }
-                insertOrThrow("sounds", null, values)
-            }
+        database.transaction { writeEpochs(id, firstPosition, finished) }
+    }
+
+    private fun SQLiteDatabase.writeEpochs(
+        id: String,
+        firstPosition: Int,
+        finished: FinishedEpochs,
+    ) {
+        finished.epochs.forEachIndexed { index, epoch ->
+            val values =
+                ContentValues().apply {
+                    put("night_id", id)
+                    put("position", firstPosition + index)
+                    put("movement_mean", epoch.movement?.mean)
+                    put("movement_peak", epoch.movement?.peak)
+                    put("lux", epoch.lux)
+                    put("noise_mean", epoch.noise?.mean)
+                    put("noise_peak", epoch.noise?.peak)
+                }
+            insertOrThrow("epochs", null, values)
+        }
+        finished.events.forEach { event ->
+            val values =
+                ContentValues().apply {
+                    put("night_id", id)
+                    put("at_ms", event.atMs)
+                    put("kind", event.kind.name)
+                }
+            insertOrThrow("events", null, values)
+        }
+        finished.sounds.forEach { sound ->
+            val values =
+                ContentValues().apply {
+                    put("night_id", id)
+                    put("at_ms", sound.atMs)
+                    put("kind", sound.kind.name)
+                    put("confidence", sound.confidence.toInt())
+                }
+            insertOrThrow("sounds", null, values)
         }
     }
 
@@ -134,19 +145,12 @@ class NightStore(private val helper: NightDatabase) {
     ): String {
         val endedAtMs =
             requireNotNull(correction.outOfBedMs) { "A night without readings needs an end" }
-        val id = database.transaction {
-            val id =
-                insertNight(
-                    nap,
-                    source,
-                    NightClock(startedAtMs, startElapsedMs = 0, bootCount = 0),
-                    endedAtMs,
-                )
-            writeReview(id, Review(correction))
-            id
-        }
+        val night =
+            createNight(UUID.randomUUID().toString(), nap, source, startedAtMs)
+                .copy(endedAtMs = endedAtMs, review = Review(correction))
+        database.transaction { insertNight(night) }
         notifyChange()
-        return id
+        return night.id
     }
 
     fun saveReview(id: String, review: Review) {
@@ -155,8 +159,73 @@ class NightStore(private val helper: NightDatabase) {
     }
 
     fun deleteNight(id: String) {
-        database.delete("nights", "id = ?", arrayOf(id))
+        database.transaction { delete(id) }
         notifyChange()
+    }
+
+    /**
+     * Stores [new], or deletes the night without one, but only while the phone still holds [old].
+     * The readings of a night that is only edited stay.
+     */
+    fun replaceNight(id: String, old: Night?, new: Night?): Boolean {
+        val replaced = database.transaction {
+            val current =
+                rawQuery("SELECT * FROM nights WHERE id = ? AND ended_at_ms IS NOT NULL", id)
+                    .use { rows -> rows.map(::readNight) }
+                    .singleOrNull()
+            if (current != old) return@transaction false
+            if (new == null) {
+                delete(id)
+            } else {
+                delete("nights", "id = ?", arrayOf(id))
+                insertNight(new)
+            }
+            true
+        }
+        if (replaced) notifyChange()
+        return replaced
+    }
+
+    /** Ids of the finished nights that have readings. */
+    fun listRecordings(): List<String> =
+        database
+            .rawQuery(
+                "SELECT night_id FROM recordings WHERE night_id NOT IN " +
+                    "(SELECT id FROM nights WHERE ended_at_ms IS NULL)",
+            )
+            .use { rows -> rows.map { it.string("night_id") } }
+
+    fun findVersions(nightId: String): RecordingVersions? =
+        database
+            .rawQuery("SELECT * FROM recordings WHERE night_id = ?", nightId)
+            .use { rows ->
+                rows.map {
+                    RecordingVersions(
+                        movement = it.int("movement_version").toUInt(),
+                        sound = it.intOrNull("sound_version")?.toUInt(),
+                    )
+                }
+            }
+            .singleOrNull()
+
+    /** Adds readings from another device. Returns false when there are some already. */
+    fun addRecording(nightId: String, versions: RecordingVersions, recording: Recording): Boolean {
+        val added = database.transaction {
+            if (findVersions(nightId) != null) return@transaction false
+            insertRecording(nightId, versions)
+            writeEpochs(
+                nightId,
+                firstPosition = 0,
+                FinishedEpochs(
+                    epochs = recording.epochs,
+                    events = recording.events,
+                    sounds = recording.sounds,
+                ),
+            )
+            true
+        }
+        if (added) notifyChange()
+        return added
     }
 
     /** Finished nights and naps, newest first. */
@@ -214,30 +283,49 @@ class NightStore(private val helper: NightDatabase) {
         return Recording(source, epochs, events, sounds)
     }
 
-    private fun insertNight(
+    /** A night that starts where the phone is now. */
+    private fun createNight(
+        id: String,
         nap: Boolean,
         source: NightSource,
-        clock: NightClock,
-        endedAtMs: Long? = null,
-    ): String {
-        val id = UUID.randomUUID().toString()
+        startedAtMs: Long,
+    ): Night {
+        val zone = ZoneId.systemDefault()
+        val offset = zone.rules.getOffset(Instant.ofEpochMilli(startedAtMs))
+        return Night(id, nap, source, startedAtMs, zone.id, offset.totalSeconds / 60, null)
+    }
+
+    /** Only a running night needs its [clock]. */
+    private fun SQLiteDatabase.insertNight(night: Night, clock: NightClock? = null) {
         val values =
             ContentValues().apply {
-                put("id", id)
-                put("nap", nap)
-                put("source", source.name)
-                if (source == NightSource.RECORDED) {
-                    put("movement_version", movementVersion().toInt())
-                    put("sound_version", soundVersion().toInt())
-                }
-                put("started_at_ms", clock.startedAtMs)
-                put("start_elapsed_ms", clock.startElapsedMs)
-                put("boot_count", clock.bootCount)
-                put("zone", ZoneId.systemDefault().id)
-                put("ended_at_ms", endedAtMs)
+                put("id", night.id)
+                put("nap", night.nap)
+                put("source", night.source.name)
+                put("started_at_ms", night.startedAtMs)
+                put("start_elapsed_ms", clock?.startElapsedMs ?: 0)
+                put("boot_count", clock?.bootCount ?: 0)
+                put("zone", night.zoneName)
+                put("offset_minutes", night.startOffsetMinutes)
+                put("ended_at_ms", night.endedAtMs)
             }
-        database.insertOrThrow("nights", null, values)
-        return id
+        insertOrThrow("nights", null, values)
+        writeReview(night.id, night.review)
+    }
+
+    private fun SQLiteDatabase.insertRecording(nightId: String, versions: RecordingVersions) {
+        val values =
+            ContentValues().apply {
+                put("night_id", nightId)
+                put("movement_version", versions.movement.toInt())
+                put("sound_version", versions.sound?.toInt())
+            }
+        insertOrThrow("recordings", null, values)
+    }
+
+    private fun SQLiteDatabase.delete(id: String) {
+        delete("nights", "id = ?", arrayOf(id))
+        delete("recordings", "night_id = ?", arrayOf(id))
     }
 
     private fun SQLiteDatabase.writeReview(id: String, review: Review) {
@@ -297,7 +385,8 @@ class NightStore(private val helper: NightDatabase) {
             nap = row.int("nap") == 1,
             source = NightSource.valueOf(row.string("source")),
             startedAtMs = row.long("started_at_ms"),
-            zone = ZoneId.of(row.string("zone")),
+            zoneName = row.string("zone"),
+            startOffsetMinutes = row.int("offset_minutes"),
             endedAtMs = row.longOrNull("ended_at_ms"),
             review =
                 Review(
@@ -333,6 +422,9 @@ class NightStore(private val helper: NightDatabase) {
 
     private fun notifyChange() = changeCount.update { it + 1 }
 }
+
+/** Formulas that turned the raw samples into the readings. */
+data class RecordingVersions(val movement: UInt, val sound: UInt?)
 
 /** A night that is still recorded. */
 data class RunningNight(

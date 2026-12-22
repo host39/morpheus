@@ -10,14 +10,14 @@ private const val MINUTE_MS = 60_000L
 class RingTest {
     private val alarm =
         Alarm(
-            id = 1,
+            id = "alarm",
             time = LocalTime.of(7, 0),
             snoozeMinutes = 5,
             snoozeLimit = 2,
             checkAfterMinutes = 3,
             checkAnswerMinutes = 1,
         )
-    private val start = Ring(alarmId = 1, scheduledAtMs = 0, startedAtMs = 0)
+    private val start = Ring(alarmId = "alarm", scheduledAtMs = 0, startedAtMs = 0)
 
     @Test
     fun allowsTwoSnoozesAndNotAThird() {

@@ -39,7 +39,7 @@ class AlarmsTest {
 
         val stored = alarms.state.value.next
         assertEquals(sevenMs, stored?.nextAtMs)
-        assertEquals(daily, stored?.alarm?.copy(id = 0))
+        assertEquals(daily, stored?.alarm)
         assertEquals(alarms.state.value, open().state.value)
     }
 
@@ -69,14 +69,49 @@ class AlarmsTest {
     @Test
     fun forgetsAnAlarmThatPassedWhileThePhoneWasOff() {
         alarms.save(daily)
-        alarms.save(daily.copy(days = emptySet()))
+        alarms.save(daily.copy(id = "once", days = emptySet()))
         nowMs = sevenMs + 90 * MINUTE_MS
         open().wake()
 
         val state = open().state.value
         assertTrue(state.rings.isEmpty())
-        assertFalse(state.alarms.last().alarm.enabled)
+        assertFalse(state.alarms.single { it.alarm.id == "once" }.alarm.enabled)
         assertEquals(sevenMs + DAY_MS, state.next?.nextAtMs)
+    }
+
+    @Test
+    fun keepsAnAlarmFromAnotherPhoneSilent() {
+        val arrived = daily.copy(enabled = false)
+        assertTrue(alarms.replace(daily.id, { it == null }) { arrived })
+        assertTrue(alarms.state.value.alarms.single().arrived)
+        assertNull(alarms.state.value.next)
+
+        alarms.save(arrived.copy(enabled = true))
+        assertFalse(alarms.state.value.alarms.single().arrived)
+        assertEquals(sevenMs, alarms.state.value.next?.nextAtMs)
+    }
+
+    @Test
+    fun changesNoAlarmThatChangedMeanwhileOrGoesOff() {
+        alarms.save(daily)
+        val renamed = daily.copy(label = "Gym")
+        assertFalse(alarms.replace(daily.id, { it == renamed }) { null })
+
+        nowMs = sevenMs
+        alarms.wake()
+        assertFalse(alarms.replace(daily.id, { it == daily }) { renamed })
+        assertEquals(daily, alarms.state.value.alarms.single().alarm)
+    }
+
+    @Test
+    fun doesNotRingAgainWhenAnotherPhoneEditsTheLabel() {
+        alarms.save(daily)
+        nowMs = sevenMs - 20 * MINUTE_MS
+        alarms.startEarly(daily.id)
+        alarms.stop(alarms.state.value.rings.single().ring)
+
+        assertTrue(alarms.replace(daily.id, { it == daily }) { it?.copy(label = "Gym") })
+        assertEquals(sevenMs + DAY_MS, alarms.state.value.next?.nextAtMs)
     }
 
     private fun open() = Alarms(Phone.app, store, SilentScheduler(), readClock = { nowMs })
@@ -85,6 +120,7 @@ class AlarmsTest {
         time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }
 
-private class SilentScheduler : AlarmScheduler {
+/** For alarms that must not ring for real. */
+class SilentScheduler : AlarmScheduler {
     override fun schedule(atMs: Long?, isRinging: Boolean) = Unit
 }

@@ -48,7 +48,7 @@ class Alarms(
         }
         val alarms = store.listAlarms().associate { it.alarm.id to it.alarm }
         store.listActiveRings().forEach { ring ->
-            store.saveRing(ring.advance(alarms.getValue(ring.alarmId), nowMs))
+            alarms[ring.alarmId]?.let { store.saveRing(ring.advance(it, nowMs)) }
         }
         plan()
     }
@@ -67,6 +67,51 @@ class Alarms(
         if (state.value.isActive(alarm)) return
         store.deleteAlarm(alarm.id)
         plan()
+    }
+
+    /**
+     * Stores what [change] makes of an alarm, or deletes it when that is null. Nothing happens when
+     * [isOld] does not hold any more, or while the alarm goes off. An alarm that is new here waits
+     * for the user, so that two phones do not both ring.
+     */
+    @Synchronized
+    fun replace(id: String, isOld: (Alarm?) -> Boolean, change: (Alarm?) -> Alarm?): Boolean {
+        val current = store.listAlarms().find { it.alarm.id == id }
+        if (!isOld(current?.alarm) || store.listActiveRings().any { it.alarmId == id }) return false
+        val alarm = change(current?.alarm)
+        if (alarm == null) {
+            store.deleteAlarm(id)
+        } else {
+            // An early ring this morning counts for as long as the times stay the same.
+            val handledUntilMs =
+                current
+                    ?.takeIf { it.alarm.time == alarm.time && it.alarm.days == alarm.days }
+                    ?.handledUntilMs ?: 0
+            val arrived = current?.arrived ?: true
+            store.saveAlarm(StoredAlarm(alarm, nextAtMs = null, handledUntilMs, arrived))
+        }
+        plan()
+        return true
+    }
+
+    /** The user has seen the alarms from another device and leaves them as they are. */
+    @Synchronized
+    fun acceptArrived() {
+        store
+            .listAlarms()
+            .filter { it.arrived }
+            .forEach {
+                store.saveAlarm(it.copy(arrived = false))
+            }
+        plan()
+    }
+
+    /** Stores a ring that is over, or deletes it, unless [isOld] does not hold any more. */
+    @Synchronized
+    fun replaceRing(id: String, isOld: (Ring?) -> Boolean, new: Ring?): Boolean {
+        if (!isOld(store.findRing(id))) return false
+        if (new == null) store.deleteRing(id) else store.saveRing(new)
+        return true
     }
 
     /** Leaves out the next day of a repeating alarm. */
@@ -99,7 +144,7 @@ class Alarms(
 
     /** Rings before the time of the alarm, which then does not ring again that morning. */
     @Synchronized
-    fun startEarly(alarmId: Long) {
+    fun startEarly(alarmId: String) {
         val stored = store.listAlarms().find { it.alarm.id == alarmId } ?: return
         start(stored, stored.nextAtMs ?: return, readClock())
         // The phone lets an app make a sound from the background only when an alarm wakes it.
@@ -162,7 +207,9 @@ class Alarms(
         val byId = alarms.associate { it.alarm.id to it.alarm }
         return AlarmState(
             alarms,
-            store.listActiveRings().map { ActiveRing(it, byId.getValue(it.alarmId)) },
+            store.listActiveRings().mapNotNull { ring ->
+                byId[ring.alarmId]?.let { ActiveRing(ring, it) }
+            },
         )
     }
 

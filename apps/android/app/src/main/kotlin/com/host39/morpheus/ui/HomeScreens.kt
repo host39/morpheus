@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,8 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.host39.morpheus.R
 import com.host39.morpheus.alarm.StoredAlarm
 import com.host39.morpheus.lullaby.Lullaby
 import com.host39.morpheus.night.Preferences
@@ -56,6 +60,7 @@ fun TonightScreen(
     onStart: (nap: Boolean) -> Unit,
     onOpen: (NightSummary) -> Unit,
     onPreferences: (Preferences) -> Unit,
+    onSettings: () -> Unit,
     /** What belongs to other parts of the app: the suggested night and the lullaby. */
     panels: @Composable () -> Unit,
 ) {
@@ -81,7 +86,11 @@ fun TonightScreen(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ScreenTitle("Tonight", formatDay(LocalDate.now()))
+            ScreenTitle("Tonight", formatDay(LocalDate.now())) {
+                IconButton(onSettings) {
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
+                }
+            }
             BedtimeClock(nextAlarm, preferences.goalMinutes)
             if (latest == null) {
                 Panel {

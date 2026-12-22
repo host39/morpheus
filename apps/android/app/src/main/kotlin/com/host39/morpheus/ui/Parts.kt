@@ -77,8 +77,13 @@ fun Panel(
 }
 
 @Composable
-fun PrimaryButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Button(onClick, modifier.heightIn(min = 52.dp), shape = MaterialTheme.shapes.large) {
+fun PrimaryButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Button(onClick, modifier.heightIn(min = 52.dp), enabled, MaterialTheme.shapes.large) {
         Text(label, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -277,6 +282,17 @@ fun BottomSheet(
             }
         }
     }
+}
+
+/** Name of a group of settings. */
+@Composable
+fun GroupTitle(text: String) {
+    Text(
+        text,
+        Modifier.padding(top = 8.dp).semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.SemiBold,
+    )
 }
 
 /** Small print below a setting. */

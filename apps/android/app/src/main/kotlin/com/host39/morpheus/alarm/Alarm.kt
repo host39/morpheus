@@ -4,10 +4,10 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.util.UUID
 
-/** @property id zero until the alarm is stored */
 data class Alarm(
-    val id: Long = 0,
+    val id: String = UUID.randomUUID().toString(),
     val time: LocalTime,
     /** Empty for an alarm that rings once. */
     val days: Set<DayOfWeek> = emptySet(),

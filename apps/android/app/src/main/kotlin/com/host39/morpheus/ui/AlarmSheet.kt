@@ -49,8 +49,6 @@ import com.host39.morpheus.alarm.StoredAlarm
 import java.time.DayOfWeek
 import java.time.LocalTime
 
-private val NEW_ALARM = Alarm(time = LocalTime.of(7, 0))
-
 private const val TIME_STEP_MINUTES = 5L
 
 /** Edits an alarm, or makes a new one when [stored] is null. */
@@ -61,7 +59,7 @@ fun AlarmSheet(
     change: ((Alarms) -> Unit) -> Unit,
     onClose: () -> Unit,
 ) {
-    var alarm by remember { mutableStateOf(stored?.alarm ?: NEW_ALARM) }
+    var alarm by remember { mutableStateOf(stored?.alarm ?: Alarm(time = LocalTime.of(7, 0))) }
     BottomSheet(
         if (stored == null) "New Alarm" else "Edit Alarm",
         "Save",

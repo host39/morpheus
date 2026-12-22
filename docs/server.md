@@ -2,8 +2,6 @@
 
 The server keeps a copy of your nights, merges several devices and will feed the web viewer. The phone does not need it: recording, estimates and alarms work without one.
 
-The app has no screen for accounts yet ([#6](https://github.com/host39/morpheus/issues/6)). Until then the server can run, but only a program can sign in.
-
 ## Install
 
 You need Docker with Compose, and a checkout of this repository.
@@ -42,9 +40,11 @@ A server that only your home network or VPN can reach is safer still.
 
 ## Accounts
 
+Open Settings in the app with the gear on the Tonight screen, choose Connect To A Server and type its address. The first person there creates the first account.
+
 - **First account.** It needs the `AUTH_SETUP_TOKEN` and becomes the administrator.
 - **More accounts.** `AUTH_REGISTRATION` is `off`, `pending` (an administrator approves each) or `open`. Accounts never see each other's records, and an administrator does not see them in the app either. Whoever runs the server can read its database.
-- **Your identity provider.** Add `oidc` to `AUTH_METHODS` and set the `AUTH_OIDC_*` values to sign in through Authelia or another OpenID Connect provider.
+- **Your identity provider.** Add `oidc` to `AUTH_METHODS` and set the `AUTH_OIDC_*` values to sign in through Authelia or another OpenID Connect provider. The app does not know this yet and needs `password` as well.
 - **Lost phone.** Every sign-in is a session. `GET /api/auth/sessions` lists yours, `DELETE /api/auth/sessions/{id}` ends one and `POST /api/auth/sessions/revoke-others` ends all but the current one. A phone that is signed out keeps the nights it has.
 
 RSAuth describes [every `AUTH_` setting](https://github.com/atb00ker/rsauth/blob/main/docs/integration.md#4-configure).

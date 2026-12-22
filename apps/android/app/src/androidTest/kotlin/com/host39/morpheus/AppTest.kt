@@ -1,7 +1,5 @@
 package com.host39.morpheus
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
@@ -45,15 +43,6 @@ class AppTest {
         Phone.allowNotifications()
         store.listNights().forEach { store.deleteNight(it.id) }
         Phone.app.settings.save(Preferences())
-    }
-
-    @Test
-    fun hasNoAccessToTheNetwork() {
-        // A library could bring the permission along.
-        assertEquals(
-            PackageManager.PERMISSION_DENIED,
-            Phone.app.checkSelfPermission(Manifest.permission.INTERNET),
-        )
     }
 
     @Test
