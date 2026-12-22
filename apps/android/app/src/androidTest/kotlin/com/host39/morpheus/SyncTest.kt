@@ -195,7 +195,7 @@ class SyncTest {
         return sync.signIn(SERVER, username, PASSWORD, SignUp(setupToken))
     }
 
-    private fun createUsername(): String = "sleeper-${UUID.randomUUID().toString().take(8)}"
+    private fun createUsername(): String = "sleeper_${UUID.randomUUID().toString().take(8)}"
 
     private fun takeScreenshot(name: String) {
         compose.waitForIdle()
