@@ -1,0 +1,36 @@
+package com.host39.morpheus
+
+import android.graphics.Bitmap
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.FileInputStream
+
+/** Controls the phone around the app. */
+object Phone {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    val app: MorpheusApplication
+        get() = instrumentation.targetContext.applicationContext as MorpheusApplication
+
+    fun allowNotifications() =
+        run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+
+    fun setDarkTheme(dark: Boolean) = run("cmd uimode night ${if (dark) "yes" else "no"}")
+
+    /** Gradle copies the pictures to the computer, so that a person can look at them. */
+    fun takeScreenshot(name: String) {
+        val folder =
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
+        instrumentation.waitForIdleSync()
+        val picture = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        File(folder).mkdirs()
+        File(folder, "$name.png").outputStream().use {
+            picture.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    private fun run(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
+        output.use { FileInputStream(it.fileDescriptor).readBytes() }
+    }
+}

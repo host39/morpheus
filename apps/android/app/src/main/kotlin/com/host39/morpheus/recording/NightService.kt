@@ -1,0 +1,286 @@
+package com.host39.morpheus.recording
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.host39.morpheus.MainActivity
+import com.host39.morpheus.MorpheusApplication
+import com.host39.morpheus.R
+import com.host39.morpheus.bindings.MotionSample
+import com.host39.morpheus.bindings.NightRecorder
+import com.host39.morpheus.domain.NightEvent
+import com.host39.morpheus.domain.NightEventKind
+import com.host39.morpheus.night.NightStore
+import com.host39.morpheus.recorder.NightClock
+import com.host39.morpheus.recorder.SensorListener
+import com.host39.morpheus.recorder.SensorReader
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** What the tracking screen shows about the running night. */
+data class RecordingState(
+    val clock: NightClock,
+    val nap: Boolean,
+    val paused: Boolean,
+    val hasMotion: Boolean,
+    val hasLight: Boolean,
+)
+
+/**
+ * Records the running night with the screen off.
+ *
+ * The night lives in the database from the first second. When the system stops the service, the
+ * next start continues the same night and leaves a gap.
+ */
+class NightService : Service(), SensorListener {
+    private val thread = HandlerThread("sensors")
+    private lateinit var handler: Handler
+    private lateinit var store: NightStore
+    private lateinit var wakeLock: PowerManager.WakeLock
+    private var session: Session? = null
+
+    /** Only touched on the sensor thread. */
+    private class Session(
+        val id: String,
+        val nap: Boolean,
+        val clock: NightClock,
+        val recorder: NightRecorder,
+        val reader: SensorReader,
+        var epochs: Int,
+        var paused: Boolean,
+    )
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        thread.start()
+        handler = Handler(thread.looper)
+        store = (application as MorpheusApplication).nights
+        wakeLock =
+            getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "morpheus:night")
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val state = current.value
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION,
+            buildNotification(state?.clock, state?.paused == true),
+            serviceType(),
+        )
+        handler.post {
+            continueNight()
+            when (intent?.action) {
+                PAUSE -> pause()
+                RESUME -> resume()
+                STOP -> finishAfterFlush()
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        thread.quitSafely()
+        if (wakeLock.isHeld) wakeLock.release()
+        super.onDestroy()
+    }
+
+    override fun onMotion(sample: MotionSample) {
+        session?.recorder?.addMotion(listOf(sample))
+    }
+
+    override fun onLight(atMs: Long, lux: Float?) {
+        session?.recorder?.addLight(atMs, lux)
+    }
+
+    override fun onEvent(event: NightEvent) {
+        session?.recorder?.addEvent(event)
+    }
+
+    private fun continueNight() {
+        if (session != null) return
+        val running = store.findRunning()
+        if (running == null) {
+            stopSelf()
+            return
+        }
+        val clock = running.clock.continueAfterRestart(this)
+        store.updateClock(running.id, clock)
+        val reader = SensorReader(this, clock, handler, this)
+        val session =
+            Session(
+                id = running.id,
+                nap = running.nap,
+                clock = clock,
+                recorder = NightRecorder(running.epochs.toUInt()),
+                reader = reader,
+                epochs = running.epochs,
+                paused = running.paused,
+            )
+        this.session = session
+        wakeLock.acquire(LONGEST_NIGHT_MS)
+        if (!session.paused) reader.start()
+        publish(session)
+        saveRegularly()
+    }
+
+    private fun pause() {
+        val session = session?.takeUnless { it.paused } ?: return
+        session.recorder.addEvent(NightEvent(session.clock.elapsedMs(), NightEventKind.PAUSED))
+        session.reader.stop()
+        session.paused = true
+        save(session)
+        publish(session)
+    }
+
+    private fun resume() {
+        val session = session?.takeIf { it.paused } ?: return
+        session.recorder.addEvent(NightEvent(session.clock.elapsedMs(), NightEventKind.RESUMED))
+        session.reader.start()
+        session.paused = false
+        save(session)
+        publish(session)
+    }
+
+    private fun saveRegularly() {
+        val session = session ?: return
+        save(session)
+        // Nobody sleeps this long. The user forgot to stop.
+        if (session.clock.elapsedMs() >= LONGEST_NIGHT_MS) {
+            finish(session)
+        } else {
+            handler.postDelayed(::saveRegularly, SAVE_MS)
+        }
+    }
+
+    private fun save(session: Session) {
+        val nowMs = session.clock.elapsedMs()
+        val untilMs =
+            if (session.paused) nowMs
+            else maxOf(session.reader.lastMotionMs, nowMs - LATEST_SAMPLE_MS)
+        store(session, untilMs)
+    }
+
+    private fun store(session: Session, untilMs: Long) {
+        val finished = session.recorder.finish(untilMs)
+        store.appendEpochs(session.id, session.epochs, finished)
+        session.epochs += finished.epochs.size
+    }
+
+    private fun finishAfterFlush() {
+        val session = session ?: return
+        session.reader.flush()
+        handler.postDelayed({ finish(session) }, FLUSH_MS)
+    }
+
+    private fun finish(session: Session) {
+        if (this.session != session) return
+        this.session = null
+        handler.removeCallbacksAndMessages(null)
+        if (!session.paused) session.reader.stop()
+        val endedAtMs = session.clock.elapsedMs()
+        store(session, endedAtMs)
+        store.finishNight(session.id, endedAtMs)
+        session.recorder.close()
+        current.value = null
+        stopSelf()
+    }
+
+    private fun publish(session: Session) {
+        current.value =
+            RecordingState(
+                clock = session.clock,
+                nap = session.nap,
+                paused = session.paused,
+                hasMotion = session.reader.hasMotion,
+                hasLight = session.reader.hasLight,
+            )
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION, buildNotification(session.clock, session.paused))
+    }
+
+    private fun buildNotification(clock: NightClock?, paused: Boolean): Notification {
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(
+                NotificationChannel(CHANNEL, "Sleep Tracking", NotificationManager.IMPORTANCE_LOW)
+            )
+        val open =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (paused) "Tracking Is Paused" else "Tracking Your Sleep")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setWhen(clock?.startedAtMs ?: System.currentTimeMillis())
+            .setUsesChronometer(!paused)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(
+                0,
+                if (paused) "Resume" else "Pause",
+                buildAction(if (paused) RESUME else PAUSE),
+            )
+            .addAction(0, "Stop", buildAction(STOP))
+            .build()
+    }
+
+    private fun buildAction(action: String): PendingIntent =
+        PendingIntent.getForegroundService(
+            this,
+            0,
+            Intent(this, NightService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun serviceType(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+        } else {
+            0
+        }
+
+    companion object {
+        const val PAUSE = "pause"
+        const val RESUME = "resume"
+        const val STOP = "stop"
+
+        private const val CHANNEL = "tracking"
+        private const val NOTIFICATION = 1
+        private const val SAVE_MS = 30_000L
+        /** An epoch waits this long for samples before it is stored with a gap. */
+        private const val LATEST_SAMPLE_MS = 90_000L
+        private const val FLUSH_MS = 1_000L
+        private const val LONGEST_NIGHT_MS = 16 * 3_600_000L
+
+        private val current = MutableStateFlow<RecordingState?>(null)
+
+        /** The running night, or null when the service is not running. */
+        val state: StateFlow<RecordingState?> = current.asStateFlow()
+
+        /** Continues the running night of the store, or sends [action] to it. */
+        fun send(context: Context, action: String? = null) {
+            context.startForegroundService(
+                Intent(context, NightService::class.java).setAction(action)
+            )
+        }
+    }
+}

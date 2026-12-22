@@ -1,0 +1,172 @@
+package com.host39.morpheus
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.host39.morpheus.night.Preferences
+import com.host39.morpheus.recording.NightService
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val WAIT_MS = 10_000L
+/** Longer than one epoch. */
+private const val RECORDING_MS = 40_000L
+
+@RunWith(AndroidJUnit4::class)
+class AppTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val store = Phone.app.nights
+
+    @Before
+    @After
+    fun startClean() {
+        Phone.setDarkTheme(true)
+        Phone.allowNotifications()
+        store.listNights().forEach { store.deleteNight(it.id) }
+        Phone.app.settings.save(Preferences())
+    }
+
+    @Test
+    fun recordsANightFromStartToReport() {
+        launch {
+            Phone.takeScreenshot("tonight-empty")
+            click("Start Sleep")
+            waitFor("Pause")
+            Phone.takeScreenshot("tracking")
+            Thread.sleep(RECORDING_MS)
+            click("Pause")
+            waitFor("Resume")
+            click("Resume")
+            waitFor("Pause")
+            click("Stop")
+            waitFor("Review And Correct")
+
+            assertEquals(null, NightService.state.value)
+            val recording = store.readRecording(store.listNights().single())
+            assertNotNull(recording.epochs.first().movement)
+        }
+    }
+
+    @Test
+    fun showsAndCorrectsANight() {
+        for (day in 1L..7L) store.addSampleNight(day, startMinute = 5 + (day * 7 % 20).toInt())
+        launch {
+            waitFor("Last Night")
+            Phone.takeScreenshot("tonight")
+            click("Nights")
+            Phone.takeScreenshot("nights")
+            click("Tonight")
+            click("Last Night")
+            waitFor("Regularity")
+            Phone.takeScreenshot("night-score")
+
+            val hypnogram = compose.onNodeWithContentDescription("Hypnogram", substring = true)
+            hypnogram.performScrollTo().performTouchInput { click() }
+            // Every graph names the moment that was touched in one of them.
+            assertEquals(
+                2,
+                compose.onAllNodesWithText("% Sure", substring = true).fetchSemanticsNodes().size,
+            )
+            assertEquals(
+                1,
+                compose
+                    .onAllNodesWithText("% Movement", substring = true)
+                    .fetchSemanticsNodes()
+                    .size,
+            )
+            compose.onNodeWithText("Phases").performScrollTo()
+            Phone.takeScreenshot("night-stages")
+            compose
+                .onNodeWithContentDescription("Light through the night", substring = true)
+                .performScrollTo()
+            Phone.takeScreenshot("night-measured")
+
+            compose.onNodeWithText("Workout").performScrollTo()
+            click("Workout")
+            compose.onNodeWithText("Review And Correct").performScrollTo()
+            Phone.takeScreenshot("night-review")
+            click("Review And Correct")
+            waitFor("Into Bed")
+            Phone.takeScreenshot("correction")
+            compose.onNodeWithContentDescription("Into Bed Earlier Or Less").performClick()
+            waitFor("Into Bed (Edited)")
+            click("Save")
+            compose.waitUntil(WAIT_MS) {
+                store.listNights().first().review.correction.intoBedMs == -300_000L
+            }
+            assertEquals(
+                setOf("Workout"),
+                store.listNights().first().review.tags.map { it.label }.toSet(),
+            )
+        }
+    }
+
+    @Test
+    fun showsTheLightTheme() {
+        Phone.setDarkTheme(false)
+        for (day in 1L..6L) store.addSampleNight(day)
+        launch {
+            waitFor("Last Night")
+            Phone.takeScreenshot("light-tonight")
+            click("Last Night")
+            waitFor("Regularity")
+            Phone.takeScreenshot("light-night-score")
+            compose
+                .onNodeWithContentDescription("Movement through the night", substring = true)
+                .performScrollTo()
+            Phone.takeScreenshot("light-night-graphs")
+        }
+    }
+
+    @Test
+    fun addsANightByHand() {
+        launch {
+            click("Nights")
+            click("Add By Hand")
+            waitFor("Add Night By Hand")
+            Phone.takeScreenshot("by-hand")
+            compose.onNodeWithText("Add Night").performClick()
+            waitFor("By Hand", substring = true)
+            compose.onNodeWithText("7h 40m").performClick()
+            waitFor("Hypnogram")
+            compose
+                .onAllNodesWithText("entered by hand", substring = true)
+                .onFirst()
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+    }
+
+    private fun launch(check: () -> Unit) {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Start Sleep")
+            check()
+        }
+    }
+
+    private fun click(text: String) {
+        waitFor(text)
+        compose.onNodeWithText(text).performClick()
+    }
+
+    private fun waitFor(text: String, substring: Boolean = false) {
+        compose.waitUntil(WAIT_MS) {
+            compose.onAllNodes(hasText(text, substring)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+}

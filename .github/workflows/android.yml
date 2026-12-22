@@ -1,0 +1,85 @@
+name: Android
+
+# Builds the apps and tests them on an emulator. Pushes to main run too, because other branches can
+# only read the default branch's caches.
+on:
+  pull_request:
+    paths: &paths
+      - "apps/android/**"
+      - "packages/bindings/**"
+      - "packages/domain/**"
+      - "Cargo.lock"
+      - "scripts/android-emulator.sh"
+      - ".github/workflows/android.yml"
+  push:
+    branches: ["main"]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apps:
+    name: Apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update --target aarch64-linux-android,x86_64-linux-android
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: android
+
+      - name: Check formatting, lint and build
+        working-directory: apps/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./gradlew --continue ktfmtCheck lintDebug assembleDebug assembleDebugAndroidTest
+
+      - name: Keep the apps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: morpheus-android
+          path: apps/android/*/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Start the emulator
+        run: scripts/android-emulator.sh
+
+      - name: Test on the emulator
+        working-directory: apps/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./gradlew --continue connectedDebugAndroidTest
+
+      - name: Keep the reports and screenshots
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-test-results
+          path: |
+            apps/android/*/build/outputs/connected_android_test_additional_output/**
+            apps/android/*/build/reports/**
+          retention-days: 14

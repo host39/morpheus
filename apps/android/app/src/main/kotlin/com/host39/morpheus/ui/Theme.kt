@@ -1,0 +1,146 @@
+package com.host39.morpheus.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.host39.morpheus.R
+
+private val DarkColors =
+    darkColorScheme(
+        primary = Color(0xFFF29E8E),
+        onPrimary = Color(0xFF0F1220),
+        secondaryContainer = Color(0xFFF1EEF6),
+        onSecondaryContainer = Color(0xFF0F1220),
+        background = Color(0xFF0F1220),
+        onBackground = Color(0xFFF1EEF6),
+        surface = Color(0xFF0F1220),
+        onSurface = Color(0xFFF1EEF6),
+        onSurfaceVariant = Color(0xFFA9ADC6),
+        surfaceContainerLow = Color(0xFF181C30),
+        surfaceContainer = Color(0xFF181C30),
+        surfaceContainerHigh = Color(0xFF181C30),
+        surfaceContainerHighest = Color(0xFF2A3050),
+        outline = Color(0xFF6A7096),
+        outlineVariant = Color(0xFF2C3150),
+    )
+
+private val LightColors =
+    lightColorScheme(
+        primary = Color(0xFF23305E),
+        onPrimary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFF23305E),
+        onSecondaryContainer = Color(0xFFFFFFFF),
+        background = Color(0xFFF4F3F8),
+        onBackground = Color(0xFF1B2445),
+        surface = Color(0xFFF4F3F8),
+        onSurface = Color(0xFF1B2445),
+        onSurfaceVariant = Color(0xFF565D7A),
+        surfaceContainerLow = Color(0xFFFFFFFF),
+        surfaceContainer = Color(0xFFFFFFFF),
+        surfaceContainerHigh = Color(0xFFFFFFFF),
+        surfaceContainerHighest = Color(0xFFE4E3EE),
+        outline = Color(0xFF8A8FAA),
+        outlineVariant = Color(0xFFDEDDEA),
+    )
+
+/** Colors of the graphs. Neighbouring stages stay apart for color blind readers in both themes. */
+@Immutable
+data class GraphColors(
+    val awake: Color,
+    val rem: Color,
+    val light: Color,
+    val deep: Color,
+    val asleep: Color,
+    val movement: Color,
+    val lux: Color,
+)
+
+private val DarkGraphColors =
+    GraphColors(
+        awake = Color(0xFFE27D6B),
+        rem = Color(0xFFA04FB8),
+        light = Color(0xFF5FA3E0),
+        deep = Color(0xFF4660C8),
+        asleep = Color(0xFF7D8DD6),
+        movement = Color(0xFF7D8DD6),
+        lux = Color(0xFFD59A5A),
+    )
+
+private val LightGraphColors =
+    GraphColors(
+        awake = Color(0xFFD9705F),
+        rem = Color(0xFF8E4FB0),
+        light = Color(0xFF5C9BD8),
+        deep = Color(0xFF2F48A8),
+        asleep = Color(0xFF3A4A8C),
+        movement = Color(0xFF3A4A8C),
+        lux = Color(0xFFA8691F),
+    )
+
+private val LocalGraphColors = staticCompositionLocalOf { DarkGraphColors }
+
+object MorpheusTheme {
+    val graphs: GraphColors
+        @Composable get() = LocalGraphColors.current
+}
+
+@OptIn(ExperimentalTextApi::class)
+private fun nunito(weight: FontWeight): Font =
+    Font(
+        R.font.nunito,
+        weight,
+        variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+    )
+
+private val Headings = FontFamily(nunito(FontWeight.Bold), nunito(FontWeight.ExtraBold))
+
+private fun heading(size: Int): TextStyle =
+    TextStyle(
+        fontFamily = Headings,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = size.sp,
+        lineHeight = (size * 1.15).sp,
+    )
+
+private val MorpheusTypography =
+    Typography(
+        displayLarge = heading(84),
+        displayMedium = heading(52),
+        headlineLarge = heading(30),
+        headlineSmall = heading(24),
+        titleLarge = heading(20),
+    )
+
+private val MorpheusShapes =
+    Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(16.dp))
+
+@Composable
+fun MorpheusTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalGraphColors provides if (dark) DarkGraphColors else LightGraphColors
+    ) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColors else LightColors,
+            shapes = MorpheusShapes,
+            typography = MorpheusTypography,
+            content = content,
+        )
+    }
+}
