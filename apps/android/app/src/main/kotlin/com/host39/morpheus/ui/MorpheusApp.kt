@@ -90,6 +90,9 @@ fun MorpheusApp(model: MorpheusViewModel = viewModel()) {
                             onPlay = model::playLullaby,
                             onStop = model::stopLullaby,
                         )
+                        ListeningSetting(preferences.listens) {
+                            model.savePreferences(preferences.copy(listens = it))
+                        }
                     }
                 tab == Tab.TRENDS -> TrendsScreen(nights.orEmpty(), preferences.goalMinutes)
                 tab == Tab.ALARMS -> AlarmsScreen(alarms, model::changeAlarms)

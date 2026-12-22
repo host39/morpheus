@@ -160,6 +160,7 @@ fun TrackingScreen(
             Column(Modifier.padding(top = 40.dp)) {
                 SignalRow("Movement", state.hasMotion, state.paused)
                 SignalRow("Light", state.hasLight, state.paused)
+                if (state.listens) SignalRow("Sound", available = true, state.paused)
             }
             if (lullaby != null) {
                 TextButton(onStopLullaby, Modifier.padding(top = 24.dp)) {

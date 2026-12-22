@@ -5,16 +5,20 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.core.database.sqlite.transaction
 import com.host39.morpheus.bindings.movementVersion
+import com.host39.morpheus.bindings.soundVersion
 import com.host39.morpheus.domain.AwakeEdit
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.Epoch
 import com.host39.morpheus.domain.FinishedEpochs
+import com.host39.morpheus.domain.HeardSound
 import com.host39.morpheus.domain.Interval
 import com.host39.morpheus.domain.Movement
 import com.host39.morpheus.domain.NightEvent
 import com.host39.morpheus.domain.NightEventKind
 import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.domain.NoiseLevel
 import com.host39.morpheus.domain.Recording
+import com.host39.morpheus.domain.SoundKind
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.storage.floatOrNull
 import com.host39.morpheus.storage.int
@@ -88,6 +92,8 @@ class NightStore(private val helper: NightDatabase) {
                         put("movement_mean", epoch.movement?.mean)
                         put("movement_peak", epoch.movement?.peak)
                         put("lux", epoch.lux)
+                        put("noise_mean", epoch.noise?.mean)
+                        put("noise_peak", epoch.noise?.peak)
                     }
                 insertOrThrow("epochs", null, values)
             }
@@ -99,6 +105,16 @@ class NightStore(private val helper: NightDatabase) {
                         put("kind", event.kind.name)
                     }
                 insertOrThrow("events", null, values)
+            }
+            finished.sounds.forEach { sound ->
+                val values =
+                    ContentValues().apply {
+                        put("night_id", id)
+                        put("at_ms", sound.atMs)
+                        put("kind", sound.kind.name)
+                        put("confidence", sound.confidence.toInt())
+                    }
+                insertOrThrow("sounds", null, values)
             }
         }
     }
@@ -162,10 +178,18 @@ class NightStore(private val helper: NightDatabase) {
                     rows.map { row ->
                         val mean = row.floatOrNull("movement_mean")
                         val peak = row.floatOrNull("movement_peak")
+                        val noiseMean = row.floatOrNull("noise_mean")
+                        val noisePeak = row.floatOrNull("noise_peak")
                         Epoch(
                             movement =
                                 if (mean != null && peak != null) Movement(mean, peak) else null,
                             lux = row.floatOrNull("lux"),
+                            noise =
+                                if (noiseMean != null && noisePeak != null) {
+                                    NoiseLevel(noiseMean, noisePeak)
+                                } else {
+                                    null
+                                },
                         )
                     }
                 }
@@ -176,7 +200,18 @@ class NightStore(private val helper: NightDatabase) {
                     NightEvent(it.long("at_ms"), NightEventKind.valueOf(it.string("kind")))
                 }
             }
-        return Recording(source, epochs, events)
+        val sounds =
+            database.rawQuery("SELECT * FROM sounds WHERE night_id = ? ORDER BY at_ms", id).use {
+                rows ->
+                rows.map {
+                    HeardSound(
+                        it.long("at_ms"),
+                        SoundKind.valueOf(it.string("kind")),
+                        it.int("confidence").toUByte(),
+                    )
+                }
+            }
+        return Recording(source, epochs, events, sounds)
     }
 
     private fun insertNight(
@@ -191,8 +226,10 @@ class NightStore(private val helper: NightDatabase) {
                 put("id", id)
                 put("nap", nap)
                 put("source", source.name)
-                if (source == NightSource.RECORDED)
+                if (source == NightSource.RECORDED) {
                     put("movement_version", movementVersion().toInt())
+                    put("sound_version", soundVersion().toInt())
+                }
                 put("started_at_ms", clock.startedAtMs)
                 put("start_elapsed_ms", clock.startElapsedMs)
                 put("boot_count", clock.bootCount)

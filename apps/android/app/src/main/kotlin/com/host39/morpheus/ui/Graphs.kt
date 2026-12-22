@@ -155,6 +155,12 @@ private fun findMissingReason(graph: Graph, report: NightReport): String? {
                     "The light sensor was covered, or this phone has none."
                 else -> null
             }
+        Graph.NOISE ->
+            when {
+                unmeasured != null -> "$unmeasured, so there are no readings."
+                report.noise.all { it == null } -> "The microphone was off."
+                else -> null
+            }
     }
 }
 
@@ -172,6 +178,10 @@ private fun explain(graph: Graph): String =
         Graph.LIGHT ->
             "Brightness in lux from the light sensor. A gap means that the sensor was covered, " +
                 "not that it was dark."
+        Graph.NOISE ->
+            "How much louder the room was than in its quietest half minute. Microphones differ, " +
+                "so the values compare within one night only. A gap means that the microphone " +
+                "was off, or that the phone itself was playing."
     }
 
 private fun describeEpoch(graph: Graph, report: NightReport, epoch: Int): String {
@@ -189,6 +199,7 @@ private fun describeEpoch(graph: Graph, report: NightReport, epoch: Int): String
                     }
             Graph.ACTIGRAPH -> staged.activity?.let(::formatActivity) ?: "No Data"
             Graph.LIGHT -> report.lux[epoch]?.let(::formatLux) ?: "No Data"
+            Graph.NOISE -> report.noise[epoch]?.let(::formatNoise) ?: "No Data"
         }
     return "$time · $value"
 }
@@ -197,6 +208,8 @@ private fun formatActivity(activity: Float): String = "${(activity * 100).roundT
 
 private fun formatLux(lux: Float): String =
     if (lux < 10) "%.1f lux".format(lux) else "${lux.roundToInt()} lux"
+
+private fun formatNoise(level: Float): String = "+${level.roundToInt()} dB"
 
 @Composable
 private fun GraphCanvas(
@@ -269,6 +282,17 @@ private fun GraphCanvas(
                 )
                 drawSeries(plot, report.lux, highest, colors.lux)
             }
+            Graph.NOISE -> {
+                val highest = max(report.noise.filterNotNull().max(), LOWEST_NOISE_RANGE)
+                drawLabel(measurer, formatNoise(highest), labelStyle, 0f)
+                drawLabel(
+                    measurer,
+                    "Quiet",
+                    labelStyle,
+                    plot.height - labelStyle.fontSize.toPx() * 1.4f,
+                )
+                drawSeries(plot, report.noise, highest, colors.noise)
+            }
         }
         drawSleepMarks(plot, report, cursorColor)
         cursor?.let {
@@ -280,6 +304,7 @@ private fun GraphCanvas(
 
 /** Keeps a dark night from filling the graph with noise. */
 private const val LOWEST_LUX_RANGE = 10f
+private const val LOWEST_NOISE_RANGE = 20f
 
 private data class Plot(val left: Float, val width: Float, val height: Float, val epochs: Int) {
     fun x(epoch: Float): Float = left + width * epoch / epochs
@@ -472,12 +497,16 @@ private fun listRows(graph: Graph, report: NightReport): List<Pair<String, Strin
             time(run.start) to "${run.value.label}, ${formatDuration(seconds.toInt())}"
         }
     }
-    val values =
-        if (graph == Graph.LIGHT) report.lux else report.analysis.epochs.map { it.activity }
+    val (values, format) =
+        when (graph) {
+            Graph.LIGHT -> report.lux to ::formatLux
+            Graph.NOISE -> report.noise to ::formatNoise
+            else -> report.analysis.epochs.map { it.activity } to ::formatActivity
+        }
     val halfHour = 60
     return values.chunked(halfHour).mapIndexed { index, chunk ->
         val average = chunk.filterNotNull().takeIf { it.isNotEmpty() }?.average()?.toFloat()
-        val text = average?.let(if (graph == Graph.LIGHT) ::formatLux else ::formatActivity)
+        val text = average?.let(format)
         time(index * halfHour) to (text ?: "No Data")
     }
 }
@@ -493,5 +522,6 @@ private fun summarize(graph: Graph, report: NightReport): String {
                 "REM ${formatShare(statistics.remShare)}. All estimates."
         Graph.ACTIGRAPH -> "Movement through the night. Show As Text has the values."
         Graph.LIGHT -> "Light through the night. Show As Text has the values."
+        Graph.NOISE -> "Noise through the night. Show As Text has the values."
     }
 }

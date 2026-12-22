@@ -8,7 +8,7 @@ Morpheus is a sleep tracker: a native Android app, with a self-hosted server and
 
 - Sleep rules live in `packages/domain` and nowhere else. The clients call them and never repeat them. The crate does no IO, takes times as arguments and uses only exactly defined arithmetic (no `sin`, `exp` or `pow`).
 - Unknown is `None`, never zero. A gap is never sleep, and a covered light sensor is never dark.
-- A change that gives another result for the same recording raises `ANALYSIS_VERSION`, `MOVEMENT_VERSION` or `SCORE_VERSION` and updates [docs/sleep-rules.md](docs/sleep-rules.md) in the same pull request.
+- A change that gives another result for the same recording raises `ANALYSIS_VERSION`, `MOVEMENT_VERSION`, `SOUND_VERSION` or `SCORE_VERSION` and updates [docs/sleep-rules.md](docs/sleep-rules.md) in the same pull request.
 - Stages are always shown as estimates. No apnea or other medical claims.
 - No Google Play services, analytics, tracking or crash reporting. Audio is never stored or sent by default.
 - Rust uses `crate::` paths (no `super::` outside test modules).

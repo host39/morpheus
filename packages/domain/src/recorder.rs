@@ -1,12 +1,17 @@
 use std::collections::BTreeMap;
 
-use crate::recording::{EPOCH_MS, EPOCH_SECONDS, Epoch, Movement, NightEvent, NightEventKind};
+use crate::{
+    recording::{EPOCH_MS, EPOCH_SECONDS, Epoch, Movement, NightEvent, NightEventKind},
+    sound::{Background, HeardSound, NoiseLevel, SOUND_MS},
+};
 
 const WINDOW_MS: i64 = 1000;
 /// Fewer samples than this cannot show how much a one second window varied.
 const WINDOW_SAMPLES: u32 = 3;
 /// An epoch needs half of its windows, otherwise its movement is unknown.
 const EPOCH_WINDOWS: usize = EPOCH_SECONDS as usize / 2;
+/// An epoch needs half of its time with sound, otherwise its level is unknown.
+const EPOCH_SOUNDS: usize = (EPOCH_MS / 2 / SOUND_MS) as usize;
 /// Only a hand moves a phone this much, a mattress does not. In m/s².
 const PICKED_UP_MOVEMENT: f64 = 3.0;
 /// Gravity along the screen's axis when the phone lies face down, in m/s².
@@ -17,6 +22,7 @@ const FACE_DOWN_GRAVITY: f64 = -7.0;
 pub struct FinishedEpochs {
     pub epochs: Vec<Epoch>,
     pub events: Vec<NightEvent>,
+    pub sounds: Vec<HeardSound>,
 }
 
 #[derive(Debug, Default)]
@@ -63,6 +69,10 @@ pub struct Recorder {
     /// Light readings since the last finished epoch, led by the reading still in force there.
     light: Vec<(i64, Option<f32>)>,
     events: Vec<NightEvent>,
+    background: Background,
+    /// Sound level by the time it was measured.
+    levels: BTreeMap<i64, f32>,
+    sounds: Vec<HeardSound>,
 }
 
 impl Recorder {
@@ -74,6 +84,9 @@ impl Recorder {
             windows: BTreeMap::new(),
             light: Vec::new(),
             events: Vec::new(),
+            background: Background::default(),
+            levels: BTreeMap::new(),
+            sounds: Vec::new(),
         }
     }
 
@@ -101,6 +114,24 @@ impl Recorder {
         self.events.push(event);
     }
 
+    /// Whether a sound of this level is worth judging. The model needs far more power than the
+    /// microphone, and most of a night is quiet.
+    pub fn is_audible(&self, level: f32) -> bool {
+        self.background.is_audible(level)
+    }
+
+    /// Adds [`SOUND_MS`] of sound that began at `at_ms`: its level in dB, and the scores of the
+    /// model when it was judged. Time without a working microphone is left out.
+    pub fn add_sound(&mut self, at_ms: i64, level: f32, scores: Option<&[f32]>) {
+        if at_ms < self.next_epoch * EPOCH_MS || !level.is_finite() {
+            return;
+        }
+        let heard = scores.and_then(|scores| self.background.recognize(at_ms, level, scores));
+        self.sounds.extend(heard);
+        self.background.add(level);
+        self.levels.insert(at_ms, level);
+    }
+
     /// Closes every epoch that ended by `until_ms`. Samples that arrive for them later are ignored.
     pub fn finish(&mut self, until_ms: i64) -> FinishedEpochs {
         let end = (until_ms / EPOCH_MS).max(self.next_epoch);
@@ -109,6 +140,7 @@ impl Recorder {
             .collect();
         self.next_epoch = end;
         self.windows = self.windows.split_off(&(end * EPOCH_MS / WINDOW_MS));
+        self.levels = self.levels.split_off(&(end * EPOCH_MS));
         let in_force = self
             .light
             .partition_point(|(at_ms, _)| *at_ms <= end * EPOCH_MS)
@@ -118,6 +150,7 @@ impl Recorder {
         FinishedEpochs {
             epochs,
             events: std::mem::take(&mut self.events),
+            sounds: std::mem::take(&mut self.sounds),
         }
     }
 
@@ -134,6 +167,7 @@ impl Recorder {
             return Epoch {
                 movement: None,
                 lux: self.average_light(start_ms),
+                noise: self.measure_noise(start_ms),
             };
         }
 
@@ -168,7 +202,20 @@ impl Recorder {
                 peak: peak as f32,
             }),
             lux,
+            noise: self.measure_noise(start_ms),
         }
+    }
+
+    fn measure_noise(&self, start_ms: i64) -> Option<NoiseLevel> {
+        let levels: Vec<f32> = self
+            .levels
+            .range(start_ms..start_ms + EPOCH_MS)
+            .map(|(_, level)| *level)
+            .collect();
+        (levels.len() >= EPOCH_SOUNDS).then(|| NoiseLevel {
+            mean: levels.iter().sum::<f32>() / levels.len() as f32,
+            peak: levels.iter().copied().fold(f32::MIN, f32::max),
+        })
     }
 
     /// Average over the part of the epoch with a known reading, weighted by time.

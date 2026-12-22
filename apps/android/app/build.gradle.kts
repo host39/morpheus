@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.coroutines)
     implementation(libs.lifecycle.runtime)
     implementation(libs.lifecycle.viewmodel)
+    implementation(libs.litert)
 
     testImplementation(libs.junit)
 

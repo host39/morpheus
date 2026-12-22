@@ -24,6 +24,7 @@ pub fn build_night(blocks: &[(usize, Option<(usize, f32)>)]) -> Recording {
                     }
                 }),
                 lux: None,
+                noise: None,
             })
         })
         .collect();
@@ -31,6 +32,7 @@ pub fn build_night(blocks: &[(usize, Option<(usize, f32)>)]) -> Recording {
         source: NightSource::Recorded,
         epochs,
         events: Vec::new(),
+        sounds: Vec::new(),
     }
 }
 

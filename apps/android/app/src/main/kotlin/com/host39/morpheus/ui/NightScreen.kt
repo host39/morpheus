@@ -78,6 +78,7 @@ fun NightScreen(
             .forEach { graph ->
                 NightGraph(graph, report, cursor, onCursor = { cursor = it })
             }
+        SoundPanel(report)
         SecondaryButton("Review And Correct", Modifier.fillMaxWidth()) { reviewing = true }
         SecondaryButton("Arrange Graphs", Modifier.fillMaxWidth()) { arranging = true }
         TextButton(onClick = { deleting = true }, Modifier.fillMaxWidth()) { Text("Delete") }

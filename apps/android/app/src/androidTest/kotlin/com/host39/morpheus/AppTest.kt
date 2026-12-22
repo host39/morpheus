@@ -67,6 +67,27 @@ class AppTest {
     }
 
     @Test
+    fun listensWhileTracking() {
+        Phone.allowMicrophone()
+        launch {
+            compose
+                .onNodeWithContentDescription("Listen For Snoring")
+                .performScrollTo()
+                .performClick()
+            takeScreenshot("tonight-listening")
+            press("Start Sleep")
+            waitFor("Sound")
+            Thread.sleep(RECORDING_MS)
+            press("Stop")
+            waitFor("Review And Correct")
+
+            // The microphone of the emulator may deliver nothing, which has to stay unknown.
+            val recording = store.readRecording(store.listNights().single())
+            assertNotNull(recording.epochs.first().movement)
+        }
+    }
+
+    @Test
     fun playsALullabyWhileTracking() {
         launch {
             scrollAndPress("Lullaby")
@@ -122,6 +143,12 @@ class AppTest {
                 .onNodeWithContentDescription("Light through the night", substring = true)
                 .performScrollTo()
             takeScreenshot("night-measured")
+            compose
+                .onNodeWithContentDescription("Noise through the night", substring = true)
+                .performScrollTo()
+            waitFor("Coughing", substring = true)
+            compose.onNodeWithText("Snoring").performScrollTo()
+            takeScreenshot("night-sounds")
 
             compose.onNodeWithText("Workout").performScrollTo()
             press("Workout")

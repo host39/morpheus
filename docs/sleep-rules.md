@@ -1,6 +1,6 @@
 # Sleep Rules
 
-How Morpheus turns a recording into stages, totals and a score. The code is [`packages/domain`](../packages/domain), and this page describes analysis version 1, movement version 1 and score version 1.
+How Morpheus turns a recording into stages, totals and a score. The code is [`packages/domain`](../packages/domain), and this page describes analysis version 1, movement version 1, sound version 1 and score version 1.
 
 Everything here is an estimate for wellness and not a medical result. No constant has been checked against a sleep lab yet. The [replay tool](#comparing-with-a-reference) exists to do that.
 
@@ -63,6 +63,31 @@ When the user allows it, the app looks for a night that was not tracked. It read
 - A use of up to 5 minutes with an hour of quiet on both sides counts as awake time within the period.
 
 A phone in another room looks the same as sleep. The app therefore saves nothing until the user accepts, and the night has no stages.
+
+## Sounds
+
+Listening is off until the user turns it on. The microphone is then read in windows of 0.975 seconds. Each one is judged on the phone and replaced by the next. No sound is saved or sent.
+
+1. **Level** is the average power in dB below the loudest sound the microphone can report. An epoch keeps the average and the highest window, and is unknown with less than half of its windows. Microphones are not calibrated, so the graph shows dB above the quietest epoch of the same night.
+2. **Background** is the level that 80% of the last 5 minutes exceed. A window less than 6 dB above it is not judged, which keeps a fan, rain and silence from using the battery.
+3. The [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) model scores 521 classes. The highest of these that reaches its threshold wins: speech and whispering 0.5, snoring 0.3, coughing and clearing the throat 0.3. Anything else is noise when it is 20 dB above the background.
+4. **Events** join windows of the same kind. Snoring may pause for 10 seconds, the others for 5. Snoring needs 3 windows and talking 2.
+5. **Snoring time** is the length of the snoring events with the breaths in between, and its share divides by the time the microphone ran.
+
+Time in which the phone itself plays a lullaby or an alarm, or in which another app has the microphone, is unknown. A partner, a pet or a television sounds the same as the user. Sounds have no influence on the stages or the score.
+
+The model was tried on a few recordings and not on a night:
+
+| Recording | Result |
+| --- | --- |
+| 2 recordings of snoring | Recognized in both, and the shorter one of 1.5 seconds is too short for an event |
+| 3 voices that say or imitate snoring | Talking in 2, nothing in 1 |
+| 8 single coughs, most of them acted for games | 3 found |
+| 400 single spoken words | 95% found |
+| 6 minutes of dishes, a tap, an exercise bike and steady noise | Nothing |
+| 1 minute of imitated miaowing | One second taken for snoring, too short for an event |
+
+How often it is wrong in a night at home is not known yet.
 
 ## Totals
 
