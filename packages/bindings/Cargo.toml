@@ -1,6 +1,6 @@
 [package]
 name = "morpheus-bindings"
-description = "Kotlin bindings of the sleep rules for the Android apps"
+description = "Kotlin bindings of the shared code for the Android apps"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,7 +19,9 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
+morpheus-client = { workspace = true }
 morpheus-domain = { workspace = true, features = ["uniffi"] }
+morpheus-records = { workspace = true, features = ["uniffi"] }
 uniffi = { workspace = true }
 
 [lints]

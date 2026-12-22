@@ -30,6 +30,15 @@ pub(crate) fn check_moment(at_ms: i64, field: &'static str) -> Result<(), Invali
     require(MOMENTS.contains(&at_ms), field, "is not a usable time")
 }
 
+/// Lists that are sets have one order, so that equal records have equal text.
+pub(crate) fn check_order<T: Ord>(entries: &[T], field: &'static str) -> Result<(), Invalid> {
+    require(
+        entries.is_sorted_by(|one, next| one < next),
+        field,
+        "is not in order, or has an entry twice",
+    )
+}
+
 pub(crate) fn check_text(text: &str, longest: usize, field: &'static str) -> Result<(), Invalid> {
     // PostgreSQL cannot store the null character.
     require(!text.contains('\0'), field, "has a null character")?;

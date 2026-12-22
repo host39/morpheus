@@ -1520,9 +1520,11 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff 1.1.1",
+ "morpheus-client",
  "morpheus-contracts",
  "morpheus-core",
  "morpheus-database",
+ "morpheus-domain",
  "morpheus-logger",
  "morpheus-middleware",
  "morpheus-records",
@@ -1544,8 +1546,25 @@ dependencies = [
 name = "morpheus-bindings"
 version = "0.1.0"
 dependencies = [
+ "morpheus-client",
  "morpheus-domain",
+ "morpheus-records",
  "uniffi",
+]
+
+[[package]]
+name = "morpheus-client"
+version = "0.1.0"
+dependencies = [
+ "morpheus-domain",
+ "morpheus-records",
+ "rsauth",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror",
+ "uniffi",
+ "uuid",
 ]
 
 [[package]]
@@ -1637,6 +1656,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "uniffi",
  "uuid",
 ]
 

@@ -1,25 +1,21 @@
-use std::collections::BTreeSet;
-
-use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::limits::{Invalid, check_moment, check_text, require};
+use crate::limits::{Invalid, check_moment, check_order, check_text, require};
 
 /// The schedule of one alarm. The phone rings on its own, without asking a server.
 ///
-/// A sound that the user picked from the files of the phone stays on that phone.
+/// Whether it is on, which day it skips and a sound from the files of the phone stay on that phone.
+/// Another device can therefore never turn an alarm off, and two phones ring only if both should.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Alarm {
     /// Local time in minutes since midnight, wherever the phone is.
     pub minute_of_day: u16,
-    /// Empty for an alarm that rings once.
-    pub days: BTreeSet<Weekday>,
+    /// From Monday on. Empty for an alarm that rings once.
+    pub days: Vec<Weekday>,
     pub label: String,
-    pub enabled: bool,
-    /// The one day on which a repeating alarm stays silent.
-    pub skipped_day: Option<Date>,
     /// How long before the time light sleep may start the alarm. Zero turns that off.
     pub smart_minutes: u16,
     pub snooze_minutes: u16,
@@ -38,6 +34,7 @@ pub struct Alarm {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Weekday {
     Monday,
     Tuesday,
@@ -50,6 +47,7 @@ pub enum Weekday {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ChallengeUse {
     Never,
     Snooze,
@@ -59,6 +57,7 @@ pub enum ChallengeUse {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Challenge {
     Arithmetic,
     Memory,
@@ -67,6 +66,7 @@ pub enum Challenge {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Difficulty {
     Easy,
     Medium,
@@ -80,6 +80,7 @@ impl Alarm {
             "minuteOfDay",
             "is not a time of day",
         )?;
+        check_order(&self.days, "days")?;
         check_text(&self.label, 1_000, "label")?;
         // The longest QR code holds 7089 characters.
         check_text(self.barcode.as_deref().unwrap_or(""), 7_089, "barcode")
@@ -89,6 +90,7 @@ impl Alarm {
 /// One time that an alarm went off, stored once it is over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Ring {
     pub alarm_id: Uuid,
     pub scheduled_at_ms: i64,
@@ -103,6 +105,7 @@ pub struct Ring {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Outcome {
     Dismissed,
     /// The user stopped it without the challenge.

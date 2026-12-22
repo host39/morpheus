@@ -1,0 +1,232 @@
+//! Accounts of the server, which come from RSAuth. A password never leaves the phone.
+
+use rsauth::base64url::{decode, encode};
+use rsauth::opaque::{self, Login, Registration};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::error::ClientError;
+use crate::server::{Method, Request, Server, call, send};
+
+/// What the sign-in screen has to know about a server.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
+pub struct Welcome {
+    /// Nobody has an account yet. The first one needs the setup token of the server.
+    pub needs_setup: bool,
+    pub registration: SignUps,
+    /// Ways to sign in. The app knows `password`.
+    pub methods: Vec<String>,
+}
+
+/// Who may create an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "lowercase")]
+pub enum SignUps {
+    Off,
+    /// An administrator approves each account.
+    Pending,
+    Open,
+}
+
+/// A device that is signed in.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Session {
+    /// Secret.
+    pub token: String,
+    pub user_id: Uuid,
+    pub username: String,
+}
+
+#[derive(Deserialize)]
+struct Data<T> {
+    data: T,
+}
+
+#[derive(Deserialize)]
+struct SignedIn {
+    token: String,
+    user: User,
+}
+
+#[derive(Deserialize)]
+struct User {
+    id: Uuid,
+    username: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoginStart<'a> {
+    username: &'a str,
+    credential_request: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LoginStarted {
+    login: String,
+    credential_response: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoginFinish {
+    login: String,
+    credential_finalization: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterStart<'a> {
+    username: &'a str,
+    registration_request: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterStarted {
+    registration: String,
+    registration_response: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterFinish<'a> {
+    registration: String,
+    display_name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    setup_token: Option<&'a str>,
+    registration_record: String,
+}
+
+/// Finds out whether a Morpheus server answers, and who can sign in.
+#[uniffi::export]
+pub fn greet(server: &dyn Server) -> Result<Welcome, ClientError> {
+    let Data { data } = call(
+        server,
+        Request {
+            method: Method::Get,
+            path: "/api/auth/setup".to_owned(),
+            token: None,
+            body: Vec::new(),
+        },
+    )?;
+    Ok(data)
+}
+
+/// Takes a second or more, because the password is stretched on the phone.
+#[uniffi::export]
+pub fn sign_in(
+    server: &dyn Server,
+    username: &str,
+    password: &str,
+) -> Result<Session, ClientError> {
+    let (login, request) = Login::start(password).map_err(explain)?;
+    let started: LoginStarted = post(
+        server,
+        "/api/auth/opaque/login/start",
+        &LoginStart {
+            username,
+            credential_request: encode(&request),
+        },
+    )?;
+    let response = decode(&started.credential_response).ok_or(ClientError::NotUnderstood)?;
+    let proof = login.finish(password, &response).map_err(explain)?;
+    let signed_in = post(
+        server,
+        "/api/auth/opaque/login/finish",
+        &LoginFinish {
+            login: started.login,
+            credential_finalization: encode(&proof.finalization),
+        },
+    )?;
+    Ok(to_session(signed_in))
+}
+
+/// Creates an account and signs in. Only the first one of a server needs `setup_token`.
+#[uniffi::export]
+pub fn sign_up(
+    server: &dyn Server,
+    username: &str,
+    password: &str,
+    setup_token: Option<String>,
+) -> Result<Session, ClientError> {
+    let (registration, request) = Registration::start(password).map_err(explain)?;
+    let started: RegisterStarted = post(
+        server,
+        "/api/auth/opaque/register/start",
+        &RegisterStart {
+            username,
+            registration_request: encode(&request),
+        },
+    )?;
+    let response = decode(&started.registration_response).ok_or(ClientError::NotUnderstood)?;
+    let registered = registration.finish(password, &response).map_err(explain)?;
+    let signed_in = post(
+        server,
+        "/api/auth/opaque/register/finish",
+        &RegisterFinish {
+            registration: started.registration,
+            display_name: username,
+            setup_token: setup_token.as_deref(),
+            registration_record: encode(&registered.upload),
+        },
+    )?;
+    Ok(to_session(signed_in))
+}
+
+/// Ends the session on the server. The records on the phone stay.
+#[uniffi::export]
+pub fn sign_out(server: &dyn Server, token: String) -> Result<(), ClientError> {
+    send(
+        server,
+        Request {
+            method: Method::Post,
+            path: "/api/auth/logout".to_owned(),
+            token: Some(token),
+            body: Vec::new(),
+        },
+    )
+    .map(drop)
+}
+
+fn post<T: serde::de::DeserializeOwned>(
+    server: &dyn Server,
+    path: &str,
+    body: &impl Serialize,
+) -> Result<T, ClientError> {
+    let Data { data } = call(
+        server,
+        Request {
+            method: Method::Post,
+            path: path.to_owned(),
+            token: None,
+            body: serde_json::to_vec(body).map_err(|_| ClientError::NotUnderstood)?,
+        },
+    )?;
+    Ok(data)
+}
+
+fn to_session(SignedIn { token, user }: SignedIn) -> Session {
+    Session {
+        token,
+        user_id: user.id,
+        username: user.username,
+    }
+}
+
+fn explain(error: opaque::ClientError) -> ClientError {
+    let (code, reason) = match error {
+        opaque::ClientError::Rejected => (
+            "INVALID_CREDENTIALS",
+            "The username or the password is wrong.".to_owned(),
+        ),
+        opaque::ClientError::Password(error) => ("VALIDATION_ERROR", error.public_message()),
+        _ => return ClientError::NotUnderstood,
+    };
+    ClientError::Refused {
+        code: code.to_owned(),
+        reason,
+    }
+}

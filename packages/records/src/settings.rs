@@ -2,17 +2,18 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::limits::{Invalid, require};
+use crate::limits::{Invalid, check_order, require};
 
 /// Preferences that move with the user to another phone. An account has one of these.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Settings {
     /// Sleep that the user aims for.
     pub goal_minutes: u16,
     /// Graphs of the night view in the order they are shown.
     pub graphs: Vec<Graph>,
-    pub hidden_graphs: BTreeSet<Graph>,
+    pub hidden_graphs: Vec<Graph>,
     pub lullaby: Lullaby,
     /// Looks at phone use for nights that were not tracked.
     pub suggests_nights: bool,
@@ -22,6 +23,7 @@ pub struct Settings {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Graph {
     Hypnogram,
     Phases,
@@ -33,6 +35,7 @@ pub enum Graph {
 /// What plays at bedtime. A file that the user picked instead stays on that phone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Lullaby {
     pub sound: LullabySound,
     pub volume_percent: u8,
@@ -45,6 +48,7 @@ pub struct Lullaby {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum LullabySound {
     RainOnLeaves,
     NightSea,
@@ -66,6 +70,7 @@ impl Settings {
             "graphs",
             "has a graph twice",
         )?;
+        check_order(&self.hidden_graphs, "hiddenGraphs")?;
         require(
             self.lullaby.volume_percent <= 100,
             "lullaby.volumePercent",

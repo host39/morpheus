@@ -1,12 +1,14 @@
-//! What Kotlin sees of the sleep rules. The functions and types of `morpheus-domain` are exported
-//! as they are. Only the recorder needs a wrapper, because Kotlin shares objects between threads.
+//! What Kotlin sees of the shared code. The functions and types of `morpheus-domain`,
+//! `morpheus-records` and `morpheus-client` are exported as they are. Only the recorder needs a wrapper, because Kotlin shares objects between threads.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use morpheus_domain::{FinishedEpochs, MOVEMENT_VERSION, NightEvent, Recorder, SOUND_VERSION};
 
 uniffi::setup_scaffolding!();
+morpheus_client::uniffi_reexport_scaffolding!();
 morpheus_domain::uniffi_reexport_scaffolding!();
+morpheus_records::uniffi_reexport_scaffolding!();
 
 /// Version of the movement formula, stored with every recording.
 #[uniffi::export]

@@ -272,7 +272,12 @@ impl Writer<'_> {
     /// Returns false for a conflict.
     async fn apply_one(&mut self, change: &Change) -> DomainResult<bool> {
         let current = self.load(change.kind, change.id).await?;
-        let revision = match (decide(change, current.as_ref()), current) {
+        let decision = if self.lacks_its_night(change).await? {
+            Decision::Conflict
+        } else {
+            decide(change, current.as_ref())
+        };
+        let revision = match (decision, current) {
             (Decision::Store, _) => self.store(change).await?,
             (_, None) => return Err(sync_failed(sqlx::Error::RowNotFound)),
             (Decision::Keep, Some(current)) => current.revision,
@@ -287,6 +292,15 @@ impl Writer<'_> {
             revision,
         });
         Ok(true)
+    }
+
+    /// Readings of a deleted night would stay forever, because no device shows them.
+    async fn lacks_its_night(&mut self, change: &Change) -> DomainResult<bool> {
+        if change.kind != Kind::Recording || change.body.is_none() {
+            return Ok(false);
+        }
+        let night = self.load(Kind::Night, change.id).await?;
+        Ok(night.is_some_and(|night| night.body.is_none()))
     }
 
     async fn load(&mut self, kind: Kind, id: Uuid) -> DomainResult<Option<Record>> {

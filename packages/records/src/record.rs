@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::{
     alarm::{Alarm, Ring},
     limits::Invalid,
-    night::{Night, Recording},
+    night::{Night, VersionedRecording},
     settings::Settings,
 };
 
@@ -16,6 +16,7 @@ pub const SETTINGS_ID: Uuid = Uuid::nil();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Kind {
     Night,
     /// The sensor readings of the night with the same id.
@@ -65,9 +66,10 @@ impl FromStr for Kind {
 /// The content of a record, written as the plain JSON object of its kind.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Body {
     Night(Night),
-    Recording(Recording),
+    Recording(VersionedRecording),
     Alarm(Alarm),
     Ring(Ring),
     Settings(Settings),
@@ -106,7 +108,8 @@ impl Body {
         }
     }
 
-    fn check(&self) -> Result<(), Invalid> {
+    /// Whether a server and other devices would accept this.
+    pub fn check(&self) -> Result<(), Invalid> {
         match self {
             Self::Night(night) => night.check(),
             Self::Recording(recording) => recording.check(),

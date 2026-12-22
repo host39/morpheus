@@ -22,8 +22,8 @@ use crate::config::AppConfig;
 use crate::helpers::secrets::create_secrets;
 use crate::{AppDependencies, create_app};
 
-const SETUP_TOKEN: &str = "a-long-enough-setup-token";
-const PASSWORD: &str = "correct horse battery";
+pub const SETUP_TOKEN: &str = "a-long-enough-setup-token";
+pub const PASSWORD: &str = "correct horse battery";
 
 /// Local config whose database is unreachable (port 1), so readiness reports `down`.
 pub fn config() -> AppConfig {
