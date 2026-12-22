@@ -1,5 +1,6 @@
 package com.host39.morpheus
 
+import android.Manifest
 import android.graphics.Bitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -13,7 +14,10 @@ object Phone {
         get() = instrumentation.targetContext.applicationContext as MorpheusApplication
 
     fun allowNotifications() =
-        run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        instrumentation.uiAutomation.grantRuntimePermission(
+            app.packageName,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
 
     fun setDarkTheme(dark: Boolean) = run("cmd uimode night ${if (dark) "yes" else "no"}")
 
@@ -31,6 +35,7 @@ object Phone {
 
     private fun run(command: String) {
         val output = instrumentation.uiAutomation.executeShellCommand(command)
-        output.use { FileInputStream(it.fileDescriptor).readBytes() }
+        // The command has ended once its output has.
+        output.use { FileInputStream(it.fileDescriptor).bufferedReader().forEachLine {} }
     }
 }

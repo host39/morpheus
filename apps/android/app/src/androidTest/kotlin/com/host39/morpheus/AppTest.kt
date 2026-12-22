@@ -2,7 +2,7 @@ package com.host39.morpheus
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -45,15 +45,15 @@ class AppTest {
     fun recordsANightFromStartToReport() {
         launch {
             Phone.takeScreenshot("tonight-empty")
-            click("Start Sleep")
+            press("Start Sleep")
             waitFor("Pause")
             Phone.takeScreenshot("tracking")
             Thread.sleep(RECORDING_MS)
-            click("Pause")
+            press("Pause")
             waitFor("Resume")
-            click("Resume")
+            press("Resume")
             waitFor("Pause")
-            click("Stop")
+            press("Stop")
             waitFor("Review And Correct")
 
             assertEquals(null, NightService.state.value)
@@ -68,10 +68,10 @@ class AppTest {
         launch {
             waitFor("Last Night")
             Phone.takeScreenshot("tonight")
-            click("Nights")
+            press("Nights")
             Phone.takeScreenshot("nights")
-            click("Tonight")
-            click("Last Night")
+            press("Tonight")
+            press("Last Night")
             waitFor("Regularity")
             Phone.takeScreenshot("night-score")
 
@@ -97,15 +97,15 @@ class AppTest {
             Phone.takeScreenshot("night-measured")
 
             compose.onNodeWithText("Workout").performScrollTo()
-            click("Workout")
+            press("Workout")
             compose.onNodeWithText("Review And Correct").performScrollTo()
             Phone.takeScreenshot("night-review")
-            click("Review And Correct")
+            press("Review And Correct")
             waitFor("Into Bed")
             Phone.takeScreenshot("correction")
             compose.onNodeWithContentDescription("Into Bed Earlier Or Less").performClick()
             waitFor("Into Bed (Edited)")
-            click("Save")
+            press("Save")
             compose.waitUntil(WAIT_MS) {
                 store.listNights().first().review.correction.intoBedMs == -300_000L
             }
@@ -123,7 +123,7 @@ class AppTest {
         launch {
             waitFor("Last Night")
             Phone.takeScreenshot("light-tonight")
-            click("Last Night")
+            press("Last Night")
             waitFor("Regularity")
             Phone.takeScreenshot("light-night-score")
             compose
@@ -136,8 +136,8 @@ class AppTest {
     @Test
     fun addsANightByHand() {
         launch {
-            click("Nights")
-            click("Add By Hand")
+            press("Nights")
+            press("Add By Hand")
             waitFor("Add Night By Hand")
             Phone.takeScreenshot("by-hand")
             compose.onNodeWithText("Add Night").performClick()
@@ -159,7 +159,7 @@ class AppTest {
         }
     }
 
-    private fun click(text: String) {
+    private fun press(text: String) {
         waitFor(text)
         compose.onNodeWithText(text).performClick()
     }
