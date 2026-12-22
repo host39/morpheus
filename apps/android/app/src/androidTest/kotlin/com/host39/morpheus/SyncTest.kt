@@ -174,7 +174,10 @@ class SyncTest {
     fun keepsChangesWhileTheServerIsAway() {
         library.nights.addSampleNight(daysAgo = 1)
         assertNull(create(createUsername()))
-        assertTrue(sync.synchronize())
+        // The sync that follows a sign-in would put the address back that is changed below.
+        compose.waitUntil(WAIT_MS) {
+            library.account.state.value?.lastSyncMs != null && !sync.state.value.running
+        }
         val account = checkNotNull(library.account.state.value)
 
         // Nothing listens there.
