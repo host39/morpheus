@@ -46,6 +46,18 @@ fun formatWeekday(day: LocalDate): String = day.format(weekdayFormat)
 fun formatMinutesAfterNoon(minutes: Int): String =
     LocalTime.NOON.plusMinutes(minutes.toLong()).format(timeFormat)
 
+/** A full hour, for example "10 PM" or "22:00". */
+fun formatHour(minutesAfterNoon: Int): String {
+    val (digits, period) = splitTime(LocalTime.NOON.plusMinutes(minutesAfterNoon.toLong()))
+    return if (period.isEmpty()) digits else "${digits.removeSuffix(":00")} $period"
+}
+
+/** When an alarm rings, which is a range with a smart window. */
+fun formatRingTime(smartMinutes: Int, at: LocalDateTime): String =
+    if (smartMinutes == 0) formatTime(at)
+    else
+        "${splitTime(at.toLocalTime().minusMinutes(smartMinutes.toLong())).first} To ${formatTime(at)}"
+
 /** For example "7h 12m", or "18m" below one hour. */
 fun formatDuration(seconds: Int): String {
     val minutes = abs(seconds) / 60
@@ -59,6 +71,11 @@ fun formatWait(ms: Long): String {
     return if (hours >= 24) "${hours / 24}d ${hours % 24}h"
     else formatDuration(minutes.toInt() * 60)
 }
+
+fun formatInitial(day: DayOfWeek): String =
+    day.getDisplayName(TextStyle.NARROW, Locale.getDefault())
+
+fun formatDayName(day: DayOfWeek): String = day.getDisplayName(TextStyle.FULL, Locale.getDefault())
 
 /** For example "Mon To Sat", or "Mon, Wed" for days that do not follow each other. */
 fun formatDays(days: Set<DayOfWeek>): String {

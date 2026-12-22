@@ -16,12 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,21 +36,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.host39.morpheus.domain.Correction
-import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.alarm.StoredAlarm
+import com.host39.morpheus.lullaby.Lullaby
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.recording.RecordingState
 import com.host39.morpheus.report.NightSummary
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
+const val PHONE_PLACE =
+    "On the mattress beside your pillow, screen up, uncovered and plugged in. It feels you move " +
+        "through the mattress."
+
 @Composable
 fun TonightScreen(
     latest: NightSummary?,
     preferences: Preferences,
+    nextAlarm: StoredAlarm?,
     onStart: (nap: Boolean) -> Unit,
     onOpen: (NightSummary) -> Unit,
     onPreferences: (Preferences) -> Unit,
+    lullaby: @Composable () -> Unit,
 ) {
     var editingGoal by rememberSaveable { mutableStateOf(false) }
     var startingNap by rememberSaveable { mutableStateOf(false) }
@@ -77,14 +80,15 @@ fun TonightScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ScreenTitle("Tonight", formatDay(LocalDate.now()))
-        Panel {
-            Text("Where To Put The Phone", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "On the mattress beside your pillow, screen up, uncovered and plugged in. It feels " +
-                    "you move through the mattress.",
-            )
+        BedtimeClock(nextAlarm, preferences.goalMinutes)
+        if (latest == null) {
+            Panel {
+                Text("Where To Put The Phone", style = MaterialTheme.typography.titleLarge)
+                Text(PHONE_PLACE)
+            }
         }
         BedtimeCheckPanel()
+        lullaby()
         Panel(onClick = { editingGoal = true }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Sleep Goal")
@@ -119,9 +123,11 @@ private val NightDetail = Color(0xFFB87A3E)
 @Composable
 fun TrackingScreen(
     state: RecordingState,
+    lullaby: Lullaby?,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
+    onStopLullaby: () -> Unit,
 ) {
     var elapsedMs by remember { mutableLongStateOf(state.clock.elapsedMs()) }
     LaunchedEffect(state) {
@@ -147,6 +153,11 @@ fun TrackingScreen(
             Column(Modifier.padding(top = 40.dp)) {
                 SignalRow("Movement", state.hasMotion, state.paused)
                 SignalRow("Light", state.hasLight, state.paused)
+            }
+            if (lullaby != null) {
+                TextButton(onStopLullaby, Modifier.padding(top = 24.dp)) {
+                    Text("Stop ${lullaby.label}", color = NightText)
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
@@ -181,69 +192,5 @@ private fun NightButton(label: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = NightText)
-    }
-}
-
-@Composable
-fun NightsScreen(
-    nights: List<NightSummary>?,
-    onOpen: (NightSummary) -> Unit,
-    onAdd: (startedAtMs: Long, nap: Boolean, correction: Correction) -> Unit,
-) {
-    var adding by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        item {
-            Column(Modifier.padding(top = 20.dp)) {
-                ScreenTitle("Nights", "On This Phone") {
-                    TextButton(onClick = { adding = true }) { Text("Add By Hand") }
-                }
-            }
-        }
-        if (nights != null && nights.isEmpty()) {
-            item {
-                Text(
-                    "Your nights appear here after you track the first one.",
-                    Modifier.padding(vertical = 24.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        items(nights.orEmpty(), key = { it.night.id }) { summary ->
-            NightRow(summary) { onOpen(summary) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-    }
-    if (adding) ManualNightSheet(onAdd) { adding = false }
-}
-
-@Composable
-private fun NightRow(summary: NightSummary, onClick: () -> Unit) {
-    val night = summary.night
-    val statistics = summary.analysis.statistics
-    val start = formatTime(night.localTime(summary.analysis.startMs))
-    val end =
-        formatTime(
-            night.localTime(summary.analysis.startMs + statistics.inBedSeconds.toLong() * 1000),
-        )
-    val kind =
-        listOfNotNull(
-                "Nap".takeIf { night.nap },
-                "By Hand".takeIf { night.source == NightSource.MANUAL },
-            )
-            .joinToString("") { " · $it" }
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(formatDay(night.day))
-            Text("$start To $end$kind", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(
-            formatDuration(statistics.asleepSeconds.toInt()),
-            style = MaterialTheme.typography.titleLarge,
-        )
     }
 }

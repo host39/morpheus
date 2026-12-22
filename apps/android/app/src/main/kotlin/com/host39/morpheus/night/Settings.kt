@@ -2,6 +2,8 @@ package com.host39.morpheus.night
 
 import android.content.Context
 import androidx.core.content.edit
+import com.host39.morpheus.lullaby.Lullaby
+import com.host39.morpheus.lullaby.Sound
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,7 @@ data class Preferences(
     /** Every graph in the order it is shown. */
     val graphs: List<Graph> = Graph.entries,
     val hiddenGraphs: Set<Graph> = emptySet(),
+    val lullaby: Lullaby = Lullaby(),
 )
 
 class Settings(context: Context) {
@@ -32,6 +35,15 @@ class Settings(context: Context) {
             putInt("goal_minutes", preferences.goalMinutes)
             putString("graphs", preferences.graphs.joinToString(",") { it.name })
             putStringSet("hidden_graphs", preferences.hiddenGraphs.map { it.name }.toSet())
+            with(preferences.lullaby) {
+                putString("lullaby_sound", sound.name)
+                putString("lullaby_file", file)
+                putInt("lullaby_volume_percent", volumePercent)
+                putInt("lullaby_minutes", minutes)
+                putInt("lullaby_fade_minutes", fadeMinutes)
+                putBoolean("lullaby_stops_on_sleep", stopsOnSleep)
+                putBoolean("lullaby_plays_tonight", playsTonight)
+            }
         }
         current.value = preferences
     }
@@ -48,6 +60,18 @@ class Settings(context: Context) {
                     .orEmpty()
                     .map(Graph::valueOf)
                     .toSet(),
+            lullaby = loadLullaby(defaults.lullaby),
         )
     }
+
+    private fun loadLullaby(defaults: Lullaby): Lullaby =
+        Lullaby(
+            sound = saved.getString("lullaby_sound", null)?.let(Sound::valueOf) ?: defaults.sound,
+            file = saved.getString("lullaby_file", null),
+            volumePercent = saved.getInt("lullaby_volume_percent", defaults.volumePercent),
+            minutes = saved.getInt("lullaby_minutes", defaults.minutes),
+            fadeMinutes = saved.getInt("lullaby_fade_minutes", defaults.fadeMinutes),
+            stopsOnSleep = saved.getBoolean("lullaby_stops_on_sleep", defaults.stopsOnSleep),
+            playsTonight = saved.getBoolean("lullaby_plays_tonight", defaults.playsTonight),
+        )
 }

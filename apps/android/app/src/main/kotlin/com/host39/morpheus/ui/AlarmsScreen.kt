@@ -94,9 +94,7 @@ private fun NextRingPanel(stored: StoredAlarm) {
     val nextAtMs = stored.nextAtMs ?: return
     val next = localTime(nextAtMs)
     val smart = stored.alarm.smartMinutes
-    val times =
-        if (smart == 0) formatTime(next)
-        else "${formatTime(next.minusMinutes(smart.toLong()))} To ${formatTime(next)}"
+    val times = formatRingTime(smart, next)
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {

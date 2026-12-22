@@ -49,8 +49,6 @@ import com.host39.morpheus.alarm.Ring
 import com.host39.morpheus.alarm.StoredAlarm
 import java.time.DayOfWeek
 import java.time.LocalTime
-import java.time.format.TextStyle
-import java.util.Locale
 
 private val NEW_ALARM = Alarm(time = LocalTime.of(7, 0))
 
@@ -167,9 +165,9 @@ private fun DayRow(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
             DayOfWeek.entries.forEach { day ->
                 val selected = day in days
                 Pill(
-                    day.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                    formatInitial(day),
                     selected,
-                    description = day.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                    description = formatDayName(day),
                     role = Role.Checkbox,
                 ) {
                     onChange(if (selected) days - day else days + day)
@@ -342,13 +340,4 @@ private fun Section(
             content()
         }
     }
-}
-
-@Composable
-private fun Hint(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
 }
