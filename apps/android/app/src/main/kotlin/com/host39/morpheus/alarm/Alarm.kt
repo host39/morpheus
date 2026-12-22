@@ -21,6 +21,8 @@ data class Alarm(
     val snoozeLimit: Int = 2,
     val challengeUse: ChallengeUse = ChallengeUse.NEVER,
     val challenge: ChallengeKind = ChallengeKind.ARITHMETIC,
+    /** Text of the code to scan, or null while none is chosen. */
+    val barcode: String? = null,
     val difficulty: Difficulty = Difficulty.EASY,
     /** Asks this long after the alarm was dismissed whether the user is awake. Zero is never. */
     val checkAfterMinutes: Int = 0,

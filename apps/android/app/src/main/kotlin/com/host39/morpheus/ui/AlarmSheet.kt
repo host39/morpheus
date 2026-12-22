@@ -37,8 +37,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import com.host39.morpheus.alarm.Alarm
@@ -232,6 +230,9 @@ private fun ChallengeSection(alarm: Alarm, onChange: (Alarm) -> Unit) {
         Choice("Task", ChallengeKind.entries, alarm.challenge, ChallengeKind::label) {
             onChange(alarm.copy(challenge = it))
         }
+        if (alarm.challenge == ChallengeKind.BARCODE) {
+            BarcodeSetting(alarm.barcode) { onChange(alarm.copy(barcode = it)) }
+        }
         Choice("Difficulty", Difficulty.entries, alarm.difficulty, Difficulty::label) {
             onChange(alarm.copy(difficulty = it))
         }
@@ -240,14 +241,14 @@ private fun ChallengeSection(alarm: Alarm, onChange: (Alarm) -> Unit) {
             when (alarm.challenge) {
                 ChallengeKind.ARITHMETIC -> "Solve three problems."
                 ChallengeKind.MEMORY -> "Repeat the order in which tiles light up."
+                ChallengeKind.BARCODE ->
+                    "Scan a code away from your bed, such as the one on your toothpaste. " +
+                        "Without the code or the camera you solve three problems."
             } + " An emergency stop is always there.",
         )
     }
     if (practicing) {
-        Dialog(
-            { practicing = false },
-            DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
+        FullScreenDialog({ practicing = false }) {
             ChallengeScreen("Practice", alarm, onSolved = { practicing = false }) {
                 NightLink("End Practice") { practicing = false }
             }

@@ -53,9 +53,24 @@ fun ChallengeScreen(
     onSolved: () -> Unit,
     links: @Composable RowScope.() -> Unit,
 ) {
+    var solvesProblems by rememberSaveable { mutableStateOf(false) }
+    val barcode = alarm.barcode
     when (alarm.challenge) {
         ChallengeKind.ARITHMETIC -> ArithmeticScreen(title, alarm.difficulty, onSolved, links)
         ChallengeKind.MEMORY -> MemoryScreen(title, alarm.difficulty, onSolved, links)
+        ChallengeKind.BARCODE ->
+            // A lost code or a broken camera must not keep the alarm ringing.
+            if (barcode == null || solvesProblems) {
+                ArithmeticScreen(title, alarm.difficulty, onSolved, links)
+            } else {
+                BarcodeScreen(
+                    title,
+                    barcode,
+                    onSolved,
+                    onProblems = { solvesProblems = true },
+                    links,
+                )
+            }
     }
 }
 

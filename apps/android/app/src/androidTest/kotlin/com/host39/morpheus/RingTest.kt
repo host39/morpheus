@@ -151,6 +151,28 @@ class RingTest {
     }
 
     @Test
+    fun offersProblemsWithoutTheCamera() {
+        alarms.save(
+            Alarm(
+                time = LocalTime.of(3, 0),
+                enabled = false,
+                challengeUse = ChallengeUse.DISMISS,
+                challenge = ChallengeKind.BARCODE,
+                barcode = "4006381333931",
+            ),
+        )
+        alarms.test(alarms.state.value.alarms.single().alarm)
+        press("Solve To Dismiss")
+        waitFor("Scan Your Code")
+        takeScreenshot("challenge-barcode")
+        press("Solve Problems Instead")
+        repeat(PROBLEM_COUNT) { solve(it + 1) }
+        compose.waitUntil(WAIT_MS) { currentPhase() == null }
+
+        assertEquals(Outcome.DISMISSED, alarms.listRings(0, Long.MAX_VALUE).single().outcome)
+    }
+
+    @Test
     fun stopsInAnEmergency() {
         alarms.save(
             Alarm(time = LocalTime.of(3, 0), enabled = false, challengeUse = ChallengeUse.BOTH),

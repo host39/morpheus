@@ -20,7 +20,7 @@ The transitions are pure functions in `Ring.kt` and the next time comes from `Al
 ## Rules
 
 - Snoozes count for one ring. A restart, leaving the screen or a volume button gives none back.
-- The challenge is three arithmetic problems, or tiles to tap in the order they lit up. Leaving it keeps the alarm ringing. The emergency stop works without it after a countdown of 10 seconds.
+- The challenge is three arithmetic problems, tiles to tap in the order they lit up, or a barcode or QR code to scan. Whoever cannot scan it solves the problems instead. The code is stored with the alarm, and no camera picture is kept. Leaving it keeps the alarm ringing. The emergency stop works without it after a countdown of 10 seconds.
 - An unanswered awake check rings again under the same challenge with no snoozes, at most twice.
 - A smart window rings early only during tracking ([rule](sleep-rules.md#smart-wake)). The time of the alarm stays scheduled until the early ring is stored.
 - An alarm that is more than 60 minutes late stays silent, for example because the phone was off.
