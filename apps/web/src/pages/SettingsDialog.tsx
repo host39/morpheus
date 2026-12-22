@@ -1,0 +1,116 @@
+import { useEffect, useState } from "react";
+import { type Device, listDevices, revokeDevice } from "#web/api/auth.ts";
+import { send } from "#web/api/client.ts";
+import { formatDuration, formatMoment } from "#web/format.ts";
+import type { AccountDetails } from "#web/generated/AccountDetails.ts";
+import { Dialog } from "#web/parts/Dialog.tsx";
+import { Facts } from "#web/parts/Panel.tsx";
+import { Problem } from "#web/parts/Problem.tsx";
+
+/** The account as this server sees it. Everything about nights and alarms is set on the phone. */
+export function SettingsDialog(props: { account?: AccountDetails; onClose: () => void }) {
+  return (
+    <Dialog title="Settings" onClose={props.onClose}>
+      {props.account && (
+        <Facts
+          facts={[
+            ["Sleep Goal", formatDuration(props.account.goalMinutes * 60)],
+            [
+              "Last Sync",
+              props.account.syncedAtMs === null ? "Never" : formatMoment(props.account.syncedAtMs),
+            ],
+          ]}
+        />
+      )}
+      <p className="hint">
+        This page only shows your nights. Record, edit and delete them on your phone, where you also
+        set the goal and the alarms.
+      </p>
+      <Devices />
+      <Export />
+    </Dialog>
+  );
+}
+
+function Devices() {
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [problem, setProblem] = useState<Error | null>(null);
+  const load = () => listDevices().then(setDevices, setProblem);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loads once
+  useEffect(() => {
+    load();
+  }, []);
+
+  const revoke = (id: string) => {
+    setProblem(null);
+    revokeDevice(id).then(load, setProblem);
+  };
+
+  return (
+    <section>
+      <h3>Signed-In Devices</h3>
+      <ul className="devices">
+        {devices.map((device) => (
+          <li key={device.id}>
+            <span>
+              {device.current ? "This Browser" : describeDevice(device.userAgent)} · Last Used{" "}
+              {formatMoment(Date.parse(device.lastUsedAt))}
+            </span>
+            {device.current ? (
+              <span className="aside">Current</span>
+            ) : (
+              <button type="button" onClick={() => revoke(device.id)}>
+                Revoke
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {problem && <Problem error={problem} />}
+    </section>
+  );
+}
+
+function describeDevice(userAgent: string): string {
+  const phone = /^Dalvik.*Android [^;]+; (.+?)(?: Build\/|\))/.exec(userAgent)?.[1];
+  if (phone) return phone;
+  const browser = /(Firefox|Edg|OPR|Chrome|Safari)\//.exec(userAgent)?.[1];
+  const names: Record<string, string> = { Edg: "Edge", OPR: "Opera" };
+  return browser ? `${names[browser] ?? browser} Browser` : "Unknown Device";
+}
+
+function Export() {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Error | null>(null);
+
+  const download = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await send("/v1/export");
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "morpheus.ndjson";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setProblem(error as Error);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section>
+      <h3>Data</h3>
+      <p className="hint">
+        The export has every night with its readings, your alarms and settings, and your private
+        notes.
+      </p>
+      <button type="button" disabled={busy} onClick={download}>
+        {busy ? "Preparing…" : "Download Everything"}
+      </button>
+      {problem && <Problem error={problem} />}
+    </section>
+  );
+}

@@ -5,11 +5,13 @@ pub mod envelopes;
 pub mod error;
 pub mod health;
 pub mod records;
+pub mod reports;
 
 pub use crate::envelopes::{DetailsResponse, ListResponse};
 pub use crate::error::ErrorResponse;
-pub use crate::health::{HealthResponse, ReadyResponse, RootResponse};
-pub use crate::records::{
-    AcceptedChange, NightDetails, NightSummary, RecordChange, RecordState, SyncRequest,
-    SyncResponse,
+pub use crate::health::{HealthResponse, ReadyResponse};
+pub use crate::records::{AcceptedChange, RecordChange, RecordState, SyncRequest, SyncResponse};
+pub use crate::reports::{
+    AccountDetails, NightDetails, NightEstimate, NightOverview, NightReport, Readings, RingDetails,
+    TrendDetails, Versions,
 };

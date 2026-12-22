@@ -7,8 +7,12 @@ pub mod ports;
 pub mod shared;
 
 pub use crate::domains::records::{
-    Accepted, Cursor, MAX_CHANGES, MAX_DAYS, MAX_PULL, NightDetail, NightEntry, RecordRepository,
-    RecordService, SyncResult,
+    Accepted, Cursor, MAX_CHANGES, MAX_PULL, NightEntry, RecordRepository, RecordService,
+    SyncResult,
+};
+pub use crate::domains::reports::{
+    Account, DEFAULT_GOAL_MINUTES, MAX_FOUND, MAX_LISTED_DAYS, MAX_TREND_DAYS, MeasuredNight,
+    NightDetail, NightOverview, ReportService, Trends,
 };
 pub use crate::ports::logger::LogLevel;
 pub use crate::shared::errors::{BoxError, Context, DomainError, DomainResult};

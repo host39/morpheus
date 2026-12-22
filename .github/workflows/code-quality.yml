@@ -61,6 +61,12 @@ jobs:
       - name: Check dependencies between crates
         run: node scripts/boundaries.mjs
 
+      - name: Check the generated types of the web app
+        run: |
+          make contracts
+          git add --intent-to-add apps/web/src/generated
+          git diff --exit-code apps/web/src/generated
+
       - name: Run tests
         run: cargo test --workspace --locked
 
@@ -68,6 +74,56 @@ jobs:
         run: |
           cp apps/api/.env.sample apps/api/.env.local
           make test-server
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Build
+        run: make web
+
+      - name: Lint, check types and run unit tests
+        working-directory: apps/web
+        run: pnpm check && pnpm test
+
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Start a server with the web app
+        run: |
+          make setup
+          cargo build --locked --package morpheus-api
+          nohup make server >"$RUNNER_TEMP/server.log" 2>&1 &
+          curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors \
+            http://127.0.0.1:3000/health/ready
+
+      - name: Test in Chrome
+        run: make test-web
+
+      - name: Show the log of the server
+        if: failure()
+        run: tail --lines 50 "$RUNNER_TEMP/server.log" || true
 
   image:
     name: Server image

@@ -29,7 +29,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.host39.morpheus.domain.TrendPoint
-import com.host39.morpheus.report.TrendReport
+import com.host39.morpheus.domain.TrendReport
+import java.time.LocalDate
 import kotlin.math.ceil
 
 private val GutterWidth = 60.dp
@@ -60,7 +61,7 @@ fun DayChart(chart: TrendChart, report: TrendReport, goalMinutes: Int) {
     var selected by remember(report) { mutableStateOf<Int?>(null) }
     var asText by rememberSaveable(chart) { mutableStateOf(false) }
     fun describe(day: Int) =
-        "${formatDate(report.firstDay.plusDays(day.toLong()))} · ${describeBars(chart, days[day])}"
+        "${formatDate(LocalDate.ofEpochDay(report.days[day].day))} · ${describeBars(chart, days[day])}"
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -106,8 +107,7 @@ private fun describeLegend(chart: TrendChart, report: TrendReport): String? =
     }
 
 private fun collectBars(chart: TrendChart, report: TrendReport): List<List<Bar>> =
-    List(report.dayCount) { index ->
-        val day = report.firstDay.toEpochDay() + index
+    report.days.map { (day) ->
         val points = report.points.filter { it.day == day }.sortedBy { it.nap }
         when (chart) {
             TrendChart.DURATION -> stackHours(points)
@@ -258,7 +258,7 @@ private fun BarCanvas(
         }
         val labelEvery = if (days.size <= 7) 1 else days.size / 3
         for (index in days.indices step labelEvery) {
-            val day = report.firstDay.plusDays(index.toLong())
+            val day = LocalDate.ofEpochDay(report.days[index].day)
             val text = if (labelEvery == 1) formatWeekday(day) else formatDate(day)
             val label = measurer.measure(text, labelStyle)
             val x = left + dayWidth * (index + 0.5f) - label.size.width / 2

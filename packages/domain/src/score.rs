@@ -21,6 +21,7 @@ const DURATION_WORST: f64 = 0.4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ScorePartKind {
     /// Seconds asleep against the goal.
     Duration,
@@ -57,6 +58,7 @@ impl ScorePartKind {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ScorePart {
     pub kind: ScorePartKind,
     pub weight: u8,
@@ -71,6 +73,7 @@ pub struct ScorePart {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ScoreStatus {
     Scored,
     /// Naps have no goal to be measured against.
@@ -84,6 +87,7 @@ pub enum ScoreStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Score {
     pub version: u32,
     pub status: ScoreStatus,

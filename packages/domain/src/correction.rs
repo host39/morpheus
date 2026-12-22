@@ -12,6 +12,7 @@ const CORRECTION_CONFIDENCE: u8 = 100;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct AwakeEdit {
     pub interval: Interval,
     pub awake: bool,
@@ -22,6 +23,7 @@ pub struct AwakeEdit {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Correction {
     pub into_bed_ms: Option<i64>,
     pub fell_asleep_ms: Option<i64>,

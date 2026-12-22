@@ -20,7 +20,6 @@ A phone can break, get lost or be replaced, and nights should also open in a bro
 ## Left Out for Now
 
 - **End-to-end encryption.** The server reads the nights, because it calculates estimates and will answer an assistant ([#12](https://github.com/host39/morpheus/issues/12)). It is meant to run on hardware the user trusts, with an encrypted disk.
-- **TypeScript types.** The web viewer ([#11](https://github.com/host39/morpheus/issues/11)) brings them.
 
 ## Consequences
 

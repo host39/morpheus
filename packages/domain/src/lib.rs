@@ -10,6 +10,7 @@ mod quiet_period;
 mod recorder;
 mod recording;
 mod regularity;
+mod report;
 mod score;
 mod sleep_wake;
 mod smart_wake;
@@ -28,6 +29,10 @@ pub use recording::{
 };
 pub use regularity::{
     REGULARITY_DAYS, REGULARITY_PAIRS, Regularity, SleepPeriod, calculate_regularity,
+};
+pub use report::{
+    NightReport, StageSpan, TrendDay, TrendReport, TrendWeek, compare_days, list_spans,
+    report_night,
 };
 pub use score::{SCORE_VERSION, Score, ScorePart, ScorePartKind, ScoreStatus, score_night};
 pub use smart_wake::sleeps_lightly;

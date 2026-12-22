@@ -9,6 +9,8 @@ publish.workspace = true
 [features]
 # Derives the Kotlin bindings for `packages/bindings`.
 uniffi = ["dep:uniffi", "morpheus-domain/uniffi"]
+# Derives the types of the web app for `make contracts`.
+typescript = ["morpheus-domain/typescript", "dep:ts-rs"]
 
 [dependencies]
 jiff = { workspace = true }
@@ -16,6 +18,7 @@ morpheus-domain = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+ts-rs = { workspace = true, optional = true }
 uniffi = { workspace = true, optional = true }
 uuid = { workspace = true }
 

@@ -1,5 +1,4 @@
-use morpheus_domain::{NightAnalysis, SoundReport};
-use morpheus_records::{Kind, Night, VersionedRecording};
+use morpheus_records::Kind;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use utoipa::ToSchema;
@@ -63,31 +62,4 @@ pub struct RecordState {
     /// Null for a deleted record.
     #[schema(value_type = Option<Object>)]
     pub body: Option<Box<RawValue>>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct NightSummary {
-    pub id: Uuid,
-    pub revision: i64,
-    /// The evening a night belongs to, or the day of a nap.
-    pub day: String,
-    #[schema(value_type = Object)]
-    pub night: Night,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct NightDetails {
-    #[serde(flatten)]
-    pub summary: NightSummary,
-    /// Sensor readings, or null for a night without them.
-    #[schema(value_type = Option<Object>)]
-    pub recording: Option<VersionedRecording>,
-    /// Estimated stages and totals with the corrections applied. Null only while the recording of
-    /// a tracked night is missing.
-    #[schema(value_type = Option<Object>)]
-    pub analysis: Option<NightAnalysis>,
-    #[schema(value_type = Option<Object>)]
-    pub sounds: Option<SoundReport>,
 }

@@ -1,0 +1,438 @@
+.asleep {
+  --color: var(--asleep);
+}
+
+.awake {
+  --color: var(--awake);
+}
+
+.light {
+  --color: var(--light);
+}
+
+.deep:not(.panel) {
+  --color: var(--deep-sleep);
+}
+
+.rem {
+  --color: var(--rem);
+}
+
+.movement {
+  --color: var(--asleep);
+}
+
+.lux {
+  --color: var(--lux);
+}
+
+.noise {
+  --color: var(--noise);
+}
+
+svg {
+  display: block;
+}
+
+svg .fill {
+  fill: var(--color);
+}
+
+svg .line {
+  fill: none;
+  stroke: var(--color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+svg .base {
+  stroke: var(--line);
+}
+
+svg .ring {
+  fill: var(--text);
+}
+
+svg .event {
+  fill: var(--soft);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.legend li::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--color);
+}
+
+.legend .bed {
+  --color: var(--raised);
+}
+
+.legend .event {
+  --color: var(--soft);
+}
+
+.legend .event::before {
+  width: 8px;
+  border-radius: 50%;
+}
+
+.legend .unknown::before {
+  border: 1px dashed var(--soft);
+}
+
+.legend .outline::before {
+  border: 1.5px solid var(--asleep);
+}
+
+.legend .ring::before {
+  width: 3px;
+  height: 12px;
+  background: var(--text);
+  vertical-align: -2px;
+}
+
+.legend.values b {
+  margin-left: 6px;
+  color: var(--text);
+}
+
+.legend.values span {
+  margin-left: 6px;
+}
+
+/* One row per night. */
+.timeline {
+  display: grid;
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 72px 56px;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.timeline-row.head {
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.timeline-row[aria-pressed="true"] {
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--awake);
+}
+
+button.timeline-row:hover {
+  background: light-dark(#f0eff6, #1d2240);
+}
+
+.timeline .number {
+  text-align: right;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline .clock {
+  position: relative;
+  height: 1.5em;
+}
+
+.clock span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.timeline .legend {
+  margin-top: 14px;
+}
+
+.sleep-bar {
+  position: relative;
+  height: 24px;
+}
+
+.sleep-bar > span {
+  position: absolute;
+  top: 5px;
+  height: 14px;
+}
+
+.sleep-bar .bed {
+  top: 1px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--raised);
+}
+
+.timeline-row[aria-pressed="true"] .bed {
+  background: light-dark(#cfcee0, #3a4168);
+}
+
+.sleep-bar .block {
+  background: var(--color);
+}
+
+.sleep-bar .unknown {
+  border: 1px dashed var(--soft);
+  background: var(--deep);
+}
+
+.sleep-bar [data-outline="true"] {
+  border: 1.5px solid var(--asleep);
+  border-radius: 4px;
+  background: none;
+}
+
+.sleep-bar .ring {
+  top: 0;
+  width: 2px;
+  height: 24px;
+  background: var(--text);
+}
+
+.naps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.naps h3 {
+  width: 100%;
+}
+
+.plain {
+  min-height: 32px;
+  padding: 0 8px;
+  background: none;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.plain[aria-pressed="true"] {
+  background: var(--raised);
+}
+
+/* The graphs of one night. The area with the cursor lies over all of them. */
+.night-charts {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  margin-left: 48px;
+  padding-top: 28px;
+}
+
+.cursor-area {
+  position: absolute;
+  inset: 0 0 28px;
+  z-index: 1;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.hours span {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--soft);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--text);
+}
+
+.cursor b {
+  position: absolute;
+  top: -4px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--canvas);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.chart-row figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  margin-left: -48px;
+  font-size: 0.875rem;
+}
+
+.chart-row figcaption span,
+.chart-row output {
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.chart-row output {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.hypnogram {
+  position: relative;
+}
+
+.levels {
+  position: absolute;
+  right: calc(100% + 8px);
+  color: var(--soft);
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.levels li {
+  height: 30px;
+  line-height: 30px;
+}
+
+.hypnogram .step {
+  stroke: var(--soft);
+  stroke-opacity: 0.6;
+}
+
+.hypnogram .gap {
+  fill: none;
+  stroke: var(--soft);
+  stroke-dasharray: 3 3;
+}
+
+.shares {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+
+.shares span {
+  flex-basis: 0;
+  border-radius: 3px;
+  background: var(--color);
+}
+
+/* One value per day. */
+.card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.card .link {
+  flex: none;
+}
+
+.headline {
+  font: 700 1.875rem / 1.2 var(--heading);
+}
+
+.chart-space {
+  min-height: 96px;
+}
+
+.day-chart {
+  position: relative;
+  overflow: hidden;
+  padding-top: 26px;
+}
+
+.day-chart .none {
+  stroke: var(--soft);
+  stroke-width: 2;
+  stroke-opacity: 0.5;
+}
+
+.day-chart .picked {
+  fill: var(--raised);
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.goal {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px 32px;
+}
+
+.goal h2 {
+  font-size: 1.5rem;
+}
+
+.goal-days {
+  display: flex;
+  gap: 3px;
+}
+
+.goal-days li {
+  flex: 1;
+  height: 34px;
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.goal-days .met {
+  background: var(--asleep);
+}
+
+.goal-days .none {
+  border: 1px dashed var(--soft);
+  background: none;
+}
+
+@media (max-width: 720px) {
+  .goal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .goal-days {
+    gap: 1px;
+  }
+
+  .timeline-row {
+    grid-template-columns: 56px minmax(0, 1fr) 62px;
+    gap: 8px;
+    padding: 0 4px;
+  }
+
+  .timeline-row > :last-child {
+    display: none;
+  }
+}

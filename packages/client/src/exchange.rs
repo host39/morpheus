@@ -180,13 +180,8 @@ fn exchange(
 }
 
 #[derive(Deserialize)]
-struct NightResponse {
-    data: NightDetails,
-}
-
-#[derive(Deserialize)]
-struct NightDetails {
-    recording: Option<VersionedRecording>,
+struct RecordingResponse {
+    data: VersionedRecording,
 }
 
 fn fetch_recordings(
@@ -198,18 +193,17 @@ fn fetch_recordings(
     for id in Snapshot::take(phone)?.find_missing_recordings(state) {
         let request = Request {
             method: Method::Get,
-            path: format!("/api/v1/nights/{id}"),
+            path: format!("/api/v1/recordings/{id}"),
             token: Some(token.to_owned()),
             body: Vec::new(),
         };
-        let night: NightResponse = match call(server, request) {
-            // Deleted since the last answer. The next sync tells.
+        let recording: RecordingResponse = match call(server, request) {
+            // Another phone has not sent it yet, or the night was deleted since the last answer.
             Err(ClientError::Refused { code, .. }) if code == "ENTITY_NOT_FOUND" => continue,
             response => response?,
         };
-        if let Some(recording) = night.data.recording {
-            phone.replace(Kind::Recording, id, None, Some(Body::Recording(recording)))?;
-        }
+        let body = Body::Recording(recording.data);
+        phone.replace(Kind::Recording, id, None, Some(body))?;
     }
     Ok(())
 }

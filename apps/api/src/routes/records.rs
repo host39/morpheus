@@ -8,19 +8,15 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderName, StatusCode};
 use futures_util::stream;
-use jiff::civil::Date;
 use morpheus_contracts::{
-    AcceptedChange, DetailsResponse, ErrorResponse, ListResponse, NightDetails, NightSummary,
-    RecordChange, RecordState, SyncRequest, SyncResponse,
+    AcceptedChange, DetailsResponse, ErrorResponse, RecordChange, RecordState, SyncRequest,
+    SyncResponse,
 };
-use morpheus_core::{
-    BoxError, Cursor, DomainError, DomainResult, MAX_CHANGES, NightEntry, RecordService,
-};
-use morpheus_middleware::{Caller, HttpError, JsonBody, PathParams, QueryParams};
-use morpheus_records::{Body, Change, Kind, ReadError, Record};
-use serde::{Deserialize, Serialize};
+use morpheus_core::{BoxError, Cursor, DomainError, DomainResult, MAX_CHANGES, RecordService};
+use morpheus_middleware::{Caller, HttpError, JsonBody, PathParams};
+use morpheus_records::{Body, Change, Kind, ReadError, Record, VersionedRecording};
+use serde::Serialize;
 use serde_json::value::to_raw_value;
-use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
@@ -34,8 +30,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(sync))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
-        .routes(routes!(list_nights))
-        .routes(routes!(read_night))
+        .routes(routes!(read_recording))
         .routes(routes!(export))
         .routes(routes!(clear))
 }
@@ -146,81 +141,26 @@ fn to_states(records: Vec<Record>) -> DomainResult<Vec<RecordState>> {
         .collect()
 }
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-struct Days {
-    /// First day, for example `2026-12-01`. A night belongs to its evening.
-    #[param(value_type = String)]
-    from: Date,
-    /// Last day, at most 400 days in all.
-    #[param(value_type = String)]
-    to: Date,
-}
-
-/// Nights and naps of a range of days, without sensor readings.
+/// The sensor readings of a night, for a phone that lacks them.
 #[utoipa::path(
     get,
-    path = "/v1/nights",
+    path = "/v1/recordings/{id}",
     tag = "records",
     security(("bearerAuth" = [])),
-    params(Days),
+    params(("id" = Uuid, Path, description = "Id of the night")),
     responses(
-        (status = OK, body = ListResponse<NightSummary>),
-        (status = BAD_REQUEST, body = ErrorResponse),
-        (status = UNAUTHORIZED, body = ErrorResponse),
-    )
-)]
-async fn list_nights(
-    State(state): State<AppState>,
-    caller: Caller,
-    QueryParams(days): QueryParams<Days>,
-) -> Result<Json<ListResponse<NightSummary>>, HttpError> {
-    let nights = state
-        .records
-        .list_nights(caller.user_id, days.from, days.to)
-        .await?;
-    Ok(Json(ListResponse {
-        total: nights.len() as u64,
-        items: nights.into_iter().map(to_summary).collect(),
-    }))
-}
-
-/// One night with its sensor readings and the estimates of the current rules.
-#[utoipa::path(
-    get,
-    path = "/v1/nights/{id}",
-    tag = "records",
-    security(("bearerAuth" = [])),
-    params(("id" = Uuid, Path)),
-    responses(
-        (status = OK, body = DetailsResponse<NightDetails>),
+        (status = OK, description = "`data` is the body of the record", body = DetailsResponse<Object>),
         (status = UNAUTHORIZED, body = ErrorResponse),
         (status = NOT_FOUND, body = ErrorResponse),
     )
 )]
-async fn read_night(
+async fn read_recording(
     State(state): State<AppState>,
     caller: Caller,
     PathParams(id): PathParams<Uuid>,
-) -> Result<Json<DetailsResponse<NightDetails>>, HttpError> {
-    let detail = state.records.find_night(caller.user_id, id).await?;
-    Ok(Json(DetailsResponse {
-        data: NightDetails {
-            summary: to_summary(detail.entry),
-            recording: detail.recording,
-            analysis: detail.analysis,
-            sounds: detail.sounds,
-        },
-    }))
-}
-
-fn to_summary(entry: NightEntry) -> NightSummary {
-    NightSummary {
-        id: entry.id,
-        revision: entry.revision,
-        day: entry.day().to_string(),
-        night: entry.night,
-    }
+) -> Result<Json<DetailsResponse<VersionedRecording>>, HttpError> {
+    let data = state.records.find_recording(caller.user_id, id).await?;
+    Ok(Json(DetailsResponse { data }))
 }
 
 /// Everything in the account as a file. Each line is a change that `/v1/sync` accepts, so an export

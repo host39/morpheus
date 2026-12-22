@@ -9,9 +9,12 @@ publish.workspace = true
 [features]
 # Derives the Kotlin bindings for `packages/bindings`.
 uniffi = ["dep:uniffi"]
+# Derives the types of the web app for `make contracts`.
+typescript = ["dep:ts-rs"]
 
 [dependencies]
 serde = { workspace = true }
+ts-rs = { workspace = true, optional = true }
 uniffi = { workspace = true, optional = true }
 
 [lints]

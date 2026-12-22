@@ -25,9 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.host39.morpheus.domain.Trend
+import com.host39.morpheus.domain.TrendReport
 import com.host39.morpheus.night.Tag
 import com.host39.morpheus.report.NightSummary
-import com.host39.morpheus.report.TrendReport
 import com.host39.morpheus.report.compareNights
 import java.time.LocalDate
 import kotlin.math.abs
@@ -56,7 +56,10 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
         Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle("Trends", "${formatDate(report.firstDay)} To ${formatDate(lastDay)}")
+        ScreenTitle(
+            "Trends",
+            "${formatDate(LocalDate.ofEpochDay(report.firstDay))} To ${formatDate(lastDay)}",
+        )
         Segments(Span.entries, span, Span::label) {
             span = it
             stepsBack = 0

@@ -1,0 +1,137 @@
+/* Colors after docs/brand/colors/palette.css. Graph colors are those of the Android app. */
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#f4f3f8, #0f1220);
+  --surface: light-dark(#ffffff, #181c30);
+  --deep: light-dark(#ffffff, #141831);
+  --raised: light-dark(#e4e3ee, #2a3050);
+  --line: light-dark(#deddea, #2c3150);
+  --text: light-dark(#1b2445, #f1eef6);
+  --soft: light-dark(#565d7a, #a9adc6);
+  --accent: light-dark(#23305e, #f29e8e);
+  --on-accent: light-dark(#ffffff, #0f1220);
+  --accent-text: light-dark(#3a4a8c, #f5b3a6);
+  --ok: light-dark(#3f7350, #8cc0a3);
+  --bad: light-dark(#a8402f, #f5b3a6);
+
+  --awake: light-dark(#d9705f, #e27d6b);
+  --rem: light-dark(#8e4fb0, #a04fb8);
+  --light: light-dark(#5c9bd8, #5fa3e0);
+  --deep-sleep: light-dark(#2f48a8, #4660c8);
+  --asleep: light-dark(#3a4a8c, #7d8dd6);
+  --lux: light-dark(#a8691f, #d59a5a);
+  --noise: light-dark(#2b7f6e, #5fb3a1);
+
+  --heading: "Nunito Variable", system-ui, sans-serif;
+  font:
+    16px / 1.5 "Inter Variable",
+    system-ui,
+    sans-serif;
+  color: var(--text);
+  background: var(--canvas);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  min-width: 320px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--heading);
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--soft);
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--raised);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px 32px 48px;
+}
+
+.hidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.soft {
+  color: var(--soft);
+}
+
+@media (max-width: 720px) {
+  main {
+    padding: 16px 16px 40px;
+  }
+
+  h1 {
+    font-size: 1.625rem;
+  }
+}

@@ -1,5 +1,7 @@
 //! API configuration parsed from environment variables. See `docs/server.md`.
 
+use std::path::PathBuf;
+
 use morpheus_core::{Environment, LogLevel};
 use morpheus_database::{DbConfig, Env, EnvError, EnvParser};
 use morpheus_middleware::origin;
@@ -13,6 +15,8 @@ pub struct AppConfig {
     pub auto_migrate: bool,
     /// Exact origins browsers may call the API from, besides localhost in `local`.
     pub cors_allowed_origins: Vec<String>,
+    /// The built web app (`apps/web/dist`). Without it the server only has its API.
+    pub web_dir: Option<PathBuf>,
     pub db: DbConfig,
 }
 
@@ -35,6 +39,15 @@ impl AppConfig {
             .filter_map(|entry| origin(entry))
             .collect();
 
+        let web_dir = parser.optional("WEB_DIR").map(PathBuf::from);
+        // Found at the start instead of with the first visitor.
+        if web_dir
+            .as_ref()
+            .is_some_and(|dir| !dir.join("index.html").is_file())
+        {
+            parser.reject("WEB_DIR");
+        }
+
         if port == 0 {
             parser.reject("PORT");
         }
@@ -51,6 +64,7 @@ impl AppConfig {
             log_level,
             auto_migrate,
             cors_allowed_origins,
+            web_dir,
             db: DbConfig::parse(env)?,
         })
     }
@@ -119,6 +133,16 @@ mod tests {
         ]))
         .expect_err("invalid");
         assert_eq!(error.fields, vec!["ENVIRONMENT", "PORT", "LOG_LEVEL"]);
+    }
+
+    #[test]
+    fn refuses_a_folder_without_the_web_app() {
+        let error = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "local"),
+            ("WEB_DIR", "/nonexistent"),
+        ]))
+        .expect_err("refused");
+        assert_eq!(error.fields, ["WEB_DIR"]);
     }
 
     #[test]
