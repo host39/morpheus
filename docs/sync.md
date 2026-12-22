@@ -81,6 +81,7 @@ An account can be encrypted end to end. Then only the devices of the user can re
 ### What Encryption Does Not Do
 
 - It does not reach old backups of the server. Those from before it was turned on stay readable.
+- It does not wipe the disk of the server. PostgreSQL drops the plain rows when it cleans up its tables, but traces can stay in its files, its write-ahead log and the snapshots of the disk for longer. An account that is encrypted before its first night never leaves any.
 - It cannot stop a server from deleting records, holding back new ones, or sending an older version of one as if it were new. A record proves that a device with the key wrote it, but not that it is the latest.
 - It cannot stop a server from adding plain records. Devices accept them, because a phone may have sent them before encryption was turned on, and encrypt them.
 - Removing a way to unlock does not take the key from someone who already used it. Replacing the key does, for everything that is sent from then on.
