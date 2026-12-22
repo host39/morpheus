@@ -2,6 +2,7 @@ package com.host39.morpheus
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -18,6 +19,9 @@ import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
 import com.host39.morpheus.recording.NightService
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,6 +33,8 @@ import org.junit.runner.RunWith
 private const val WAIT_MS = 10_000L
 /** Longer than one epoch. */
 private const val RECORDING_MS = 40_000L
+/** How the date picker names a day to a screen reader. */
+private val PICKER_DAY = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US)
 
 @RunWith(AndroidJUnit4::class)
 class AppTest {
@@ -189,10 +195,11 @@ class AppTest {
 
     @Test
     fun comparesNights() {
-        for (day in 1L..12L) {
-            if (day == 4L) continue
-            store.addSampleNight(day, startMinute = (day * 17 % 45).toInt())
-        }
+        val ids =
+            (1L..12L)
+                .filter { it != 4L }
+                .associateWith { store.addSampleNight(it, startMinute = (it * 17 % 45).toInt()) }
+        val shown = ids.getValue(7)
         val tagged = store.listNights()[2]
         store.saveReview(tagged.id, Review(tags = setOf(Tag.ALCOHOL)))
         launch {
@@ -219,6 +226,28 @@ class AppTest {
                 .onNodeWithContentDescription("Efficiency for", substring = true)
                 .performScrollTo()
             takeScreenshot("trends-month")
+
+            compose.onNodeWithText("Week").performScrollTo()
+            press("Week")
+            press("Custom")
+            waitFor("Custom Range")
+            takeScreenshot("trends-range")
+            // Picked as the first and the last day.
+            val weekAgo = LocalDate.now().minusDays(7).format(PICKER_DAY)
+            repeat(2) {
+                compose
+                    .onNode(hasText(weekAgo, substring = true) and hasClickAction())
+                    .performClick()
+            }
+            press("Show")
+            waitFor("Averages of 1 Night")
+
+            // This night began at 23:29, and a correction changes what is shown.
+            waitFor(":29", substring = true)
+            val picked = store.listNights().first { it.id == shown }
+            val earlier = picked.review.correction.copy(intoBedMs = -9 * 60_000L)
+            store.saveReview(shown, picked.review.copy(correction = earlier))
+            waitFor(":20", substring = true)
         }
     }
 

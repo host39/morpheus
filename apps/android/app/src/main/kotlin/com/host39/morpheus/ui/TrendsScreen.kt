@@ -8,9 +8,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,26 +35,33 @@ import com.host39.morpheus.night.Tag
 import com.host39.morpheus.report.NightSummary
 import com.host39.morpheus.report.compareNights
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private enum class Span(val label: String, val days: Int) {
+private enum class Span(val label: String, val days: Int?) {
     WEEK("Week", 7),
     MONTH("30 Days", 30),
     QUARTER("90 Days", 90),
+    CUSTOM("Custom", null),
 }
+
+/** More days leave no room for a bar on a phone. */
+private const val MAX_DAYS = 200
 
 @Composable
 fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
-    var span by rememberSaveable { mutableStateOf(Span.WEEK) }
-    var stepsBack by rememberSaveable { mutableIntStateOf(0) }
-    var tag by rememberSaveable { mutableStateOf<Tag?>(null) }
     // The night that ends today belongs to yesterday, so the newest period ends there.
     val lastNight = remember { LocalDate.now().minusDays(1) }
-    val lastDay = lastNight.minusDays(stepsBack.toLong() * span.days)
+    var span by rememberSaveable { mutableStateOf(Span.WEEK) }
+    var dayCount by rememberSaveable { mutableIntStateOf(7) }
+    var lastDay by rememberSaveable { mutableStateOf(lastNight) }
+    var picking by remember { mutableStateOf(false) }
+    var tag by rememberSaveable { mutableStateOf<Tag?>(null) }
     val report =
-        remember(nights, lastDay, span, tag, goalMinutes) {
-            compareNights(nights, lastDay, span.days, tag, goalMinutes)
+        remember(nights, lastDay, dayCount, tag, goalMinutes) {
+            compareNights(nights, lastDay, dayCount, tag, goalMinutes)
         }
 
     Column(
@@ -61,13 +73,25 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
             "${formatDate(LocalDate.ofEpochDay(report.firstDay))} To ${formatDate(lastDay)}",
         )
         Segments(Span.entries, span, Span::label) {
-            span = it
-            stepsBack = 0
+            if (it.days == null) {
+                picking = true
+            } else {
+                span = it
+                dayCount = it.days
+                lastDay = lastNight
+            }
         }
         TagFilter(nights, tag) { tag = it }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = { stepsBack++ }) { Text("Earlier") }
-            TextButton(onClick = { stepsBack-- }, enabled = stepsBack > 0) { Text("Later") }
+            TextButton(onClick = { lastDay = lastDay.minusDays(dayCount.toLong()) }) {
+                Text("Earlier")
+            }
+            TextButton(
+                onClick = { lastDay = minOf(lastDay.plusDays(dayCount.toLong()), lastNight) },
+                enabled = lastDay < lastNight,
+            ) {
+                Text("Later")
+            }
         }
         if (report.trend.nights == 0u) {
             Text(
@@ -80,7 +104,83 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
             TrendChart.entries.forEach { DayChart(it, report, goalMinutes) }
         }
     }
+    if (picking) {
+        RangeDialog(
+            first = LocalDate.ofEpochDay(report.firstDay),
+            last = lastDay,
+            newest = lastNight,
+            onPick = { first, last ->
+                span = Span.CUSTOM
+                dayCount = countDays(first, last)
+                lastDay = last
+            },
+            onClose = { picking = false },
+        )
+    }
 }
+
+private fun countDays(first: LocalDate, last: LocalDate): Int =
+    ChronoUnit.DAYS.between(first, last).toInt() + 1
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RangeDialog(
+    first: LocalDate,
+    last: LocalDate,
+    newest: LocalDate,
+    onPick: (LocalDate, LocalDate) -> Unit,
+    onClose: () -> Unit,
+) {
+    val state =
+        rememberDateRangePickerState(
+            initialSelectedStartDateMillis = toPickerMs(first),
+            initialSelectedEndDateMillis = toPickerMs(last),
+            selectableDates =
+                remember(newest) {
+                    object : SelectableDates {
+                        override fun isSelectableDate(utcTimeMillis: Long) =
+                            utcTimeMillis <= toPickerMs(newest)
+
+                        override fun isSelectableYear(year: Int) = year <= newest.year
+                    }
+                },
+        )
+    val from = state.selectedStartDateMillis?.let(::toPickedDay)
+    val to = state.selectedEndDateMillis?.let(::toPickedDay)
+    val tooLong = from != null && to != null && countDays(from, to) > MAX_DAYS
+    DatePickerDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (from != null && to != null) onPick(from, to)
+                    onClose()
+                },
+                enabled = from != null && to != null && !tooLong,
+            ) {
+                Text("Show")
+            }
+        },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+    ) {
+        DateRangePicker(
+            state,
+            Modifier.weight(1f),
+            title = {
+                Text(
+                    if (tooLong) "Pick At Most $MAX_DAYS Days" else "Custom Range",
+                    Modifier.padding(start = 24.dp, top = 16.dp, end = 12.dp),
+                )
+            },
+        )
+    }
+}
+
+/** The picker counts a day as the milliseconds of its start in UTC. */
+private fun toPickerMs(day: LocalDate): Long = TimeUnit.DAYS.toMillis(day.toEpochDay())
+
+private fun toPickedDay(ms: Long): LocalDate =
+    LocalDate.ofEpochDay(TimeUnit.MILLISECONDS.toDays(ms))
 
 /** Offers the tags that the user has given to any night. */
 @Composable
