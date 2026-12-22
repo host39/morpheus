@@ -1,5 +1,6 @@
 /** How values look. Every moment is shown in the time zone of the bedroom. */
 
+import type { WayKind } from "#web/api/vault.ts";
 import { toDayNumber } from "#web/days.ts";
 import type { Night } from "#web/generated/Night.ts";
 import type { Stage } from "#web/generated/Stage.ts";
@@ -149,6 +150,13 @@ export const STAGE_LABELS: Record<Stage, string> = {
   deep: "Deep",
   rem: "REM",
   unknown: "No Readings",
+};
+
+export const WAY_LABELS: Record<WayKind, string> = {
+  password: "Sign-In Password",
+  passphrase: "Passphrase",
+  recovery_key: "Recovery Key",
+  security_key: "Security Key",
 };
 
 /** Every tag in the order of the phone. */

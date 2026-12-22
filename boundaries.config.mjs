@@ -12,6 +12,9 @@ const SERVER = [
   "morpheus-middleware",
 ];
 
+/** What the browser calculates with for an encrypted account. */
+const SHARED = ["morpheus-contracts", "morpheus-core"];
+
 /** @type {{ forbidden: { name: string, severity: "error" | "warn", comment: string, from: string, to: string[] }[] }} */
 export default {
   forbidden: [
@@ -37,6 +40,25 @@ export default {
       from: "morpheus-client",
       // The client side of a password sign-in comes from rsauth.
       to: [...FRAMEWORKS.filter((name) => name !== "rsauth"), ...SERVER],
+    },
+    {
+      name: "presenter-is-pure",
+      severity: "error",
+      comment: "packages/presenter is shared by the server and the browser: no IO",
+      from: "morpheus-presenter",
+      to: [...FRAMEWORKS, ...SERVER.filter((name) => !SHARED.includes(name)), "morpheus-client"],
+    },
+    {
+      name: "viewer-runs-in-a-browser",
+      severity: "error",
+      comment: "packages/viewer has the reports of the server but none of its IO",
+      from: "morpheus-viewer",
+      // The client side of encryption comes from rsauth.
+      to: [
+        ...FRAMEWORKS.filter((name) => name !== "rsauth"),
+        ...SERVER.filter((name) => !SHARED.includes(name)),
+        "morpheus-client",
+      ],
     },
     {
       name: "core-no-infrastructure",

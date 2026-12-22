@@ -5,10 +5,10 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
+import { launch, SERVER, signIn } from "#tests/app.ts";
 import { PASSWORD, signUp, uploadNights } from "#tests/demo.ts";
 
-const SERVER = process.env.SERVER_URL ?? "http://localhost:3000";
 const username = `web_${Date.now()}`;
 
 let browser: Browser;
@@ -20,26 +20,14 @@ let signedIn: Awaited<ReturnType<BrowserContext["storageState"]>>;
 before(async () => {
   token = await signUp(SERVER, username);
   ({ newest } = await uploadNights(SERVER, token, 20));
-  browser = await chromium.launch(
-    process.env.CHROMIUM_PATH
-      ? { executablePath: process.env.CHROMIUM_PATH }
-      : { channel: "chrome" },
-  );
+  browser = await launch();
   const page = await browser.newPage({ baseURL: SERVER });
-  await signIn(page);
+  await signIn(page, username);
   signedIn = await page.context().storageState();
   await page.close();
 });
 
 after(() => browser?.close());
-
-async function signIn(page: Page) {
-  await page.goto("/");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign In" }).click();
-  await page.locator("nav").waitFor();
-}
 
 /** Opens a page of the app, signed in. Any error in the browser fails the test. */
 async function open(path: string, width: number, run: (page: Page) => Promise<void>) {
@@ -218,7 +206,7 @@ test("signing out in one tab signs out the other", () =>
   open("/nights", 1440, async (page) => {
     // The other tests still need the first session.
     await page.evaluate(() => localStorage.clear());
-    await signIn(page);
+    await signIn(page, username);
     const other = await page.context().newPage();
     await other.goto("/trends");
     await other.locator(".card").first().waitFor();

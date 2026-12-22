@@ -530,6 +530,7 @@ tr:last-child td {
 }
 
 .sign-in {
+  grid-template-columns: auto;
   place-content: center;
   min-height: 100dvh;
 }

@@ -48,6 +48,7 @@ uuid = { workspace = true }
 [dev-dependencies]
 http-body-util = { workspace = true }
 morpheus-client = { workspace = true }
+morpheus-viewer = { workspace = true }
 rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres", "testing", "vault-os"] }
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 

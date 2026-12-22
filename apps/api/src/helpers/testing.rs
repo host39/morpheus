@@ -228,14 +228,18 @@ impl Device {
 
     /// Turns encryption on as a phone does. The account has nothing stored yet.
     pub async fn encrypt(&self) -> Keys {
+        self.encrypt_with(&RecoveryKey::generate(&mut OsRandom))
+            .await
+    }
+
+    pub async fn encrypt_with(&self, recovery_key: &RecoveryKey) -> Keys {
         let keys = Keys::generate(&mut OsRandom);
-        let recovery_key = RecoveryKey::generate(&mut OsRandom);
         let slot = keys
             .recovery(
                 &mut OsRandom,
                 &new_id(&mut OsRandom),
                 "Recovery Key",
-                &recovery_key,
+                recovery_key,
             )
             .expect("wrapped");
         let vault = keys.create(vec![slot], 1).expect("sealed");

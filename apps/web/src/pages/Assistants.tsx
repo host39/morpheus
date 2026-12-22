@@ -5,6 +5,7 @@ import {
   listAccessTokens,
   revokeAccessToken,
 } from "#web/api/auth.ts";
+import { getVault } from "#web/api/vault.ts";
 import { formatDate, formatMoment } from "#web/format.ts";
 import { Problem } from "#web/parts/Problem.tsx";
 
@@ -45,6 +46,8 @@ export function Assistants() {
       <p className="hint">
         An assistant with an access token can read your nights, trends and alarms, but not your
         private notes. It cannot change anything.
+        {getVault().lock === "open" &&
+          " While your account is encrypted, the server has nothing that it could tell an assistant."}
       </p>
       <ul className="devices">
         {tokens.map((token) => (

@@ -1624,6 +1624,7 @@ dependencies = [
  "morpheus-middleware",
  "morpheus-presenter",
  "morpheus-records",
+ "morpheus-viewer",
  "rmcp",
  "rsauth",
  "rustls",
@@ -1783,6 +1784,28 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "morpheus-viewer"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "getrandom 0.4.4",
+ "jiff 1.1.1",
+ "js-sys",
+ "morpheus-contracts",
+ "morpheus-core",
+ "morpheus-domain",
+ "morpheus-presenter",
+ "morpheus-records",
+ "rsauth",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "uuid",
+ "wasm-bindgen",
 ]
 
 [[package]]

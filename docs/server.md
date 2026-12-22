@@ -45,7 +45,7 @@ A server that only your home network or VPN can reach is safer still.
 Open Settings in the app with the gear on the Tonight screen, choose Connect To A Server and type its address. The first person there creates the first account.
 
 - **First account.** It needs the `AUTH_SETUP_TOKEN` and becomes the administrator.
-- **More accounts.** `AUTH_REGISTRATION` is `off`, `pending` (an administrator approves each) or `open`. Accounts never see each other's records, and an administrator does not see them in the app either. Whoever runs the server can read its database.
+- **More accounts.** `AUTH_REGISTRATION` is `off`, `pending` (an administrator approves each) or `open`. Accounts never see each other's records, and an administrator does not see them in the app either. Whoever runs the server can read its database, unless an account is [encrypted](#end-to-end-encryption).
 - **Your identity provider.** Add `oidc` to `AUTH_METHODS` and set the `AUTH_OIDC_*` values to sign in through Authelia or another OpenID Connect provider. The app does not know this yet and needs `password` as well.
 - **Lost phone.** Every sign-in is a session. `GET /api/auth/sessions` lists yours, `DELETE /api/auth/sessions/{id}` ends one and `POST /api/auth/sessions/revoke-others` ends all but the current one. A phone that is signed out keeps the nights it has.
 
@@ -57,7 +57,20 @@ Open the address of the server and sign in with the account from your phone. The
 
 - Times are those of the bedroom, whatever the clock of the browser says.
 - Synced in the header is when a phone last exchanged its nights.
+- An encrypted account has to be unlocked first, and again after a reload.
 - The browser stores the session and no nights. Signing out, or ending that session from another device, removes them from the screen.
+
+## End-To-End Encryption
+
+Turn it on in the app under Settings, End-To-End Encryption. Your phone then encrypts nights, alarms and settings before it sends them, and the server keeps a copy that it cannot read. It covers the whole account, and it is off until you turn it on.
+
+- **Keep the recovery key.** The app shows it once. If you lose every way to unlock, nobody can open the copy on the server again. The nights on your phone stay.
+- **Ways to unlock.** The password of the account, a passphrase, the recovery key, and security keys or passkeys, which you add in the web viewer under Settings. With the password, signing in is enough. Someone who takes over the server can then try to guess it, so use a strong one or leave this way out.
+- **What changes.** The web viewer asks you to unlock and calculates in the browser. Assistants can no longer read your nights. Other phones have to be unlocked once.
+- **Replace the key** when someone else may know it, or after you lost a phone that was unlocked. Everything is encrypted again, and every other device has to be unlocked again.
+- **What the server still sees** is how many records there are, their kinds and sizes, and when your phone sends them, which can hint at when you woke up. [Sync](sync.md#encryption) has the full list of limits.
+
+Old backups of the server stay as readable as they were.
 
 ## With an Assistant
 
@@ -99,6 +112,7 @@ Method, path, status, time taken, a request id, account ids and how many records
 | `CORS_ALLOWED_ORIGINS` | none | Addresses of web apps on other hosts, separated by commas |
 | `WEB_DIR` | none, set in the image | Folder with the built web viewer. Without it the server only has the API |
 | `AUTO_MIGRATE` | `true` | `false` only checks the tables. Run `server migrate` before each update then |
+| `AUTH_VAULT` | `true` | Whether people can turn on [end-to-end encryption](#end-to-end-encryption). Do not turn it off while an account uses it |
 | `AUTH_ACCESS_TOKENS` | `true` | Whether people can create access tokens for [assistants](assistants.md) |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | set by Compose except the password | The PostgreSQL database |
 | `DB_SSL`, `DB_SSL_ROOT_CERT` | on outside `local` | Encrypts the connection to the database and checks its certificate |

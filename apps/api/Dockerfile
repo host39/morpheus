@@ -1,12 +1,28 @@
 # syntax=docker/dockerfile:1.21@sha256:27f9262d43452075f3c410287a2c43f5ef1bf7ec2bb06e8c9eeb1b8d453087bc
 # Build from the repository root. See docs/server.md.
 
+# The part of the web app that opens encrypted accounts.
+FROM rust:1.100.1-alpine@sha256:68c96a48cf7f805dc474b7f73379b03b79753d9894bf35d2fbdfa5c59b06e8b0 AS wasm
+WORKDIR /app
+COPY Cargo.toml ./
+RUN rustup target add wasm32-unknown-unknown \
+    && cargo install wasm-bindgen-cli --locked --root /tools \
+        --version "$(sed -n 's/^wasm-bindgen = "=\(.*\)"/\1/p' Cargo.toml)"
+COPY Cargo.lock ./
+COPY apps/api/ apps/api/
+COPY packages/ packages/
+COPY scripts/build-viewer.sh scripts/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/target \
+    PATH="/tools/bin:$PATH" sh scripts/build-viewer.sh
+
 FROM node:22.23.1-alpine@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2 AS web
 WORKDIR /app/apps/web
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
 COPY apps/web/ ./
 COPY docs/brand/icons/ /app/docs/brand/icons/
+COPY --from=wasm /app/apps/web/wasm/ wasm/
 RUN pnpm build
 
 # The pinned Rust image brings the C compiler, linker, and CA bundle, so nothing is installed here.

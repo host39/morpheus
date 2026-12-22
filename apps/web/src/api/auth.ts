@@ -2,6 +2,7 @@
 
 import { ApiError, call } from "#web/api/client.ts";
 import { endSession, getSession, startSession } from "#web/api/session.ts";
+import { unlock } from "#web/api/vault.ts";
 
 interface Details<T> {
   data: T;
@@ -9,7 +10,9 @@ interface Details<T> {
 
 interface SignedIn {
   token: string;
-  user: { username: string; displayName: string };
+  user: { id: string; username: string; displayName: string };
+  /** Opens the encryption of an account whose password is a way to unlock it. Never sent. */
+  exportKey: string;
 }
 
 /** One signed-in device of the account. */
@@ -36,16 +39,29 @@ async function openSession(username: string, password: string): Promise<SignedIn
     password,
   });
   if (!login) throw new ApiError(401, "INVALID_CREDENTIALS", "Wrong username or password.");
-  const finished = await call<Details<SignedIn>>("/auth/opaque/login/finish", {
+  const finished = await call<Details<Omit<SignedIn, "exportKey">>>("/auth/opaque/login/finish", {
     method: "POST",
     body: { login: started.data.login, credentialFinalization: login.finishLoginRequest },
   });
-  return finished.data;
+  return { ...finished.data, exportKey: login.exportKey };
 }
 
 export async function signIn(username: string, password: string) {
-  const { token, user } = await openSession(username, password);
-  startSession({ token, username: user.username, displayName: user.displayName });
+  const { token, user, exportKey } = await openSession(username, password);
+  // Otherwise the next page asks for another way to unlock.
+  await unlock("password", exportKey, token).catch(() => undefined);
+  const { id, displayName } = user;
+  startSession({ token, userId: id, username: user.username, displayName });
+}
+
+/** Unlocks with the password, which opens a session just for that. */
+export async function unlockWithPassword(password: string) {
+  const { token, exportKey } = await openSession(getSession().session?.username ?? "", password);
+  try {
+    await unlock("password", exportKey);
+  } finally {
+    await call("/auth/logout", { method: "POST", token });
+  }
 }
 
 export async function signOut() {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { type Device, listDevices, revokeDevice } from "#web/api/auth.ts";
-import { send } from "#web/api/client.ts";
+import { exportRecords } from "#web/api/vault.ts";
 import { formatDuration, formatMoment } from "#web/format.ts";
 import type { AccountDetails } from "#web/generated/AccountDetails.ts";
 import { Assistants } from "#web/pages/Assistants.tsx";
+import { Encryption } from "#web/pages/Encryption.tsx";
 import { Dialog } from "#web/parts/Dialog.tsx";
 import { Facts } from "#web/parts/Panel.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
@@ -27,6 +28,7 @@ export function SettingsDialog(props: { account?: AccountDetails; onClose: () =>
         This page only shows your nights. Record, edit and delete them on your phone, where you also
         set the goal and the alarms.
       </p>
+      <Encryption />
       <Devices />
       <Assistants />
       <Export />
@@ -89,8 +91,7 @@ function Export() {
     setBusy(true);
     setProblem(null);
     try {
-      const response = await send("/v1/export");
-      const url = URL.createObjectURL(await response.blob());
+      const url = URL.createObjectURL(await exportRecords());
       const link = document.createElement("a");
       link.href = url;
       link.download = "morpheus.ndjson";
@@ -107,7 +108,7 @@ function Export() {
       <h3>Data</h3>
       <p className="hint">
         The export has every night with its readings, your alarms and settings, and your private
-        notes.
+        notes. Nothing in it is encrypted.
       </p>
       <button type="button" disabled={busy} onClick={download}>
         {busy ? "Preparing…" : "Download Everything"}

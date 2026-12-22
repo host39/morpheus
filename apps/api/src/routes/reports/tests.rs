@@ -1,11 +1,15 @@
 //! What the web app sees of synced records through the whole app, on a real database.
 
+use std::fmt::Debug;
+
 use axum::http::StatusCode;
 use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
+use morpheus_viewer::Viewer;
+use rsauth::vault::{OsRandom, RecoveryKey};
 use serde_json::{Value, json};
 
-use crate::helpers::fixtures::{ALARM, NAP, NIGHT, change, everything, night, recording};
+use crate::helpers::fixtures::{ALARM, NAP, NIGHT, change, everything, night, recording, seal};
 use crate::helpers::testing::{Device, TestResponse, app, app_on, get};
 
 const DAY_MS: i64 = 24 * 3_600_000;
@@ -21,6 +25,11 @@ fn night_id(position: i64) -> String {
 
 /// Uploads the night of 22 December 2025 and copies of it on the days before.
 async fn upload_nights(phone: &Device, count: i64) {
+    let answer = phone.sync(None, &create_nights(count)).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+}
+
+fn create_nights(count: i64) -> Vec<Value> {
     let mut changes = Vec::new();
     for position in 0..count {
         let id = night_id(position);
@@ -36,8 +45,7 @@ async fn upload_nights(phone: &Device, count: i64) {
         changes.push(change("night", &id, None, night));
         changes.push(change("recording", &id, None, recording()));
     }
-    let answer = phone.sync(None, &changes).await;
-    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    changes
 }
 
 fn ids(response: &TestResponse) -> Vec<&str> {
@@ -246,4 +254,119 @@ async fn the_server_calculates_nothing_for_an_encrypted_account(db: DbPool) {
         assert_eq!(refused.status, StatusCode::CONFLICT, "{uri}");
         assert_eq!(refused.body["code"], "ACCOUNT_ENCRYPTED", "{uri}");
     }
+}
+
+/// What the page of the web app does with a report that the browser calculates.
+async fn calculate<Failure: Debug>(
+    device: &Device,
+    viewer: &mut Viewer,
+    report: impl Fn(&Viewer) -> Result<String, Failure>,
+) -> Value {
+    loop {
+        let mut answer: Value =
+            serde_json::from_str(&report(viewer).expect("an answer")).expect("JSON");
+        let Some(missing) = answer["missing"].as_array() else {
+            return answer["ready"].take();
+        };
+        for id in missing {
+            let id = id.as_str().expect("an id");
+            let found = device.get(&format!("/api/v1/recordings/{id}")).await;
+            let recording = found.status.is_success().then_some(found.text);
+            viewer.add_recording(id, recording).expect("taken");
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
+    migrate::prepare(&db, true).await.expect("migrated");
+    let app = app_on(db).await;
+    let plain = Device::sign_up(&app, "ada").await;
+    let encrypted = Device::sign_up(&app, "eve").await;
+    let recovery_key = RecoveryKey::generate(&mut OsRandom);
+    let keys = encrypted.encrypt_with(&recovery_key).await;
+    let mut changes = everything();
+    changes.extend(create_nights(40));
+    // The phone has not sent this one yet.
+    changes.retain(|change| change["kind"] != "recording" || change["id"] != json!(night_id(3)));
+    let sealed: Vec<Value> = changes
+        .iter()
+        .cloned()
+        .map(|change| seal(change, &keys))
+        .collect();
+    for (device, changes) in [(&plain, &changes), (&encrypted, &sealed)] {
+        let answer = device.sync(None, changes).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    }
+
+    let header = encrypted.get("/api/auth/vault").await.body["data"].to_string();
+    let retired = encrypted.get("/api/auth/vault/retired").await.body["items"].to_string();
+    let mut viewer = Viewer::unlock(&header, &retired, "recovery_key", &recovery_key.format())
+        .expect("unlocked");
+    let page = encrypted.get("/api/v1/records").await;
+    assert_eq!(page.body["more"], json!(false));
+    viewer.add_page(&page.text).expect("read");
+    assert_eq!(viewer.count_unreadable(), 0);
+
+    let days = ("2025-12-01", "2025-12-23");
+    let range = format!("from={}&to={}", days.0, days.1);
+    let account = calculate(&encrypted, &mut viewer, Viewer::describe_account).await;
+    assert_eq!(account["data"]["goalMinutes"], json!(480));
+    assert!(account["data"]["syncedAtMs"].is_i64());
+    let nights = calculate(&encrypted, &mut viewer, |viewer| {
+        viewer.list_nights(days.0, days.1)
+    })
+    .await;
+    let expected = plain.get(&format!("/api/v1/nights?{range}")).await;
+    assert_eq!(expected.body["total"], json!(24));
+    assert_eq!(nights, expected.body);
+    for tag in [None, Some("workout")] {
+        let query = tag.map_or(String::new(), |tag| format!("&tag={tag}"));
+        let tag = tag.map(str::to_owned);
+        let trends = calculate(&encrypted, &mut viewer, |viewer| {
+            viewer.compare_days(days.0, days.1, tag.clone())
+        })
+        .await;
+        assert_eq!(
+            trends,
+            plain
+                .get(&format!("/api/v1/trends?{range}{query}"))
+                .await
+                .body
+        );
+        let found = calculate(&encrypted, &mut viewer, |viewer| {
+            viewer.search_nights("tent, 100%", tag.clone())
+        })
+        .await;
+        let query = format!("text=tent,%20100%25{query}");
+        let expected = plain.get(&format!("/api/v1/nights/search?{query}")).await;
+        assert_eq!(expected.body["total"], json!(20));
+        assert_eq!(found, expected.body);
+    }
+    for id in [NIGHT, NAP, &night_id(3), &night_id(39)] {
+        let night = calculate(&encrypted, &mut viewer, |viewer| viewer.describe_night(id)).await;
+        assert_eq!(
+            night,
+            plain.get(&format!("/api/v1/nights/{id}")).await.body,
+            "{id}"
+        );
+    }
+
+    let export = encrypted.get("/api/v1/export").await.text;
+    let opened: Vec<String> = export
+        .lines()
+        .map(|line| viewer.open_line(line).expect("opened"))
+        .collect();
+    let mut expected: Vec<String> = plain
+        .get("/api/v1/export")
+        .await
+        .text
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let mut opened = opened;
+    opened.sort();
+    expected.sort();
+    assert_eq!(opened, expected);
 }
