@@ -1,4 +1,15 @@
+<!-- markdownlint-disable MD033 MD041 -->
+
+<div align="center">
+
+<img src="docs/brand/logo/svg/morpheus-icon.svg" width="88" height="88" alt="" />
+
 # Morpheus
+
+[![Status](https://img.shields.io/badge/status-in_development-blue)](https://github.com/host39/morpheus/issues)
+[![Code quality](https://github.com/host39/morpheus/actions/workflows/code-quality.yml/badge.svg)](https://github.com/host39/morpheus/actions/workflows/code-quality.yml)
+
+</div>
 
 Sleep tracking with the phone you already have. Morpheus records movement and light through the night, estimates when and how you slept, and shows how it got there. It works offline and without Google Play services.
 
@@ -16,6 +27,8 @@ Morpheus is in development and has no release yet. The [idea](docs/product/idea.
 ## Design
 
 The [Morpheus UI Designs page](https://claude.ai/artifact/UVjPedGBUkFFc52NDRVKpW) covers the web viewer, Android and Wear OS. Version 2 (dark) and Light Mode are the ones to build from. The page is private to its owner, so [#30](https://github.com/host39/morpheus/issues/30) shows every screen with the UI guide.
+
+Logos, icons, colors and usage rules are in [docs/brand](docs/brand/README.md).
 
 ## Development
 
