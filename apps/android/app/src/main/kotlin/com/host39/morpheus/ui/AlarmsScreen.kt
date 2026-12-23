@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -46,7 +45,11 @@ import kotlinx.coroutines.delay
 
 /** [change] runs a change to the alarms in the background. */
 @Composable
-fun AlarmsScreen(state: AlarmState, change: ((Alarms) -> Unit) -> Unit) {
+fun AlarmsScreen(
+    state: AlarmState,
+    menu: @Composable () -> Unit,
+    change: ((Alarms) -> Unit) -> Unit,
+) {
     // Empty for a new alarm.
     var editedId by rememberSaveable { mutableStateOf<String?>(null) }
     val askNotifications =
@@ -65,12 +68,16 @@ fun AlarmsScreen(state: AlarmState, change: ((Alarms) -> Unit) -> Unit) {
         Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle("Alarms", "Ring On This Phone, Even Offline")
+        ScreenTitle("Alarms", "Ring On This Phone, Even Offline", action = menu)
         state.rings
             .filter { it.ring.phase == Phase.SILENT || it.ring.phase == Phase.RESTING }
             .forEach { RingPanel(it, change) }
         state.next?.let { NextRingPanel(it) }
-        BedtimeCheckPanel()
+        BedtimeCheckPanel(
+            state.next,
+            onTest = { alarm -> change { it.test(alarm) } },
+            onlyProblems = true,
+        )
         state.alarms.forEach { stored ->
             AlarmCard(
                 stored,
@@ -103,8 +110,8 @@ private fun NextRingPanel(stored: StoredAlarm) {
         }
     }
     val colors = MaterialTheme.colorScheme
-    Panel(Modifier.border(1.dp, colors.primary, MaterialTheme.shapes.medium)) {
-        Text("Next Ring", color = colors.primary)
+    Panel(urgent = true) {
+        Text("Next Ring", color = colors.tertiary)
         Text(
             "${formatWeekday(next.toLocalDate())}, $times · In ${formatWait(nextAtMs - nowMs)}",
             style = MaterialTheme.typography.titleLarge,
@@ -204,7 +211,8 @@ private fun describeDays(stored: StoredAlarm): String {
     return when {
         alarm.days.isNotEmpty() ->
             formatDays(alarm.days) + skipped?.let { " · Skipping ${formatDate(it)}" }.orEmpty()
-        stored.nextAtMs != null -> "Once, ${formatDay(localTime(stored.nextAtMs).toLocalDate())}"
+        stored.nextAtMs != null ->
+            "Once, ${formatShortDay(localTime(stored.nextAtMs).toLocalDate())}"
         else -> "Once"
     }
 }

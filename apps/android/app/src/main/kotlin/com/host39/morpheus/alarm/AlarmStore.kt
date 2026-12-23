@@ -105,6 +105,10 @@ class AlarmStore(context: Context, name: String?) :
         writableDatabase.delete("rings", "id = ?", arrayOf(id))
     }
 
+    fun deletePastRings() {
+        writableDatabase.delete("rings", "ended_at_ms IS NOT NULL", null)
+    }
+
     fun saveRing(ring: Ring) {
         val values =
             ContentValues().apply {

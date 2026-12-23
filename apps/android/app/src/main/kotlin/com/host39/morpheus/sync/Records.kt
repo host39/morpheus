@@ -134,7 +134,7 @@ fun Preferences.toRecord(): SettingsRecord =
 
 /** Keeps what belongs to this phone from [here]. */
 fun SettingsRecord.toPreferences(here: Preferences): Preferences =
-    Preferences(
+    here.copy(
         goalMinutes = goalMinutes.toInt(),
         graphs = graphs.map { translate(it) },
         hiddenGraphs = hiddenGraphs.map { translate<com.host39.morpheus.night.Graph>(it) }.toSet(),
@@ -150,7 +150,6 @@ fun SettingsRecord.toPreferences(here: Preferences): Preferences =
             ),
         suggestsNights = suggestsNights,
         listens = listens,
-        dismissedNightMs = here.dismissedNightMs,
     )
 
 private inline fun <reified Choice : Enum<Choice>> translate(choice: Enum<*>): Choice =

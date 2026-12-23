@@ -96,7 +96,10 @@ class RingTest {
             press("Tonight")
             waitFor("Bed By")
             takeScreenshot("tonight-alarm")
-            compose.onNodeWithText("Bedtime Check").performScrollTo().performClick()
+            compose
+                .onNodeWithText("Bedtime Check", substring = true)
+                .performScrollTo()
+                .performClick()
             waitFor("Do Not Disturb")
             takeScreenshot("bedtime-check")
         }

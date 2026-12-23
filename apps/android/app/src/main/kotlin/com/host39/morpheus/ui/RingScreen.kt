@@ -6,9 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +60,7 @@ fun RingScreen(
     when (goal) {
         null ->
             if (ring.phase == Phase.ASKING) {
-                AwakeCheckScreen(active, onAwake)
+                AwakeCheckScreen(active, onAwake, onStop)
             } else {
                 val use = alarm.challengeUse
                 RingingScreen(
@@ -75,6 +77,7 @@ fun RingScreen(
             ChallengeScreen(
                 goal?.title.orEmpty(),
                 alarm,
+                rings = true,
                 onSolved = { if (goal == Goal.SNOOZE) onSnooze() else onDismiss() },
             ) {
                 NightLink("Back") { goal = null }
@@ -96,7 +99,7 @@ private fun RingingScreen(
     val (ring, alarm) = active
     val left = ring.snoozesLeft(alarm)
     SkyScreen {
-        Clock()
+        Clock { Sunrise(Modifier.padding(top = 40.dp)) }
         val reason =
             when {
                 ring.checks > 0 -> "No Answer To The Awake Check"
@@ -108,6 +111,7 @@ private fun RingingScreen(
             color = SkyColors.Haze,
         )
         if (alarm.snoozeLimit > 0) {
+            SnoozePips(used = alarm.snoozeLimit - left, alarm.snoozeLimit)
             Text(
                 when (left) {
                     0 -> "No Snoozes Left"
@@ -132,7 +136,7 @@ private fun RingingScreen(
 }
 
 @Composable
-private fun AwakeCheckScreen(active: ActiveRing, onAwake: () -> Unit) {
+private fun AwakeCheckScreen(active: ActiveRing, onAwake: () -> Unit, onStop: () -> Unit) {
     val (ring, alarm) = active
     val nowMs = rememberNow()
     val leftMs = (ring.dueAtMs - nowMs).coerceAtLeast(0)
@@ -174,6 +178,8 @@ private fun AwakeCheckScreen(active: ActiveRing, onAwake: () -> Unit) {
             )
             SkyButton("I'm Awake", filled = true, onClick = onAwake)
         }
+        Box(Modifier.weight(1f))
+        EmergencyStop(onStop)
     }
 }
 
@@ -191,13 +197,25 @@ private fun EmergencyStop(onStop: () -> Unit) {
     }
 }
 
+/** One for each snooze that the alarm allows. */
 @Composable
-private fun Clock() {
+private fun SnoozePips(used: Int, allowed: Int) {
+    Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(allowed) {
+            val color = if (it < used) SkyColors.Dawn else SkyColors.Edge
+            Box(Modifier.size(28.dp, 7.dp).background(color, CircleShape))
+        }
+    }
+}
+
+@Composable
+private fun Clock(picture: @Composable () -> Unit = {}) {
     val now = localTime(rememberNow())
     Text(formatDay(now.toLocalDate()), color = SkyColors.Haze)
+    picture()
     Text(
         splitTime(now.toLocalTime()).first,
-        Modifier.padding(top = 40.dp),
+        Modifier.padding(top = 16.dp),
         color = SkyColors.Cream,
         style = MaterialTheme.typography.displayLarge,
     )

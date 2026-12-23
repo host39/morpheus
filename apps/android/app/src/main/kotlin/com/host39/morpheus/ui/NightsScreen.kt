@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -29,17 +29,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.host39.morpheus.R
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.night.Night
 import com.host39.morpheus.night.Tag
 import com.host39.morpheus.report.NightSummary
+import java.time.LocalDate
+import java.time.YearMonth
 
-private val DayWidth = 92.dp
+private val DayWidth = 88.dp
 private val DurationWidth = 68.dp
 
 @Composable
 fun NightsScreen(
     nights: List<NightSummary>?,
+    /** Says where the nights are kept. */
+    place: String,
+    menu: @Composable () -> Unit,
     onOpen: (NightSummary) -> Unit,
     onAdd: (startedAtMs: Long, nap: Boolean, correction: Correction) -> Unit,
     setting: @Composable () -> Unit,
@@ -59,7 +66,7 @@ fun NightsScreen(
     ) {
         item {
             Column(Modifier.padding(top = 20.dp)) {
-                ScreenTitle("Nights", "On This Phone")
+                ScreenTitle("Nights", place, action = menu)
                 if (!nights.isNullOrEmpty()) {
                     NightFilter(nights, naps, tag) { onlyNaps, onlyTag ->
                         naps = onlyNaps
@@ -69,7 +76,8 @@ fun NightsScreen(
                 if (span != null) {
                     DaySpanAxis(
                         span,
-                        Modifier.fillMaxWidth().padding(start = DayWidth, end = DurationWidth),
+                        Modifier.fillMaxWidth()
+                            .padding(start = DayWidth, top = 12.dp, end = DurationWidth),
                     )
                 }
             }
@@ -85,13 +93,20 @@ fun NightsScreen(
             }
         }
         if (span != null) {
-            items(shown, key = { it.night.id }) { summary ->
+            itemsIndexed(shown, key = { _, it -> it.night.id }) { index, summary ->
+                val month = YearMonth.from(summary.night.day)
+                val before = shown.getOrNull(index - 1)?.night?.day ?: LocalDate.now()
+                if (month != YearMonth.from(before)) GroupTitle(formatMonth(month))
                 NightRow(summary, span) { onOpen(summary) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         item {
-            SecondaryButton("Add Night By Hand", Modifier.padding(vertical = 16.dp)) {
+            SecondaryButton(
+                "Add Night By Hand",
+                Modifier.padding(vertical = 16.dp),
+                icon = R.drawable.ic_add,
+            ) {
                 adding = true
             }
             setting()
@@ -108,6 +123,7 @@ private fun NightFilter(
     onChange: (naps: Boolean, tag: Tag?) -> Unit,
 ) {
     val used = remember(nights) { nights.flatMap { it.night.review.tags }.toSortedSet() }
+    if (used.isEmpty() && nights.none { it.night.nap }) return
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -125,14 +141,6 @@ private fun NightRow(summary: NightSummary, span: DaySpan, onClick: () -> Unit) 
     val startMs = summary.analysis.startMs
     val start = formatTime(night.localTime(startMs))
     val end = formatTime(night.localTime(startMs + statistics.inBedSeconds.toLong() * 1000))
-    val kind =
-        when {
-            night.source == NightSource.MANUAL && night.nap -> "Nap By Hand"
-            night.source == NightSource.MANUAL -> "By Hand"
-            night.source == NightSource.PHONE_USE -> "From Phone Use"
-            night.nap -> "Nap"
-            else -> "Phone Only"
-        }
     Row(
         Modifier.fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
@@ -140,9 +148,12 @@ private fun NightRow(summary: NightSummary, span: DaySpan, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(DayWidth)) {
-            Text("${formatWeekday(night.day)}, ${formatDate(night.day)}")
             Text(
-                kind,
+                "${formatWeekday(night.day)} ${night.day.dayOfMonth}",
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                describeSource(night),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -160,3 +171,12 @@ private fun NightRow(summary: NightSummary, span: DaySpan, onClick: () -> Unit) 
         )
     }
 }
+
+fun describeSource(night: Night): String =
+    when {
+        night.source == NightSource.MANUAL && night.nap -> "Nap By Hand"
+        night.source == NightSource.MANUAL -> "By Hand"
+        night.source == NightSource.PHONE_USE -> "From Phone Use"
+        night.nap -> "Nap"
+        else -> "Phone Only"
+    }

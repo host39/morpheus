@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +26,7 @@ import com.host39.morpheus.client.Encryption
 import com.host39.morpheus.sync.Account
 import com.host39.morpheus.sync.Sync
 import com.host39.morpheus.sync.SyncState
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 @Composable
@@ -42,7 +42,6 @@ fun SettingsScreen(
     val preferences by model.preferences.collectAsStateWithLifecycle()
     var signingIn by rememberSaveable { mutableStateOf(false) }
     var encrypting by rememberSaveable { mutableStateOf(false) }
-    var editingGoal by rememberSaveable { mutableStateOf(false) }
     // Why the last decision did not work.
     var obstacle by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -60,9 +59,7 @@ fun SettingsScreen(
         Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle("Settings", "Works Without A Server Too") {
-            TextButton(onClose) { Text("Close") }
-        }
+        ScreenTitle("Settings", "Works Without A Server Too", onClose)
         state.status?.conflicts.orEmpty().forEach { conflict ->
             ConflictPanel(conflict) { keepsHere ->
                 scope.launch { obstacle = model.decide(conflict, keepsHere) }
@@ -101,11 +98,14 @@ fun SettingsScreen(
         }
 
         GroupTitle("Sleep")
-        Panel(onClick = { editingGoal = true }) {
-            Fact("Sleep Goal", "${formatDuration(preferences.goalMinutes * 60)} Asleep")
-        }
+        SleepPreferences(preferences, model::savePreferences)
+
+        GroupTitle("Look")
+        LookPanel(preferences, model::savePreferences)
+
+        GroupTitle("Your Data")
+        DataPanel(model, hasAccount = current != null)
     }
-    if (editingGoal) GoalSheet(preferences, model::savePreferences) { editingGoal = false }
 }
 
 @Composable
@@ -117,43 +117,61 @@ private fun AccountPanel(
     onSignOut: () -> Unit,
 ) {
     val signedIn = account.token != null
+    val line = MaterialTheme.colorScheme.outlineVariant
     Panel {
         Fact("Server", account.server.removePrefix("https://"))
-        HorizontalDivider()
-        Fact(if (signedIn) "Signed In As" else "Signed Out", account.username)
-        HorizontalDivider()
-        Fact("Last Sync", account.lastSyncMs?.let { formatMoment(localTime(it)) } ?: "Not Yet")
-        HorizontalDivider()
-        val waiting = state.status?.waiting?.toInt()
-        Fact(
-            "Waiting To Upload",
-            when (waiting) {
-                null -> "Unknown"
-                0 -> "Nothing"
-                1 -> "1 Change"
-                else -> "$waiting Changes"
-            },
-        )
-        val unreadable = state.status?.unreadable?.toInt() ?: 0
-        if (unreadable > 0) {
-            HorizontalDivider()
-            Fact("Cannot Be Read On This Phone", "$unreadable")
+        HorizontalDivider(color = line)
+        SettingRow(if (signedIn) "Signed In As" else "Signed Out") {
+            Text(
+                account.username,
+                Modifier.padding(end = 10.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (signedIn) SmallButton("Sign Out", onClick = onSignOut)
         }
-        state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = line)
+        Fact("Last Sync", account.lastSyncMs?.let { formatMoment(localTime(it)) } ?: "Not Yet")
+        HorizontalDivider(color = line)
+        SettingRow("Waiting To Upload") {
+            Text(
+                describeWaiting(state),
+                Modifier.padding(end = 10.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (signedIn) {
-                PrimaryButton(
+                SmallButton(
                     if (state.running) "Syncing" else "Sync Now",
-                    Modifier.weight(1f),
                     enabled = !state.running,
                     onClick = onSync,
                 )
-                SecondaryButton("Sign Out", Modifier.weight(1f), onSignOut)
-            } else {
-                PrimaryButton("Sign In", Modifier.weight(1f), onClick = onSignIn)
             }
         }
+        val unreadable = state.status?.unreadable?.toInt() ?: 0
+        if (unreadable > 0) {
+            HorizontalDivider(color = line)
+            Fact("Cannot Be Read On This Phone", "$unreadable")
+        }
+        state.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (!signedIn) PrimaryButton("Sign In", Modifier.fillMaxWidth(), onClick = onSignIn)
     }
+}
+
+private fun describeWaiting(state: SyncState): String =
+    when (val waiting = state.status?.waiting?.toInt()) {
+        null -> "Unknown"
+        0 -> "Nothing"
+        1 -> "1 Change"
+        else -> "$waiting Changes"
+    }
+
+/** For example "Synced 6:52 AM · Nothing Waiting". */
+fun describeSync(account: Account?, state: SyncState): String {
+    if (account == null) return "On This Phone"
+    if (account.token == null) return "On This Phone · Signed Out"
+    val lastSyncMs = account.lastSyncMs ?: return "Not Synced Yet"
+    val at = localTime(lastSyncMs)
+    val time = if (at.toLocalDate() == LocalDate.now()) formatTime(at) else formatMoment(at)
+    return "Synced $time · ${describeWaiting(state)} Waiting"
 }
 
 @Composable
@@ -163,13 +181,13 @@ private fun ArrivedPanel(count: Int, onReview: () -> Unit, onAccept: () -> Unit)
         Text("$alarms Restored, Turned Off So Two Phones Don't Both Ring")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton("Review Alarms", Modifier.weight(1f), onClick = onReview)
-            SecondaryButton("Leave Them Off", Modifier.weight(1f), onAccept)
+            SecondaryButton("Leave Them Off", Modifier.weight(1f), onClick = onAccept)
         }
     }
 }
 
 @Composable
-private fun Fact(name: String, value: String) {
+fun Fact(name: String, value: String) {
     SettingRow(name) { Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
@@ -192,7 +210,10 @@ fun SyncNotice(model: MorpheusViewModel, onOpen: () -> Unit) {
                 "Sign In Again To Sync"
             else -> return
         }
-    Panel(onClick = onOpen) {
-        SettingRow(text) { Text("Review", color = MaterialTheme.colorScheme.primary) }
-    }
+    LinkPanel(
+        text,
+        urgent = true,
+        sign = { Dot(MaterialTheme.colorScheme.tertiary) },
+        onClick = onOpen,
+    )
 }

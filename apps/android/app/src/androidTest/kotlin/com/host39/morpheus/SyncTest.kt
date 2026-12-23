@@ -89,7 +89,7 @@ class SyncTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor("Start Sleep")
-            compose.onNodeWithContentDescription("Settings").performClick()
+            openSettings()
             waitFor("Connect To A Server")
             takeScreenshot("settings-without-server")
             press("Connect To A Server")
@@ -158,7 +158,7 @@ class SyncTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor("Start Sleep")
-            compose.onNodeWithContentDescription("Settings").performClick()
+            openSettings()
             press("End-To-End Encryption")
             waitFor("Before You Turn It On")
             takeScreenshot("encryption-off")
@@ -221,7 +221,7 @@ class SyncTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor("Start Sleep")
-            compose.onNodeWithContentDescription("Settings").performClick()
+            openSettings()
             waitFor("Locked")
             press("End-To-End Encryption")
             press("Recovery Key")
@@ -300,6 +300,12 @@ class SyncTest {
     private fun takeScreenshot(name: String) {
         compose.waitForIdle()
         Phone.takeScreenshot(name)
+    }
+
+    private fun openSettings() {
+        compose.onNodeWithContentDescription("Menu").performClick()
+        waitFor("Settings")
+        compose.onNodeWithText("Settings").performClick()
     }
 
     private fun fill(field: String, text: String) {

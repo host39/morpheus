@@ -3,16 +3,17 @@ package com.host39.morpheus.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -23,11 +24,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.host39.morpheus.domain.Trend
 import com.host39.morpheus.domain.TrendReport
@@ -36,7 +35,6 @@ import com.host39.morpheus.report.NightSummary
 import com.host39.morpheus.report.compareNights
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -47,17 +45,26 @@ private enum class Span(val label: String, val days: Int?) {
     CUSTOM("Custom", null),
 }
 
+/** What the big number and the chart below it show. */
+private enum class Metric(val label: String, val average: String, val chart: TrendChart) {
+    ASLEEP("Asleep", "Average Asleep", TrendChart.DURATION),
+    BEDTIME("Bedtime", "Average Bedtime", TrendChart.TIMES),
+    WAKE_TIME("Wake Time", "Average Wake Time", TrendChart.TIMES),
+    EFFICIENCY("Efficiency", "Average Efficiency", TrendChart.EFFICIENCY),
+}
+
 /** More days leave no room for a bar on a phone. */
 private const val MAX_DAYS = 200
 
 @Composable
-fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
+fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int, menu: @Composable () -> Unit) {
     // The night that ends today belongs to yesterday, so the newest period ends there.
     val lastNight = remember { LocalDate.now().minusDays(1) }
     var span by rememberSaveable { mutableStateOf(Span.WEEK) }
     var dayCount by rememberSaveable { mutableIntStateOf(7) }
     var lastDay by rememberSaveable { mutableStateOf(lastNight) }
     var picking by remember { mutableStateOf(false) }
+    var metric by rememberSaveable { mutableStateOf(Metric.ASLEEP) }
     var tag by rememberSaveable { mutableStateOf<Tag?>(null) }
     val report =
         remember(nights, lastDay, dayCount, tag, goalMinutes) {
@@ -71,6 +78,7 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
         ScreenTitle(
             "Trends",
             "${formatDate(LocalDate.ofEpochDay(report.firstDay))} To ${formatDate(lastDay)}",
+            action = menu,
         )
         Segments(Span.entries, span, Span::label) {
             if (it.days == null) {
@@ -82,17 +90,6 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
             }
         }
         TagFilter(nights, tag) { tag = it }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = { lastDay = lastDay.minusDays(dayCount.toLong()) }) {
-                Text("Earlier")
-            }
-            TextButton(
-                onClick = { lastDay = minOf(lastDay.plusDays(dayCount.toLong()), lastNight) },
-                enabled = lastDay < lastNight,
-            ) {
-                Text("Later")
-            }
-        }
         if (report.trend.nights == 0u) {
             Text(
                 if (tag == null) "No nights were recorded in these days."
@@ -100,8 +97,23 @@ fun TrendsScreen(nights: List<NightSummary>, goalMinutes: Int) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            AveragePanel(report, filtered = tag != null)
-            TrendChart.entries.forEach { DayChart(it, report, goalMinutes) }
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Metric.entries.forEach {
+                    Pill(it.label, it == metric, description = "Show ${it.label}") { metric = it }
+                }
+            }
+            Average(metric, report, goalMinutes)
+            DayChart(metric.chart, report, goalMinutes)
+            SummaryTiles(report, filtered = tag != null)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            SmallButton("Earlier") { lastDay = lastDay.minusDays(dayCount.toLong()) }
+            SmallButton("Later", enabled = lastDay < lastNight) {
+                lastDay = minOf(lastDay.plusDays(dayCount.toLong()), lastNight)
+            }
         }
     }
     if (picking) {
@@ -135,15 +147,7 @@ private fun RangeDialog(
         rememberDateRangePickerState(
             initialSelectedStartDateMillis = toPickerMs(first),
             initialSelectedEndDateMillis = toPickerMs(last),
-            selectableDates =
-                remember(newest) {
-                    object : SelectableDates {
-                        override fun isSelectableDate(utcTimeMillis: Long) =
-                            utcTimeMillis <= toPickerMs(newest)
-
-                        override fun isSelectableYear(year: Int) = year <= newest.year
-                    }
-                },
+            selectableDates = DaysUntil(newest),
         )
     val from = state.selectedStartDateMillis?.let(::toPickedDay)
     val to = state.selectedEndDateMillis?.let(::toPickedDay)
@@ -176,12 +180,6 @@ private fun RangeDialog(
     }
 }
 
-/** The picker counts a day as the milliseconds of its start in UTC. */
-private fun toPickerMs(day: LocalDate): Long = TimeUnit.DAYS.toMillis(day.toEpochDay())
-
-private fun toPickedDay(ms: Long): LocalDate =
-    LocalDate.ofEpochDay(TimeUnit.MILLISECONDS.toDays(ms))
-
 /** Offers the tags that the user has given to any night. */
 @Composable
 private fun TagFilter(nights: List<NightSummary>, selected: Tag?, onSelect: (Tag?) -> Unit) {
@@ -200,43 +198,78 @@ private fun TagFilter(nights: List<NightSummary>, selected: Tag?, onSelect: (Tag
 }
 
 @Composable
-private fun AveragePanel(report: TrendReport, filtered: Boolean) {
+private fun Average(metric: Metric, report: TrendReport, goalMinutes: Int) {
     val trend = report.trend
     val before = report.before
-    Panel {
-        AverageRow(
-            "Average Sleep",
-            trend.asleepSeconds?.let { formatDuration(it.toInt()) },
-            compare(trend, before, { it.asleepSeconds?.toInt() }, "More", "Less"),
-        )
-        AverageRow(
-            "Into Bed",
-            trend.intoBedMinutes?.let(::formatMinutesAfterNoon),
-            compare(trend, before, { trend -> trend.intoBedMinutes?.let { it * 60 } }),
-        )
-        AverageRow(
-            "Woke Up",
-            trend.wokeUpMinutes?.let(::formatMinutesAfterNoon),
-            compare(trend, before, { trend -> trend.wokeUpMinutes?.let { it * 60 } }),
-        )
-        AverageRow("Efficiency", trend.efficiency?.let(::formatShare), describeShareChange(report))
-        // Both look at days in a row, which a filter tears apart.
-        if (!filtered) {
-            AverageRow(
-                "Sleep Debt",
-                formatDuration(trend.debtSeconds.toInt()),
-                "Naps pay it back",
+    fun seconds(minutes: Int?) = minutes?.let { it * 60 }
+    val value =
+        when (metric) {
+            Metric.ASLEEP -> trend.asleepSeconds?.let { formatDuration(it.toInt()) }
+            Metric.BEDTIME -> trend.intoBedMinutes?.let(::formatMinutesAfterNoon)
+            Metric.WAKE_TIME -> trend.wokeUpMinutes?.let(::formatMinutesAfterNoon)
+            Metric.EFFICIENCY -> trend.efficiency?.let(::formatShare)
+        }
+    val change =
+        when (metric) {
+            Metric.ASLEEP -> compare(trend, before, { it.asleepSeconds?.toInt() }, "More", "Less")
+            Metric.BEDTIME -> compare(trend, before, { seconds(it.intoBedMinutes) })
+            Metric.WAKE_TIME -> compare(trend, before, { seconds(it.wokeUpMinutes) })
+            Metric.EFFICIENCY -> describeShareChange(report)
+        }
+    val goal =
+        trend.asleepSeconds
+            ?.takeIf { metric == Metric.ASLEEP }
+            ?.let { goalMinutes * 60 - it.toInt() }
+            ?.let { if (it >= 60) "${formatDuration(it)} Under Goal" else "Goal Reached" }
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                value ?: "No Data",
+                Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.displayMedium,
             )
-            AverageRow(
-                "Regularity",
-                report.regularity.index?.let { "${it.roundToInt()} of 100" } ?: "Not Yet",
-                if (report.regularity.index == null) "Needs 5 nights in a row" else "Last 14 days",
+            Text(
+                metric.average,
+                Modifier.alignByBaseline(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            "Averages of ${trend.nights} ${if (trend.nights == 1u) "Night" else "Nights"}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
+        val facts = listOfNotNull(change, goal)
+        if (facts.isNotEmpty()) {
+            Text(facts.joinToString(" · "), color = MaterialTheme.colorScheme.tertiary)
+        }
+        Hint("Averages of ${trend.nights} ${if (trend.nights == 1u) "Night" else "Nights"}")
+    }
+}
+
+/** What stays the same whichever number is chosen. */
+@Composable
+private fun SummaryTiles(report: TrendReport, filtered: Boolean) {
+    val trend = report.trend
+    // The seconds of each nap.
+    val naps = report.points.filter { it.nap }.map { it.asleepSeconds.toInt() }
+    // Both look at days in a row, which a filter tears apart.
+    if (!filtered) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tile(formatDuration(trend.debtSeconds.toInt()), "Sleep Debt", Modifier.weight(1f))
+            Tile(
+                report.regularity.index?.let { "${it.roundToInt()} Of 100" } ?: "Not Yet",
+                if (report.regularity.index == null) "Regularity Needs 5 Nights In A Row"
+                else "Regularity, Last 14 Days",
+                Modifier.weight(1f),
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Tile(
+            trend.intoBedMinutes?.let(::formatMinutesAfterNoon) ?: "No Data",
+            "Average Bedtime",
+            Modifier.weight(1f),
+        )
+        Tile(
+            if (naps.isEmpty()) "None" else "${naps.size} · ${formatDuration(naps.sum())}",
+            "Naps, Counted Apart",
+            Modifier.weight(1f),
         )
     }
 }
@@ -250,8 +283,8 @@ private fun compare(
     less: String = "Earlier",
 ): String? {
     val difference = (read(now) ?: return null) - (read(before) ?: return null)
-    if (abs(difference) < 60) return "Same as before"
-    return "${formatDuration(difference)} ${if (difference > 0) more else less}"
+    if (abs(difference) < 60) return "Same As Before"
+    return "${formatDuration(difference)} ${if (difference > 0) more else less} Than Before"
 }
 
 private fun describeShareChange(report: TrendReport): String? {
@@ -259,28 +292,8 @@ private fun describeShareChange(report: TrendReport): String? {
     val before = report.before.efficiency ?: return null
     val difference = now.roundToInt() - before.roundToInt()
     return when {
-        difference == 0 -> "Same as before"
-        difference > 0 -> "$difference Points More"
-        else -> "${-difference} Points Less"
-    }
-}
-
-@Composable
-private fun AverageRow(name: String, value: String?, detail: String?) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(name)
-            if (detail != null) {
-                Text(
-                    detail,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-        Text(value ?: "No Data", fontWeight = FontWeight.SemiBold)
+        difference == 0 -> "Same As Before"
+        difference > 0 -> "$difference Points More Than Before"
+        else -> "${-difference} Points Less Than Before"
     }
 }

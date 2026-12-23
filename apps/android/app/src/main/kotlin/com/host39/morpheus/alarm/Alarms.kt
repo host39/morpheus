@@ -114,6 +114,9 @@ class Alarms(
         return true
     }
 
+    /** Forgets when alarms went off, except for one that still does. */
+    @Synchronized fun deletePastRings() = store.deletePastRings()
+
     /** Leaves out the next day of a repeating alarm. */
     @Synchronized
     fun skipNext(stored: StoredAlarm) {
