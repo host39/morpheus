@@ -147,7 +147,7 @@ class WatchLink(
     }
 
     /** One at a time, so that an older state never arrives after a newer one. */
-    private fun sendState(connection: Connection) =
+    private fun sendState(connection: Connection) {
         synchronized(connection) {
             if (!current.value.connected) return
             val message = withDesk { desk ->
@@ -162,6 +162,7 @@ class WatchLink(
                 connection.socket.closeQuietly()
             }
         }
+    }
 
     @Synchronized
     private fun <Result> withDesk(action: (WatchDesk) -> Result): Result {
