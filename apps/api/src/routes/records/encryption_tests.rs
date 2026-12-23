@@ -469,6 +469,41 @@ async fn a_server_cannot_talk_a_phone_out_of_encryption(db: DbPool) {
     .await;
 }
 
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_vault_that_a_phone_ended_does_not_come_back(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        let ways = create_ways();
+        lab.turn_on(&phone, &ways).expect("turned on");
+        lab.change_database(
+            "CREATE TABLE old_vaults AS SELECT * FROM auth.vaults;
+             CREATE TABLE old_slots AS SELECT * FROM auth.vault_slots;",
+        );
+        let status = lab.turn_off(&phone).expect("turned off");
+        assert_eq!(status.encryption, Encryption::Off);
+        assert_eq!(lab.sync(&phone).encryption, Encryption::Off);
+
+        // The server said that it is gone, and has it all the same.
+        lab.change_database(
+            "INSERT INTO auth.vaults SELECT * FROM old_vaults;
+             INSERT INTO auth.vault_slots SELECT * FROM old_slots;",
+        );
+        let refused = synchronize(&*phone, &lab.network, &lab.token);
+        assert!(
+            matches!(refused, Err(ClientError::Untrusted { .. })),
+            "{refused:?}"
+        );
+        assert!(lab.unlock(&phone, &ways.recovery_key).is_err());
+
+        lab.change_database("DELETE FROM auth.vaults;");
+        assert_eq!(lab.sync(&phone).encryption, Encryption::Off);
+        let status = lab.turn_on(&phone, &create_ways()).expect("turned on");
+        assert_eq!(status.encryption, Encryption::On);
+    })
+    .await;
+}
+
 /// What a server could have kept from before, or made up.
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]

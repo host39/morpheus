@@ -120,7 +120,7 @@ test("signing in unlocks, and the browser calculates what the server did", async
 
 test("the key is gone after a reload and comes back with every way to unlock", async () => {
   const stored = await page.evaluate(() => Object.keys(localStorage));
-  assert.deepEqual(stored, ["morpheus.session"]);
+  assert.deepEqual(stored.sort(), ["morpheus.session", `morpheus.vault.${username}`]);
   await page.reload();
   await unlock("Passphrase", "not the passphrase");
   await page.getByRole("alert").waitFor();
@@ -167,6 +167,33 @@ test("a security key unlocks until it is removed", async () => {
   await page.getByRole("button", { name: "Remove Test Key" }).click();
   await page.getByText("Security Key · Test Key").waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Close" }).click();
+});
+
+test("a server that says that a way to unlock is gone cannot keep it", async () => {
+  const place = `morpheus.vault.${username}`;
+  const epoch = await page.evaluate((place) => localStorage.getItem(place), place);
+  const isVault = (url: URL) => url.pathname === "/api/auth/vault";
+  await page.route(isVault, (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 204 }) : route.continue(),
+  );
+  await openSettings();
+  await page.getByRole("button", { name: "Add A Security Key" }).click();
+  await page.getByLabel("Name Of The Security Key").fill("Lost Key");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByText("earlier state of the encryption").waitFor();
+  await page.reload();
+  await page.getByText("earlier state of the encryption").waitFor();
+  assert.equal(await page.locator("nav").count(), 0);
+
+  // The other tests go on with the honest server.
+  await page.unroute(isVault);
+  await page.evaluate(([place, epoch]) => localStorage.setItem(place, epoch), [
+    place,
+    epoch ?? "",
+  ] as const);
+  await page.reload();
+  await unlock("Recovery Key", recoveryKey);
+  await page.locator("nav").waitFor();
 });
 
 test("an export has everything in plain text", async () => {

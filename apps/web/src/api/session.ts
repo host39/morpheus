@@ -1,5 +1,5 @@
 /**
- * The session of this browser. Only the session is stored. Nights stay in the memory of the page
+ * The session of this browser. Nights stay in the memory of the page
  * that shows them and are gone once the session ends.
  */
 

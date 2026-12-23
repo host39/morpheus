@@ -166,19 +166,23 @@ fn refuse(code: &str, reason: &str) -> ClientError {
 
 /// Deletes the vault. Every record has to be plain before.
 pub(crate) fn disable(
+    phone: &dyn Phone,
     connection: Connection<'_>,
     access: &Access,
-    epoch: i64,
+    state: &mut State,
 ) -> Result<(), ClientError> {
     let (Some(header), Some(keys)) = (&access.ends, access.keys.first()) else {
         return Ok(());
     };
-    let request = keys.disable(header, Some(epoch))?;
+    let request = keys.disable(header, Some(state.epoch))?;
     match connection.write(Method::Post, "/api/auth/vault/disable", &request) {
         // The next look at the vault tells what happened to it.
-        Err(error) if is_conflict(&error) || is_missing(&error) => Ok(()),
-        result => result.map(drop),
-    }
+        Err(error) if is_conflict(&error) || is_missing(&error) => return Ok(()),
+        result => result?,
+    };
+    // A server that keeps the vault after this answer has an old one.
+    state.epoch = header.epoch + 1;
+    state.save(phone)
 }
 
 /// The ways to unlock that the user chooses with a new key.

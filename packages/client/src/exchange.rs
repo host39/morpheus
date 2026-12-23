@@ -116,7 +116,7 @@ pub fn synchronize(
             return Ok(describe(&Snapshot::take(phone)?, &session.state));
         }
         // Another device may still encrypt something before it notices, so one more turn follows.
-        disable(connection, &session.access, session.state.epoch)?;
+        disable(phone, connection, &session.access, &mut session.state)?;
     }
     Err(ClientError::Changing)
 }

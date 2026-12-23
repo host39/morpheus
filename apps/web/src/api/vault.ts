@@ -20,6 +20,7 @@ export interface Way {
 /** The encrypted key of the account, as the server keeps it. */
 export interface Header {
   kid: string;
+  epoch: number;
   slots: Way[];
 }
 
@@ -76,14 +77,32 @@ async function loadWasm() {
   return wasm;
 }
 
+const place = (username: string) => `morpheus.vault.${username.toLowerCase()}`;
+
+/** Notes the lowest epoch that the vault can have by now, so an older one is not believed. */
+function remember(username: string, epoch: number) {
+  localStorage.setItem(place(username), String(epoch));
+}
+
+function currentName(): string {
+  return getSession().session?.username ?? "";
+}
+
 /** Null while the account is not encrypted. */
-async function readHeader(token?: string): Promise<Header | null> {
+async function readHeader(token?: string, username = currentName()): Promise<Header | null> {
+  let header: Header;
   try {
-    return (await call<{ data: Header }>("/auth/vault", { token })).data;
+    header = (await call<{ data: Header }>("/auth/vault", { token })).data;
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+  if (header.epoch < Number(localStorage.getItem(place(username)))) {
+    throw new Error(
+      "The server has an earlier state of the encryption than this browser saw. Ask whoever runs the server whether a backup was restored.",
+    );
+  }
+  return header;
 }
 
 function currentToken(): string | undefined {
@@ -102,6 +121,7 @@ export async function checkVault() {
       return;
     }
     const isOpen = opened !== null && opened === viewer && opened.isCurrent(JSON.stringify(header));
+    if (isOpen) remember(currentName(), header.epoch);
     const lock = isOpen ? "open" : "locked";
     change({ token, lock, ways: header.slots, error: null }, isOpen ? opened : null);
   } catch (error) {
@@ -113,8 +133,13 @@ export async function checkVault() {
 }
 
 /** `secret` is what `Viewer.unlock` in `packages/viewer` expects for this kind of way. */
-export async function unlock(kind: WayKind, secret: string, token = currentToken()) {
-  const header = await readHeader(token);
+export async function unlock(
+  kind: WayKind,
+  secret: string,
+  token = currentToken(),
+  username = currentName(),
+) {
+  const header = await readHeader(token, username);
   if (!header) {
     change({ token, lock: "off", ways: [], error: null }, null);
     return;
@@ -122,6 +147,7 @@ export async function unlock(kind: WayKind, secret: string, token = currentToken
   const retired = await call<{ items: unknown[] }>("/auth/vault/retired", { token });
   const { Viewer } = await loadWasm();
   const opened = Viewer.unlock(JSON.stringify(header), JSON.stringify(retired.items), kind, secret);
+  remember(username, header.epoch);
   change({ token, lock: "open", ways: header.slots, error: null }, opened);
 }
 
@@ -315,5 +341,7 @@ async function changeVault(write: (opened: Viewer, header: string) => string) {
   const header = JSON.stringify(await readHeader());
   const body = JSON.parse(write(requireViewer(), header));
   await call("/auth/vault", { method: "PATCH", body });
+  // A server that keeps the earlier vault after this answer is not believed.
+  remember(currentName(), body.epoch + 1);
   await checkVault();
 }
