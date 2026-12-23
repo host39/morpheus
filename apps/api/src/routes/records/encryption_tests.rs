@@ -134,7 +134,15 @@ async fn only_phones_with_the_key_can_read_an_encrypted_account(db: DbPool) {
         assert_eq!(status.encryption, Encryption::On);
         lab.assert_encrypted();
         for row in lab.dump() {
-            for content in ["secret", "Berlin", "Work", "epochs", "goalMinutes", "2025"] {
+            // Short words need a sign that base64 does not have, or they turn up by chance.
+            for content in [
+                "secret",
+                "Berlin",
+                "Work\"",
+                "epochs",
+                "goalMinutes",
+                "2025-",
+            ] {
                 let stored_at = row.split(',').next().unwrap_or_default();
                 let rest = row.replace(stored_at, "");
                 assert!(!rest.contains(content), "{content} in {row}");
