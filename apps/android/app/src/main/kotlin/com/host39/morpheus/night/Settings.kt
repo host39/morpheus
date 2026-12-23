@@ -14,6 +14,7 @@ enum class Graph(val label: String) {
     HYPNOGRAM("Hypnogram"),
     PHASES("Phases"),
     ACTIGRAPH("Actigraph"),
+    HEART_RATE("Heart Rate"),
     LIGHT("Light"),
     NOISE("Noise"),
 }

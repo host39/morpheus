@@ -1,4 +1,6 @@
-use morpheus_domain::{NightSource, Recorder, Recording, SoundKind, SoundReport, summarize_sounds};
+use morpheus_domain::{
+    NightSource, Place, Recorder, Recording, SoundKind, SoundReport, summarize_sounds,
+};
 
 const WINDOW_MS: i64 = 975;
 const QUIET: f32 = -70.0;
@@ -16,7 +18,7 @@ struct Clip {
 
 /// Listens to a room with `background` noise the way the app does.
 fn listen(minutes: i64, background: f32, clips: &[Clip]) -> (Recording, usize) {
-    let mut recorder = Recorder::new(0);
+    let mut recorder = Recorder::new(Place::Bed, 0);
     let mut judged = 0;
     for window in 0..minutes * 60_000 / WINDOW_MS {
         let clip = clips.iter().find(|clip| {
@@ -128,7 +130,7 @@ fn shows_levels_above_the_quietest_epoch() {
 
 #[test]
 fn leaves_epochs_without_a_microphone_unknown() {
-    let mut recorder = Recorder::new(0);
+    let mut recorder = Recorder::new(Place::Bed, 0);
     for window in 0..10 {
         recorder.add_sound(window * WINDOW_MS, QUIET, None);
     }

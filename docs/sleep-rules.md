@@ -10,16 +10,19 @@ Everything here is an estimate for wellness and not a medical result. No constan
 - **Movement** is measured in windows of one second. Each window gives the standard deviation of the three acceleration axes together. Gravity is constant within a second, so it drops out whatever way the phone lies. The epoch keeps the average and the highest window, in m/s².
 - An epoch with fewer than 15 usable seconds has unknown movement. It is never stored as zero.
 - **Light** is the average in lux weighted by time. The sensor reports changes only, so a reading holds until the next one. A covered or face-down sensor is unknown, never dark.
-- **Events** are the screen turning on, an unlock, the phone picked up, the charger connected or removed, pause and resume.
+- **Events** are the screen turning on, an unlock, the phone picked up, the charger connected or removed, pause and resume, and a watch taken off or put on.
+- **A [watch](watch.md)** measures movement the same way on the wrist, and the heart rate as the average of an epoch in beats per minute. Values below 25 or above 250 are left out. Time without the watch on the wrist is unknown.
 
 ## Scaled Movement
 
 The actigraph shows movement from 0 to 1 against the same night. Zero is the level of the 20th percentile (0.06 m/s² at most), which is the noise of the sensor. One is the 98th percentile, and at least 0.05 m/s² above zero, so a night without movement stays flat. The unscaled value is kept.
 
+With a watch, the movement of the wrist counts, and the phone only fills the time without it. Each device has its own scale, because an arm moves more than a mattress.
+
 ## Awake or Asleep
 
 1. Scaled movement is averaged per minute, multiplied by 5 and weighted over the four minutes before, the minute itself and the two after (Cole-Kripke: 0.106, 0.054, 0.058, 0.076, 0.230, 0.074, 0.067). A total of 1 or more is awake. The weights were made for wrist sensors, and the factor 5 is our own choice.
-2. An unlock, a pick-up, the charger, pause and resume make that minute and the next awake. A lit screen counts only together with movement, because a notification lights it too.
+2. An unlock, a pick-up, the charger, pause and resume make that minute and the next awake. A lit screen, or a watch taken off or put on, counts only together with movement, because a notification lights the screen too and a loose watch loses the skin for a moment.
 3. Webster's rules follow. After 4, 10 or 15 minutes awake, the next 1, 3 or 4 minutes are awake too. Up to 6 minutes of sleep between two awake periods of 10 minutes are awake, and up to 10 minutes between two of 20.
 4. Sleep starts with the first 10 minutes asleep in a row.
 
@@ -97,6 +100,12 @@ How often it is wrong in a night at home is not known yet.
 - A **night belongs to the evening before it**: the day of its start time minus 12 hours. A nap belongs to the day it started.
 - **Sleep debt** is the goal times the days with a recording, minus all sleep on those days including naps, and never below zero. Days without a recording are left out.
 - **Averages** over a week or more cover nights and leave naps out. Clock times count from noon, so bedtimes before and after midnight average correctly.
+
+## Heart Rate
+
+- The **average** covers all readings while asleep.
+- The **lowest** is the lowest average over 5 minutes in a row while asleep, so one bad reading does not count.
+- The heart rate changes neither the stages nor the score.
 
 ## Regularity
 

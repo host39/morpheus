@@ -11,7 +11,7 @@ Everything is in PostgreSQL. `records` has one row for each thing, and `historie
 | Kind | Fields in `body` | Encryption off | Encryption on |
 | --- | --- | --- | --- |
 | Night | Start, end, time zone, nap, source, corrections, rating, tags (such as alcohol, caffeine, stress, illness), note | Readable | Encrypted |
-| Recording | Movement, light and noise for each 30 seconds, sound events, versions of the rules | Readable | Encrypted |
+| Recording | Movement of the phone and the wrist, heart rate, light and noise for each 30 seconds, sound events, versions of the rules | Readable | Encrypted |
 | Alarm | Time, days, label, smart window, snooze, challenge, barcode, checks, vibration | Readable | Encrypted |
 | Ring | Alarm, planned and real time, end, snoozes, checks, outcome | Readable | Encrypted |
 | Settings | Goal, graphs, lullaby, suggestions, listening | Readable | Encrypted |

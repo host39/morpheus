@@ -28,6 +28,7 @@ pub enum Graph {
     Hypnogram,
     Phases,
     Actigraph,
+    HeartRate,
     Light,
     Noise,
 }

@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as MorpheusApplication
-        app.sync.start()
+        app.startUnlocked()
         setContent {
             val library by app.libraries.current.collectAsStateWithLifecycle()
             val preferences by library.settings.preferences.collectAsStateWithLifecycle()

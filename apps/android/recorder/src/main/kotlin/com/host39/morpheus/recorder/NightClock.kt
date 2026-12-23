@@ -28,10 +28,11 @@ data class NightClock(val startedAtMs: Long, val startElapsedMs: Long, val bootC
     }
 
     companion object {
-        fun startNow(context: Context): NightClock =
+        /** @param elapsedMs how long ago the night began */
+        fun startNow(context: Context, elapsedMs: Long = 0): NightClock =
             NightClock(
-                startedAtMs = System.currentTimeMillis(),
-                startElapsedMs = SystemClock.elapsedRealtime(),
+                startedAtMs = System.currentTimeMillis() - elapsedMs,
+                startElapsedMs = SystemClock.elapsedRealtime() - elapsedMs,
                 bootCount = readBootCount(context),
             )
 

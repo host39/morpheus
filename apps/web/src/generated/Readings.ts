@@ -12,4 +12,12 @@ lux: Array<number | null>,
 /**
  * Noise in dB above the quietest part of the night.
  */
-noise: Array<number | null>, };
+noise: Array<number | null>, 
+/**
+ * Beats per minute from a watch.
+ */
+heartRates: Array<number | null>, 
+/**
+ * Whether the movement comes from a watch and not from the phone.
+ */
+fromWrist: Array<boolean>, };

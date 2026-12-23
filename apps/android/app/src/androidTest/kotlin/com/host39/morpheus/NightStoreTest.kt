@@ -13,6 +13,7 @@ import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.night.PhoneUse
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
+import com.host39.morpheus.night.WatchStore
 import com.host39.morpheus.night.toCorrection
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.report.ReportCalculator
@@ -27,8 +28,10 @@ private const val MINUTE_MS = 60_000L
 
 @RunWith(AndroidJUnit4::class)
 class NightStoreTest {
-    private val store = NightStore(NightDatabase(Phone.app, name = null))
-    private val calculator = ReportCalculator(store, Phone.app.alarms)
+    private val database = NightDatabase(Phone.app, name = null)
+    private val store = NightStore(database)
+    private val watch = WatchStore(database, store)
+    private val calculator = ReportCalculator(store, watch, Phone.app.alarms)
 
     @Test
     fun reportsARecordedNight() {

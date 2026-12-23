@@ -38,6 +38,7 @@ import com.host39.morpheus.alarm.Ring
 import com.host39.morpheus.domain.ScorePart
 import com.host39.morpheus.domain.ScorePartKind
 import com.host39.morpheus.domain.ScoreStatus
+import com.host39.morpheus.night.Graph
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
@@ -87,9 +88,12 @@ fun NightScreen(
         ScorePanel(report)
         preferences.graphs
             .filter { it !in preferences.hiddenGraphs }
+            // Most people have no watch and do not need to hear that every night.
+            .filter { it != Graph.HEART_RATE || report.heartRates.any { rate -> rate != null } }
             .forEach { graph ->
                 NightGraph(graph, report, cursor, onCursor = { cursor = it })
             }
+        WatchPanel(report)
         SoundPanel(report)
         SecondaryButton("Arrange Graphs", Modifier.fillMaxWidth()) { arranging = true }
         TextButton(onClick = { deleting = true }, Modifier.fillMaxWidth()) {
@@ -185,6 +189,42 @@ private fun RingPanel(ring: Ring) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+private fun describeMovementSource(report: NightReport): String =
+    when (report.fromWrist.count { it }) {
+        0 -> "Phone"
+        report.fromWrist.size -> "Watch"
+        else -> "Watch And Phone"
+    }
+
+/** Leaves out whatever is unknown. */
+@Composable
+private fun WatchPanel(report: NightReport) {
+    val heart = report.heart
+    val battery =
+        report.watch.mapNotNull { part ->
+            part.batteryStart?.let { start -> part.batteryEnd?.let { start to it } }
+        }
+    val facts =
+        listOfNotNull(
+            heart.average?.let { "Average Heart Rate Asleep" to formatHeartRate(it) },
+            heart.lowest?.let { "Lowest Heart Rate Asleep" to formatHeartRate(it) },
+            "Movement Measured By"
+                .takeIf { report.watch.isNotEmpty() || heart.average != null }
+                ?.let { it to describeMovementSource(report) },
+            battery.singleOrNull()?.let { (start, end) -> "Watch Battery" to "$start% To $end%" },
+            report.watch.any { !it.complete }.takeIf { it }?.let { "Watch Data" to "Incomplete" },
+        )
+    if (facts.isEmpty()) return
+    Panel {
+        Text(
+            "Watch",
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleLarge,
+        )
+        facts.forEach { (name, value) -> Fact(name, value) }
     }
 }
 

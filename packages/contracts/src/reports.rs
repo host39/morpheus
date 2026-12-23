@@ -1,7 +1,7 @@
 //! What the web app shows. `make contracts` writes these types to `apps/web/src/generated`.
 
 use morpheus_domain::{
-    NightEvent, Regularity, Score, SoundEvent, StageSpan, Statistics, TrendReport,
+    HeartReport, NightEvent, Regularity, Score, SoundEvent, StageSpan, Statistics, TrendReport,
 };
 use morpheus_records::{Alarm, Night, Ring};
 use serde::Serialize;
@@ -83,6 +83,9 @@ pub struct NightReport {
     /// Time in which the microphone ran.
     pub listened_seconds: u32,
     pub snoring_seconds: u32,
+    /// Heart rate while asleep, from a watch.
+    #[schema(value_type = Object)]
+    pub heart: HeartReport,
     pub versions: Versions,
 }
 
@@ -96,6 +99,10 @@ pub struct Readings {
     pub lux: Vec<Option<f32>>,
     /// Noise in dB above the quietest part of the night.
     pub noise: Vec<Option<f32>>,
+    /// Beats per minute from a watch.
+    pub heart_rates: Vec<Option<f32>>,
+    /// Whether the movement comes from a watch and not from the phone.
+    pub from_wrist: Vec<bool>,
 }
 
 /// Versions of the rules behind a report. Those of the phone are null without a recording.

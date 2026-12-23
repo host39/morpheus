@@ -148,6 +148,8 @@ private fun findMissingReason(graph: Graph, report: NightReport): String? {
                 epochs.all { it.activity == null } -> "The phone reported no movement."
                 else -> null
             }
+        // Only shown when there is one.
+        Graph.HEART_RATE -> null
         Graph.LIGHT ->
             when {
                 unmeasured != null -> "$unmeasured, so there are no readings."
@@ -173,8 +175,11 @@ private fun explain(graph: Graph): String =
             "Light, Deep and REM are shares of the time asleep. Awake is a share of the time in " +
                 "bed with readings. All of them are estimates from movement."
         Graph.ACTIGRAPH ->
-            "Movement that the phone measured, compared with the rest of the same night. A gap " +
-                "means that there were no readings."
+            "Movement compared with the rest of the same night. The watch measures it while it is " +
+                "worn, and the phone otherwise. A gap means that there were no readings."
+        Graph.HEART_RATE ->
+            "Beats per minute that the watch measured. A gap means that it was off, loose, or " +
+                "not on the wrist."
         Graph.LIGHT ->
             "Brightness in lux from the light sensor. A gap means that the sensor was covered, " +
                 "not that it was dark."
@@ -197,7 +202,11 @@ private fun describeEpoch(graph: Graph, report: NightReport, epoch: Int): String
                         Basis.CORRECTION -> ", Edited"
                         else -> ", ${staged.confidence}% Sure"
                     }
-            Graph.ACTIGRAPH -> staged.activity?.let(::formatActivity) ?: "No Data"
+            Graph.ACTIGRAPH -> {
+                val source = if (report.fromWrist[epoch]) "Watch" else "Phone"
+                staged.activity?.let { "${formatActivity(it)}, $source" } ?: "No Data"
+            }
+            Graph.HEART_RATE -> report.heartRates[epoch]?.let(::formatHeartRate) ?: "No Data"
             Graph.LIGHT -> report.lux[epoch]?.let(::formatLux) ?: "No Data"
             Graph.NOISE -> report.noise[epoch]?.let(::formatNoise) ?: "No Data"
         }
@@ -205,6 +214,8 @@ private fun describeEpoch(graph: Graph, report: NightReport, epoch: Int): String
 }
 
 private fun formatActivity(activity: Float): String = "${(activity * 100).roundToInt()}% Movement"
+
+fun formatHeartRate(rate: Float): String = "${rate.roundToInt()} bpm"
 
 private fun formatLux(lux: Float): String =
     if (lux < 10) "%.1f lux".format(lux) else "${lux.roundToInt()} lux"
@@ -271,6 +282,20 @@ private fun GraphCanvas(
                 )
                 drawSeries(plot, movement, highest = 1f, colors.movement)
             }
+            Graph.HEART_RATE -> {
+                val rates = report.heartRates.filterNotNull()
+                val lowest = (rates.min() - HEART_RATE_MARGIN).coerceAtLeast(0f)
+                val range = max(rates.max() - lowest, LOWEST_HEART_RATE_RANGE)
+                drawLabel(measurer, "${(lowest + range).roundToInt()} bpm", labelStyle, 0f)
+                drawLabel(
+                    measurer,
+                    "${lowest.roundToInt()}",
+                    labelStyle,
+                    plot.height - labelStyle.fontSize.toPx() * 1.4f,
+                )
+                val heights = report.heartRates.map { it?.minus(lowest) }
+                drawSeries(plot, heights, range, colors.heart)
+            }
             Graph.LIGHT -> {
                 val highest = max(report.lux.filterNotNull().max(), LOWEST_LUX_RANGE)
                 drawLabel(measurer, "${highest.roundToInt()} lux", labelStyle, 0f)
@@ -305,6 +330,9 @@ private fun GraphCanvas(
 /** Keeps a dark night from filling the graph with noise. */
 private const val LOWEST_LUX_RANGE = 10f
 private const val LOWEST_NOISE_RANGE = 20f
+private const val LOWEST_HEART_RATE_RANGE = 30f
+/** Keeps the lowest heart rate off the time axis. */
+private const val HEART_RATE_MARGIN = 5f
 
 private data class Plot(val left: Float, val width: Float, val height: Float, val epochs: Int) {
     fun x(epoch: Float): Float = left + width * epoch / epochs
@@ -499,6 +527,7 @@ private fun listRows(graph: Graph, report: NightReport): List<Pair<String, Strin
     }
     val (values, format) =
         when (graph) {
+            Graph.HEART_RATE -> report.heartRates to ::formatHeartRate
             Graph.LIGHT -> report.lux to ::formatLux
             Graph.NOISE -> report.noise to ::formatNoise
             else -> report.analysis.epochs.map { it.activity } to ::formatActivity
@@ -521,6 +550,7 @@ private fun summarize(graph: Graph, report: NightReport): String {
                 "deep ${formatShare(statistics.deepShare)}, " +
                 "REM ${formatShare(statistics.remShare)}. All estimates."
         Graph.ACTIGRAPH -> "Movement through the night. Show As Text has the values."
+        Graph.HEART_RATE -> "Heart rate through the night. Show As Text has the values."
         Graph.LIGHT -> "Light through the night. Show As Text has the values."
         Graph.NOISE -> "Noise through the night. Show As Text has the values."
     }

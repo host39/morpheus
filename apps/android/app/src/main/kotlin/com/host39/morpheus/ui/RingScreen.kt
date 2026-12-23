@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.host39.morpheus.alarm.ActiveRing
-import com.host39.morpheus.alarm.ChallengeUse
 import com.host39.morpheus.alarm.Phase
 import com.host39.morpheus.alarm.Ring
 import kotlinx.coroutines.delay
@@ -62,11 +61,10 @@ fun RingScreen(
             if (ring.phase == Phase.ASKING) {
                 AwakeCheckScreen(active, onAwake, onStop)
             } else {
-                val use = alarm.challengeUse
                 RingingScreen(
                     active,
-                    solveToSnooze = use == ChallengeUse.SNOOZE || use == ChallengeUse.BOTH,
-                    solveToDismiss = use == ChallengeUse.DISMISS || use == ChallengeUse.BOTH,
+                    solveToSnooze = alarm.solveToSnooze,
+                    solveToDismiss = alarm.solveToDismiss,
                     onGoal = { goal = it },
                     onSnooze = onSnooze,
                     onDismiss = onDismiss,

@@ -23,12 +23,14 @@ import com.host39.morpheus.bindings.NightRecorder
 import com.host39.morpheus.domain.NightEvent
 import com.host39.morpheus.domain.NightEventKind
 import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.domain.Place
 import com.host39.morpheus.domain.sleepsLightly
 import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.recorder.SensorListener
 import com.host39.morpheus.recorder.SensorReader
 import com.host39.morpheus.recorder.SoundReader
+import java.util.concurrent.FutureTask
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +57,7 @@ class NightService : Service(), SensorListener {
     private lateinit var store: NightStore
     private lateinit var wakeLock: PowerManager.WakeLock
     private var session: Session? = null
+    private val saver = Runnable(::saveRegularly)
 
     /** Only touched on the sensor thread. */
     private class Session(
@@ -89,6 +92,8 @@ class NightService : Service(), SensorListener {
         wakeLock =
             getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "morpheus:night")
+                .apply { setReferenceCounted(false) }
+        instance = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -99,13 +104,14 @@ class NightService : Service(), SensorListener {
             when (intent?.action) {
                 PAUSE -> pause()
                 RESUME -> resume()
-                STOP -> finishAfterFlush()
+                STOP -> finishAfterFlush(intent.getLongExtra(ENDED_MS, Long.MAX_VALUE))
             }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        instance = null
         thread.quitSafely()
         if (wakeLock.isHeld) wakeLock.release()
         super.onDestroy()
@@ -133,7 +139,7 @@ class NightService : Service(), SensorListener {
         val clock = running.clock.continueAfterRestart(this)
         store.updateClock(running.id, clock)
         val reader = SensorReader(this, clock, handler, this)
-        val recorder = NightRecorder(running.epochs.toUInt())
+        val recorder = NightRecorder(Place.BED, running.epochs.toUInt())
         val session =
             Session(
                 id = running.id,
@@ -150,6 +156,22 @@ class NightService : Service(), SensorListener {
         if (!session.paused) session.startReading()
         publish(session)
         saveRegularly()
+    }
+
+    /** Continues the night with an earlier start. */
+    private fun extendStart(id: String, epochs: Int) {
+        val session = session?.takeIf { it.id == id }
+        if (session == null) {
+            store.extendStart(id, epochs)
+            return
+        }
+        handler.removeCallbacks(saver)
+        save(session)
+        if (!session.paused) session.stopReading()
+        session.recorder.close()
+        this.session = null
+        store.extendStart(id, epochs)
+        continueNight(mayListen = session.listener != null)
     }
 
     private fun pause() {
@@ -172,13 +194,21 @@ class NightService : Service(), SensorListener {
 
     private fun saveRegularly() {
         val session = session ?: return
+        // The watch may have ended the night while this service was starting.
+        if (store.findRunning()?.id != session.id) {
+            this.session = null
+            if (!session.paused) session.stopReading()
+            current.value = null
+            stopSelf()
+            return
+        }
         save(session)
         ringInLightSleep(session)
         // Nobody sleeps this long. The user forgot to stop.
         if (session.clock.elapsedMs() >= LONGEST_NIGHT_MS) {
-            finish(session)
+            finish(session, LONGEST_NIGHT_MS)
         } else {
-            handler.postDelayed(::saveRegularly, SAVE_MS)
+            handler.postDelayed(saver, SAVE_MS)
         }
     }
 
@@ -204,18 +234,18 @@ class NightService : Service(), SensorListener {
         session.epochs += finished.epochs.size
     }
 
-    private fun finishAfterFlush() {
+    private fun finishAfterFlush(endedMs: Long) {
         val session = session ?: return
+        val endedAtMs = minOf(endedMs, session.clock.elapsedMs())
         session.reader.flush()
-        handler.postDelayed({ finish(session) }, FLUSH_MS)
+        handler.postDelayed({ finish(session, endedAtMs) }, FLUSH_MS)
     }
 
-    private fun finish(session: Session) {
+    private fun finish(session: Session, endedAtMs: Long) {
         if (this.session != session) return
         this.session = null
-        handler.removeCallbacksAndMessages(null)
+        handler.removeCallbacks(saver)
         if (!session.paused) session.stopReading()
-        val endedAtMs = session.clock.elapsedMs()
         store(session, endedAtMs)
         store.finishNight(session.id, endedAtMs)
         session.recorder.close()
@@ -320,6 +350,8 @@ class NightService : Service(), SensorListener {
         const val RESUME = "resume"
         const val STOP = "stop"
 
+        /** When the user stopped, in time since the start. Now without it. */
+        private const val ENDED_MS = "ended_ms"
         private const val CHANNEL = "tracking"
         private const val NOTIFICATION = 1
         private const val SAVE_MS = 30_000L
@@ -332,6 +364,25 @@ class NightService : Service(), SensorListener {
 
         /** The running night, or null when the service is not running. */
         val state: StateFlow<RecordingState?> = current.asStateFlow()
+
+        @Volatile private var instance: NightService? = null
+
+        /** Moves the start of the running night of [store] back, and returns once that is done. */
+        fun extendStart(store: NightStore, id: String, epochs: Int) {
+            val service = instance
+            val task = FutureTask { service?.extendStart(id, epochs) }
+            if (service != null && service.handler.post(task)) task.get()
+            else store.extendStart(id, epochs)
+        }
+
+        /** Ends the running night [endedMs] after its start. */
+        fun stop(context: Context, endedMs: Long) {
+            context.startForegroundService(
+                Intent(context, NightService::class.java)
+                    .setAction(STOP)
+                    .putExtra(ENDED_MS, endedMs),
+            )
+        }
 
         /** Continues the running night of the store, or sends [action] to it. */
         fun send(context: Context, action: String? = null) {

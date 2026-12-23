@@ -1,6 +1,6 @@
 use std::io::{self, BufRead};
 
-use morpheus_domain::{NightEvent, NightEventKind, NightSource, Recorder, Recording};
+use morpheus_domain::{NightEvent, NightEventKind, NightSource, Place, Recorder, Recording};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReplayError {
@@ -23,7 +23,7 @@ enum Entry {
 /// `motion,ms,x,y,z`, `light,ms,lux` (no lux when covered), `event,ms,kind` and `end,ms`. Lines
 /// that start with `#` are notes.
 pub fn replay_night(file: impl BufRead) -> Result<Recording, ReplayError> {
-    let mut recorder = Recorder::new(0);
+    let mut recorder = Recorder::new(Place::Bed, 0);
     let mut end_ms = 0;
     for (index, line) in file.lines().enumerate() {
         let line = line?;

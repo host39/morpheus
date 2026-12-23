@@ -23,8 +23,7 @@ pub fn build_night(blocks: &[(usize, Option<(usize, f32)>)]) -> Recording {
                         peak: mean * 2.0,
                     }
                 }),
-                lux: None,
-                noise: None,
+                ..Epoch::default()
             })
         })
         .collect();

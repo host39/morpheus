@@ -47,7 +47,7 @@ jobs:
           cache: gradle
 
       - name: Setup Rust
-        run: rustup toolchain install stable --profile minimal --no-self-update --target aarch64-linux-android,x86_64-linux-android
+        run: rustup toolchain install stable --profile minimal --no-self-update --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Cache Cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -69,7 +69,7 @@ jobs:
           retention-days: 14
 
       - name: Start the emulator
-        run: scripts/android-emulator.sh
+        run: scripts/android-emulator.sh phone
 
       - name: Start a server for the sync tests
         run: |
@@ -83,7 +83,7 @@ jobs:
         working-directory: apps/android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          ./gradlew --continue --no-parallel connectedDebugAndroidTest
+          ./gradlew --continue --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest
 
       - name: Show the failed tests
         if: failure()
@@ -99,4 +99,54 @@ jobs:
           path: |
             apps/android/*/build/outputs/connected_android_test_additional_output/**
             apps/android/*/build/reports/**
+          retention-days: 14
+
+  watch:
+    name: Watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update --target x86_64-linux-android
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: watch
+
+      - name: Start the emulator
+        run: scripts/android-emulator.sh watch
+
+      - name: Test on the emulator
+        working-directory: apps/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./gradlew -Pabis=x86_64 :wear:connectedDebugAndroidTest
+
+      - name: Show the failed tests
+        if: failure()
+        run: scripts/show-failed-tests.py apps/android
+
+      - name: Keep the reports and screenshots
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watch-test-results
+          path: |
+            apps/android/wear/build/outputs/connected_android_test_additional_output/**
+            apps/android/wear/build/reports/**
           retention-days: 14

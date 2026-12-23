@@ -1,8 +1,8 @@
 mod support;
 
 use morpheus_domain::{
-    AwakeEdit, Basis, Correction, Epoch, Interval, NightEvent, NightEventKind, NightSource,
-    Recording, Stage, analyze_night,
+    AwakeEdit, Basis, Correction, Epoch, Interval, Movement, NightEvent, NightEventKind,
+    NightSource, Recording, Stage, analyze_night, summarize_heart,
 };
 use support::{RESTLESS, STILL, TURNING, analyze, build_night, build_normal_night};
 
@@ -196,4 +196,59 @@ fn builds_a_night_entered_by_hand() {
     assert_eq!(statistics.asleep_seconds, 430 * 60);
     assert_eq!(statistics.latency_seconds, Some(20 * 60));
     assert_eq!(statistics.deep_share, None);
+}
+
+#[test]
+fn the_wrist_counts_before_the_phone_which_fills_its_gaps() {
+    let phone = build_normal_night();
+    let mut both = phone.clone();
+    for (position, epoch) in both.epochs.iter_mut().enumerate() {
+        // The watch came off for the second half, and another person moved the bed before that.
+        epoch.wrist = (position < 480).then_some(Movement {
+            mean: 0.02,
+            peak: 0.05,
+        });
+    }
+    let analysis = analyze(&both);
+    assert!(
+        analysis.epochs[..480]
+            .iter()
+            .all(|epoch| epoch.activity == Some(0.0))
+    );
+    let alone = analyze(&phone);
+    assert_eq!(
+        analysis.epochs[480..]
+            .iter()
+            .map(|epoch| epoch.activity)
+            .collect::<Vec<_>>(),
+        alone.epochs[480..]
+            .iter()
+            .map(|epoch| epoch.activity)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn heart_rate_is_summarized_over_the_sleep() {
+    let mut night = build_normal_night();
+    for (position, epoch) in night.epochs.iter_mut().enumerate() {
+        epoch.heart_rate = match position {
+            0..40 => Some(80.0),
+            300 => Some(30.0),
+            400..420 => Some(50.0),
+            500..520 => None,
+            _ => Some(60.0),
+        };
+    }
+    let analysis = analyze(&night);
+    let rates: Vec<Option<f32>> = night.epochs.iter().map(|epoch| epoch.heart_rate).collect();
+    let heart = summarize_heart(&analysis, &rates);
+    assert_eq!(heart.lowest, Some(50.0), "one bad reading does not count");
+    assert!(
+        heart
+            .average
+            .is_some_and(|rate| (59.0..60.5).contains(&rate))
+    );
+    assert_eq!(heart.measured_seconds, (960 - 20) * 30);
+    assert_eq!(summarize_heart(&analysis, &[None; 960]).average, None);
 }

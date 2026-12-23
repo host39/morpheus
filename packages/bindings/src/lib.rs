@@ -3,7 +3,9 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use morpheus_domain::{FinishedEpochs, MOVEMENT_VERSION, NightEvent, Recorder, SOUND_VERSION};
+use morpheus_domain::{
+    FinishedEpochs, MOVEMENT_VERSION, NightEvent, Place, Recorder, SOUND_VERSION,
+};
 
 uniffi::setup_scaffolding!();
 morpheus_client::uniffi_reexport_scaffolding!();
@@ -41,9 +43,9 @@ pub struct NightRecorder {
 impl NightRecorder {
     /// `next_epoch` is the number of epochs already stored, zero for a new night.
     #[uniffi::constructor]
-    pub fn new(next_epoch: u32) -> Self {
+    pub fn new(place: Place, next_epoch: u32) -> Self {
         Self {
-            recorder: Mutex::new(Recorder::new(next_epoch)),
+            recorder: Mutex::new(Recorder::new(place, next_epoch)),
         }
     }
 
@@ -61,6 +63,10 @@ impl NightRecorder {
 
     pub fn add_event(&self, event: NightEvent) {
         self.lock().add_event(event);
+    }
+
+    pub fn add_heart_rate(&self, at_ms: i64, beats: f32) {
+        self.lock().add_heart_rate(at_ms, beats);
     }
 
     /// Whether the model should judge a sound of this level.

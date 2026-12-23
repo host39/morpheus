@@ -21,6 +21,7 @@
   --asleep: light-dark(#3a4a8c, #7d8dd6);
   --lux: light-dark(#a8691f, #d59a5a);
   --noise: light-dark(#2b7f6e, #5fb3a1);
+  --heart: light-dark(#b8406a, #e58fb0);
 
   --heading: "Nunito Variable", system-ui, sans-serif;
   font:

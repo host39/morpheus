@@ -35,8 +35,8 @@ fn recording() -> Value {
         "readings": {
             "source": "recorded",
             "epochs": [
-                { "movement": { "mean": 0.1, "peak": 0.7 }, "lux": 0.0, "noise": null },
-                { "movement": null, "lux": null, "noise": { "mean": -61.3, "peak": -40.0 } },
+                { "movement": { "mean": 0.1, "peak": 0.7 }, "wrist": { "mean": 0.2, "peak": 1.4 }, "heartRate": 56.5, "lux": 0.0, "noise": null },
+                { "movement": null, "wrist": null, "heartRate": null, "lux": null, "noise": { "mean": -61.3, "peak": -40.0 } },
             ],
             "events": [{ "atMs": 12_000, "kind": "screen_on" }],
             "sounds": [{ "atMs": 31_000, "kind": "snoring", "confidence": 74 }],
@@ -78,7 +78,7 @@ fn ring() -> Value {
 fn settings() -> Value {
     json!({
         "goalMinutes": 480,
-        "graphs": ["hypnogram", "phases", "actigraph", "light", "noise"],
+        "graphs": ["hypnogram", "phases", "actigraph", "heart_rate", "light", "noise"],
         "hiddenGraphs": ["light"],
         "lullaby": {
             "sound": "night_sea",
@@ -132,7 +132,7 @@ fn an_unknown_field_is_refused_instead_of_lost() {
     assert!(error.to_string().contains("mood"), "{error}");
 
     let mut newer = recording();
-    newer["readings"]["epochs"][0]["heartRate"] = json!(52);
+    newer["readings"]["epochs"][0]["skinTemperature"] = json!(34);
     assert!(read(Kind::Recording, &newer).is_err());
 }
 
@@ -183,6 +183,11 @@ fn values_that_no_app_writes_are_refused() {
         (
             Kind::Recording,
             with(recording(), "/readings/epochs/0/lux", json!(1e300)),
+            "readings.epochs",
+        ),
+        (
+            Kind::Recording,
+            with(recording(), "/readings/epochs/0/heartRate", json!(1e300)),
             "readings.epochs",
         ),
         (

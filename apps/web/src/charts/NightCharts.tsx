@@ -31,6 +31,9 @@ const LOWEST_NOISE_RANGE = 20;
 const LEVELS: Stage[] = ["awake", "rem", "light", "deep"];
 const LEVEL_HEIGHT = 30;
 const SERIES_HEIGHT = 64;
+/** Bottom and smallest top of the heart rate graph, in beats per minute. */
+const LOWEST_HEART_RATE = 30;
+const HIGHEST_HEART_RATE = 90;
 
 export const SOUND_LABELS: Record<SoundKind, string> = {
   snoring: "Snoring",
@@ -47,6 +50,8 @@ export const EVENT_LABELS: Record<NightEventKind, string> = {
   charger_disconnected: "Charger Disconnected",
   paused: "Paused",
   resumed: "Resumed",
+  watch_removed: "Watch Taken Off",
+  watch_worn: "Watch Put On",
 };
 
 interface Scale {
@@ -60,7 +65,7 @@ interface Scale {
 export function NightCharts({ details, report }: { details: NightDetails; report: NightReport }) {
   const { night, day, rings } = details;
   const { spans } = report.estimate;
-  const { activity, lux, noise } = report.readings;
+  const { activity, lux, noise, heartRates, fromWrist } = report.readings;
   const [area, width] = useWidth<HTMLDivElement>();
   const [cursorMs, setCursorMs] = useState<number | null>(null);
   const startMs = spans[0]?.interval.startMs ?? 0;
@@ -107,6 +112,8 @@ export function NightCharts({ details, report }: { details: NightDetails; report
   const hasStages = spans.some(({ stage }) => LEVELS.includes(stage) && stage !== "awake");
   const highestLux = Math.max(LOWEST_LUX_RANGE, ...lux.map((value) => value ?? 0));
   const highestNoise = Math.max(LOWEST_NOISE_RANGE, ...noise.map((value) => value ?? 0));
+  const highestRate = Math.max(HIGHEST_HEART_RATE, ...heartRates.map((value) => value ?? 0));
+  const { average, lowest } = report.heart;
   const without = night.source === "recorded" ? null : "Entered without sensors.";
 
   return (
@@ -158,11 +165,34 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       <ChartRow
         name="Movement"
         kind="Measured"
-        value={read(activity, (value) => `${Math.round(value * 100)}%`)}
+        value={read(
+          activity,
+          (value) =>
+            `${Math.round(value * 100)}%, ${position !== null && fromWrist[position] ? "Watch" : "Phone"}`,
+        )}
         range="Share Of The Night's Highest"
         missing={findMissing(activity, without, "The phone reported no movement.")}
       >
         <Series scale={scale} values={activity} highest={1} color="movement" bars />
+      </ChartRow>
+      <ChartRow
+        name="Heart Rate"
+        kind="Measured"
+        value={read(heartRates, (value) => `${Math.round(value)} Beats A Minute`)}
+        range={
+          average === null
+            ? "Beats A Minute"
+            : `Average ${Math.round(average)}${lowest === null ? "" : `, Lowest ${Math.round(lowest)}`} While Asleep`
+        }
+        missing={findMissing(heartRates, without, "This needs a watch.")}
+      >
+        <Series
+          scale={scale}
+          values={heartRates}
+          lowest={LOWEST_HEART_RATE}
+          highest={highestRate}
+          color="heart"
+        />
       </ChartRow>
       <ChartRow
         name="Light"
@@ -224,7 +254,7 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       </ChartRow>
       <ul className="legend">
         <li className="noise">Sound</li>
-        <li className="event">Phone Used Or Charger Moved</li>
+        <li className="event">Phone, Charger Or Watch Moved</li>
         <li className="ring">Alarm Rang</li>
       </ul>
     </div>
@@ -323,14 +353,16 @@ function Hypnogram({ scale, report }: { scale: Scale; report: NightReport }) {
 function Series(props: {
   scale: Scale;
   values: (number | null)[];
+  lowest?: number;
   highest: number;
-  color: "movement" | "lux" | "noise";
+  color: "movement" | "heart" | "lux" | "noise";
   bars?: boolean;
 }) {
-  const { scale, highest, color, bars } = props;
+  const { scale, lowest = 0, highest, color, bars } = props;
   const values = condense(props.values, Math.max(1, Math.floor(scale.width / (bars ? 4 : 2))));
   const slot = scale.width / values.length;
-  const y = (value: number) => SERIES_HEIGHT - 1 - (value / highest) * (SERIES_HEIGHT - 6);
+  const y = (value: number) =>
+    SERIES_HEIGHT - 1 - (Math.max(0, value - lowest) / (highest - lowest)) * (SERIES_HEIGHT - 6);
   return (
     <svg width={scale.width} height={SERIES_HEIGHT} aria-hidden="true">
       <line className="base" x1={0} x2={scale.width} y1={SERIES_HEIGHT} y2={SERIES_HEIGHT} />

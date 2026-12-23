@@ -26,6 +26,7 @@ import com.host39.morpheus.client.Encryption
 import com.host39.morpheus.sync.Account
 import com.host39.morpheus.sync.Sync
 import com.host39.morpheus.sync.SyncState
+import com.host39.morpheus.watch.Watch
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     model: MorpheusViewModel,
     sync: Sync,
+    watch: Watch,
     onReviewAlarms: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -96,6 +98,9 @@ fun SettingsScreen(
             GroupTitle("Restored From Another Phone")
             ArrivedPanel(arrived, onReviewAlarms) { model.changeAlarms(Alarms::acceptArrived) }
         }
+
+        GroupTitle("Watch")
+        WatchPanel(watch)
 
         GroupTitle("Sleep")
         SleepPreferences(preferences, model::savePreferences)

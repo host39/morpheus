@@ -49,6 +49,7 @@ import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.TonightPart
 import com.host39.morpheus.recording.RecordingState
 import com.host39.morpheus.report.NightSummary
+import com.host39.morpheus.watch.LinkState
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
@@ -132,6 +133,8 @@ fun TrackingScreen(
     state: RecordingState,
     nextAlarm: StoredAlarm?,
     playback: Playback?,
+    /** Null when the user has no watch. */
+    watch: LinkState?,
     amber: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -195,6 +198,7 @@ fun TrackingScreen(
                 if (state.listens) {
                     SignalRow("Sound", available = true, state.paused, colors.detail)
                 }
+                watch?.let { WatchRow(it, colors.detail) }
                 playback?.let { LullabyRow(it, elapsedMs, colors.detail) }
                 HorizontalDivider(color = line)
             }
@@ -224,6 +228,19 @@ private fun SignalRow(name: String, available: Boolean, paused: Boolean, color: 
             else -> "Recording"
         }
     FactRow(name, status, color)
+}
+
+@Composable
+private fun WatchRow(watch: LinkState, color: Color) {
+    val status = watch.status
+    val value =
+        when {
+            status == null -> "Not Connected"
+            status.worn == false -> "Not On The Wrist"
+            else ->
+                listOfNotNull("Connected", status.heartRate?.let { "$it bpm" }).joinToString(" · ")
+        }
+    FactRow("Watch", value, color)
 }
 
 @Composable

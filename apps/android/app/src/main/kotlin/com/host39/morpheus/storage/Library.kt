@@ -9,6 +9,7 @@ import com.host39.morpheus.alarm.PhoneScheduler
 import com.host39.morpheus.night.NightDatabase
 import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.night.Settings
+import com.host39.morpheus.night.WatchStore
 import com.host39.morpheus.sync.Account
 import com.host39.morpheus.sync.AccountStore
 import com.host39.morpheus.sync.KeyStorage
@@ -25,7 +26,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * @property id begins the name of each file
  */
 class Library(context: Context, val id: String, scheduler: AlarmScheduler) {
-    val nights: NightStore by lazy { NightStore(NightDatabase(context, "$id-nights.db")) }
+    private val nightDatabase by lazy { NightDatabase(context, "$id-nights.db") }
+    val nights: NightStore by lazy { NightStore(nightDatabase) }
+    val watch: WatchStore by lazy { WatchStore(nightDatabase, nights) }
     val settings: Settings by lazy { Settings(context, "$id-settings") }
     val alarms: Alarms by lazy {
         Alarms(context, AlarmStore(context, "$id-alarms.db"), scheduler)
