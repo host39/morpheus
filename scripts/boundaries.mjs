@@ -10,50 +10,62 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { default: config } = await import(
-  pathToFileURL(resolve(ROOT, "boundaries.config.mjs")).href
+	pathToFileURL(resolve(ROOT, "boundaries.config.mjs")).href
 );
 
 const { packages } = JSON.parse(
-  execFileSync("cargo", ["metadata", "--format-version", "1", "--no-deps"], {
-    cwd: ROOT,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  })
+	execFileSync("cargo", ["metadata", "--format-version", "1", "--no-deps"], {
+		cwd: ROOT,
+		encoding: "utf8",
+		maxBuffer: 64 * 1024 * 1024,
+	}),
 );
 
 /** Direct normal and build dependencies per workspace crate. */
 const dependencies = new Map(
-  packages.map((pkg) => [
-    pkg.name,
-    new Set(pkg.dependencies.filter((dep) => dep.kind !== "dev").map((dep) => dep.name)),
-  ])
+	packages.map((pkg) => [
+		pkg.name,
+		new Set(
+			pkg.dependencies
+				.filter((dep) => dep.kind !== "dev")
+				.map((dep) => dep.name),
+		),
+	]),
 );
 
 let errors = 0;
 let warnings = 0;
 
 for (const rule of config.forbidden) {
-  const deps = dependencies.get(rule.from);
-  if (!deps) {
-    console.error(`boundaries.rule.unknown-crate ${rule.name}: no workspace crate "${rule.from}"`);
-    errors++;
-    continue;
-  }
+	const deps = dependencies.get(rule.from);
+	if (!deps) {
+		console.error(
+			`boundaries.rule.unknown-crate ${rule.name}: no workspace crate "${rule.from}"`,
+		);
+		errors++;
+		continue;
+	}
 
-  for (const target of rule.to) {
-    if (!deps.has(target)) continue;
-    const label = rule.severity === "error" ? "error" : "warn";
-    console.error(`${label} ${rule.name}: ${rule.from} -> ${target}\n  ${rule.comment}`);
-    if (rule.severity === "error") errors++;
-    else warnings++;
-  }
+	const broken = rule.only
+		? [...deps].filter((name) => !rule.only.includes(name))
+		: rule.to.filter((name) => deps.has(name));
+	for (const target of broken) {
+		const label = rule.severity === "error" ? "error" : "warn";
+		console.error(
+			`${label} ${rule.name}: ${rule.from} -> ${target}\n  ${rule.comment}`,
+		);
+		if (rule.severity === "error") errors++;
+		else warnings++;
+	}
 }
 
 const checked = config.forbidden.length;
 if (errors > 0) {
-  console.error(
-    `\nx ${errors} boundary violation(s), ${warnings} warning(s) across ${checked} rules`
-  );
-  process.exit(1);
+	console.error(
+		`\nx ${errors} boundary violation(s), ${warnings} warning(s) across ${checked} rules`,
+	);
+	process.exit(1);
 }
-console.log(`✔ no boundary violations (${checked} rules, ${dependencies.size} crates)`);
+console.log(
+	`✔ no boundary violations (${checked} rules, ${dependencies.size} crates)`,
+);
