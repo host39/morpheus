@@ -49,7 +49,7 @@ async function openSession(username: string, password: string): Promise<SignedIn
 export async function signIn(username: string, password: string) {
   const { token, user, exportKey } = await openSession(username, password);
   // Otherwise the next page asks for another way to unlock.
-  await unlock("password", exportKey, token).catch(() => undefined);
+  await unlock("password", exportKey, token, user.username).catch(() => undefined);
   const { id, displayName } = user;
   startSession({ token, userId: id, username: user.username, displayName });
 }

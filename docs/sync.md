@@ -72,6 +72,7 @@ An account can be encrypted end to end. Then only the devices of the user can re
 - **Turning it off** sends every record again in plain text through `POST /api/v1/decrypt`, and deletes the key on the server last.
 - **A stop anywhere** is fine. The next sync of any unlocked phone goes on with what is left.
 - **A phone does not believe the server** when it says that encryption is off. It stops, and asks the user whether they turned it off themselves.
+- **A key that ended does not come back.** A phone or browser that changed the key, its ways to unlock or turned encryption off refuses what the server had before, also when the server says that the change was made.
 - **A phone knows an encrypted account by its name**, not by the id that the server gives it. A server that answers a sign-in with another account is refused.
 - **A phone does not believe plain records** either, or ones with an earlier key, once a sync found every record encrypted with the current key. It leaves those that say something new alone and counts them under Cannot Be Read On This Phone. When another phone turns encryption off, it reads them again as soon as that is proven. If that phone is lost halfway, replacing the key accepts what it left.
 
