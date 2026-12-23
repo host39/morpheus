@@ -61,7 +61,7 @@ The phone owns every alarm ([alarms](alarms.md)). Its settings have three choice
 
 | Vibrate For Alarms | Watch | Phone |
 | --- | --- | --- |
-| Off | Shows the alarm | Sounds at once |
+| Off | Only shows when the next alarm is | Sounds at once |
 | With The Phone (default) | Vibrates | Sounds at once |
 | Before The Phone | Vibrates | Sounds after one minute |
 
