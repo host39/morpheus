@@ -8,7 +8,7 @@ An account with [end-to-end encryption](server.md#end-to-end-encryption) cannot 
 
 ## Connect
 
-1. Open your server in a browser, then Settings, and choose Connect An Assistant.
+1. Open your server in a browser, then Settings, Devices And Access, and choose Connect An Assistant.
 2. Give it a name and a lifetime, enter your password and copy the token. It is shown once.
 3. Add the address `https://morpheus.example.com/mcp` to the assistant, with the header `Authorization: Bearer <token>`.
 
@@ -52,6 +52,6 @@ Assistants that only accept a sign-in with OAuth, such as custom connectors on w
 
 - **Change anything.** There is no tool that writes, and the token opens no other part of the server, not even your account.
 - **Read private notes.** It only learns that a night has one.
-- **Stay after you revoke it.** Revoke the token in Settings, and the next request is refused. A new password also ends every token of the account. Tokens expire on their own after 30 days, 90 days or a year.
+- **Stay after you revoke it.** Revoke the token under Devices And Access, and the next request is refused. A new password also ends every token of the account. Tokens expire on their own after 30 days, 90 days or a year.
 
 The server logs that a request was made and never what was asked or answered. `AUTH_ACCESS_TOKENS=false` turns access tokens off for everyone on the server.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useWidth } from "#web/charts/useWidth.ts";
 import { formatDay, NO_DATA } from "#web/format.ts";
 
-const HEIGHT = 96;
+const HEIGHT = 72;
 
 export interface DayValue {
   day: string;

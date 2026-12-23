@@ -408,6 +408,15 @@ button.timeline-row:hover {
   background: var(--raised);
 }
 
+.goal-range {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  margin-top: -10px;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
 .goal-days .met {
   background: var(--asleep);
 }
@@ -420,6 +429,10 @@ button.timeline-row:hover {
 @media (max-width: 720px) {
   .goal {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .goal-range {
+    grid-column: auto;
   }
 
   .goal-days {

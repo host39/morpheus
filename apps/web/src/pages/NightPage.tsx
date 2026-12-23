@@ -11,19 +11,18 @@ import {
   formatZone,
   orNoData,
   STAGE_LABELS,
-  TAG_LABELS,
 } from "#web/format.ts";
-import type { Alarm } from "#web/generated/Alarm.ts";
 import type { NightDetails } from "#web/generated/NightDetails.ts";
 import type { NightReport } from "#web/generated/NightReport.ts";
-import type { RingDetails } from "#web/generated/RingDetails.ts";
 import type { ScorePart } from "#web/generated/ScorePart.ts";
 import type { StageSpan } from "#web/generated/StageSpan.ts";
+import { describeRing, listCorrections, SOURCE_LABELS } from "#web/night.ts";
 import { Figure } from "#web/parts/Figure.tsx";
 import { BackIcon, LockIcon, NextIcon } from "#web/parts/icons.tsx";
 import { Loading, PageHeader } from "#web/parts/Page.tsx";
 import { Facts, Panel } from "#web/parts/Panel.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
+import { Rating, Tags } from "#web/parts/Rating.tsx";
 import { Table } from "#web/parts/Table.tsx";
 
 export function NightPage() {
@@ -33,7 +32,7 @@ export function NightPage() {
     const deleted = error instanceof ApiError && error.status === 404;
     return (
       <>
-        <PageHeader title="Night" note={<Link to="/nights">All Nights</Link>} />
+        <PageHeader title="Night" parent={<Link to="/nights">Nights</Link>} />
         {deleted ? <p className="empty">This night was deleted.</p> : <Problem error={error} />}
       </>
     );
@@ -49,13 +48,11 @@ function Night({ details }: { details: NightDetails }) {
     <>
       <PageHeader
         title={formatNight(day, night.nap)}
-        note={
-          <>
-            <Link to="/nights">All Nights</Link> · Times In {formatZone(night)}
-          </>
-        }
+        parent={<Link to="/nights">Nights</Link>}
+        note={`Times In ${formatZone(night)}`}
       >
         <div className="steps">
+          <span className="badge">{SOURCE_LABELS[night.source]}</span>
           <Step id={details.previous} label="Previous Night">
             <BackIcon />
           </Step>
@@ -74,12 +71,8 @@ function Night({ details }: { details: NightDetails }) {
       <div className="columns">
         <AlarmOutcome details={details} />
         <Panel title="Rating And Tags">
-          <Facts
-            facts={[
-              ["Rating", night.rating === null ? "None" : `${night.rating} Of 5`],
-              ["Tags", night.tags.map((tag) => TAG_LABELS[tag]).join(", ") || "None"],
-            ]}
-          />
+          <Rating rating={night.rating} />
+          <Tags tags={night.tags} />
           {night.note && (
             <div className="note">
               <p>{night.note}</p>
@@ -315,72 +308,21 @@ function AlarmOutcome({ details }: { details: NightDetails }) {
   return (
     <Panel title="Alarm">
       {rings.length === 0 && <p className="hint">No alarm rang in this night.</p>}
-      {rings.map((details) => (
-        <Facts key={details.ring.startedAtMs} facts={describeRing(details, night)} />
+      {rings.map(({ ring, alarm }) => (
+        <Facts key={ring.startedAtMs} facts={describeRing(ring, alarm, night)} />
       ))}
     </Panel>
   );
 }
 
-const CHALLENGES: Record<Alarm["challenge"], string> = {
-  arithmetic: "Arithmetic",
-  memory: "Memory Game",
-  barcode: "Barcode",
-};
-
-function describeRing(
-  { ring, alarm }: RingDetails,
-  night: NightDetails["night"],
-): [string, string][] {
-  const time = (atMs: number) => formatTime(atMs, night);
-  const early = ring.scheduledAtMs - ring.startedAtMs > 60_000;
-  const dismissedWith =
-    alarm && (alarm.challengeUse === "dismiss" || alarm.challengeUse === "both")
-      ? ` · ${CHALLENGES[alarm.challenge]}`
-      : "";
-  const outcomes = {
-    dismissed: `Dismissed ${time(ring.endedAtMs)}${dismissedWith}`,
-    stopped: `Stopped Without The Task ${time(ring.endedAtMs)}`,
-    missed: `Missed, Silent From ${time(ring.endedAtMs)}`,
-  };
-  return [
-    ["Set For", `${time(ring.scheduledAtMs)}${alarm?.label ? ` · ${alarm.label}` : ""}`],
-    ["Rang", `${time(ring.startedAtMs)}${early ? " · Early, In Light Sleep" : ""}`],
-    ["Snoozes", alarm ? `${ring.snoozes} Of ${alarm.snoozeLimit}` : String(ring.snoozes)],
-    ["Outcome", outcomes[ring.outcome]],
-    ["Awake Checks", ring.checks === 0 ? "None" : String(ring.checks)],
-  ];
-}
-
 function Provenance({ details }: { details: NightDetails }) {
   const { night, report } = details;
-  const { correction } = night;
-  const sources = {
-    recorded: "Recorded By The Phone",
-    manual: "Entered By Hand",
-    phone_use: "Found From Phone Use",
-  };
-  const time = (atMs: number) => formatTime(night.startedAtMs + atMs, night);
-  const moved: [string, number | null][] = [
-    ["Into Bed", correction.intoBedMs],
-    ["Fell Asleep", correction.fellAsleepMs],
-    ["Woke Up", correction.wokeUpMs],
-    ["Out Of Bed", correction.outOfBedMs],
-  ];
-  const changes: [string, string][] = [
-    ...moved.flatMap(([name, atMs]): [string, string][] =>
-      atMs === null ? [] : [[name, `Set To ${time(atMs)}`]],
-    ),
-    ...correction.awakeEdits.map(({ awake, interval }): [string, string] => [
-      awake ? "Marked Awake" : "Marked Asleep",
-      `${time(interval.startMs)} To ${time(interval.endMs)}`,
-    ]),
-  ];
+  const changes = listCorrections(night);
   return (
     <Panel title="Source And Corrections">
       <Facts
         facts={[
-          ["Source", sources[night.source]],
+          ["Source", SOURCE_LABELS[night.source]],
           [
             "No Readings",
             orNoData(report, ({ estimate }) => formatDuration(estimate.statistics.unknownSeconds)),

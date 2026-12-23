@@ -8,19 +8,40 @@ import { Encryption } from "#web/pages/Encryption.tsx";
 import { Dialog } from "#web/parts/Dialog.tsx";
 import { Facts } from "#web/parts/Panel.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
+import { Tabs } from "#web/parts/Tabs.tsx";
 
 /** The account as this server sees it. Everything about nights and alarms is set on the phone. */
 export function SettingsDialog(props: { account?: AccountDetails; onClose: () => void }) {
   return (
     <Dialog title="Settings" onClose={props.onClose}>
-      {props.account && (
+      <Tabs
+        label="Settings"
+        tabs={[
+          { name: "General", content: <General account={props.account} /> },
+          {
+            name: "Devices And Access",
+            content: (
+              <>
+                <Devices />
+                <Assistants />
+              </>
+            ),
+          },
+          { name: "Data", content: <Export /> },
+        ]}
+      />
+    </Dialog>
+  );
+}
+
+function General({ account }: { account?: AccountDetails }) {
+  return (
+    <>
+      {account && (
         <Facts
           facts={[
-            ["Sleep Goal", formatDuration(props.account.goalMinutes * 60)],
-            [
-              "Last Sync",
-              props.account.syncedAtMs === null ? "Never" : formatMoment(props.account.syncedAtMs),
-            ],
+            ["Sleep Goal", formatDuration(account.goalMinutes * 60)],
+            ["Last Sync", account.syncedAtMs === null ? "Never" : formatMoment(account.syncedAtMs)],
           ]}
         />
       )}
@@ -29,10 +50,7 @@ export function SettingsDialog(props: { account?: AccountDetails; onClose: () =>
         set the goal and the alarms.
       </p>
       <Encryption />
-      <Devices />
-      <Assistants />
-      <Export />
-    </Dialog>
+    </>
   );
 }
 
@@ -63,7 +81,11 @@ function Devices() {
             {device.current ? (
               <span className="aside">Current</span>
             ) : (
-              <button type="button" onClick={() => revoke(device.id)}>
+              <button
+                type="button"
+                aria-label={`Revoke ${describeDevice(device.userAgent)}`}
+                onClick={() => revoke(device.id)}
+              >
                 Revoke
               </button>
             )}
@@ -105,7 +127,7 @@ function Export() {
 
   return (
     <section>
-      <h3>Data</h3>
+      <h3>Export</h3>
       <p className="hint">
         The export has every night with its readings, your alarms and settings, and your private
         notes. Nothing in it is encrypted.

@@ -21,11 +21,13 @@ import {
 } from "#web/format.ts";
 import type { NightOverview } from "#web/generated/NightOverview.ts";
 import type { TrendDetails } from "#web/generated/TrendDetails.ts";
+import { describeRing, listCorrections, SOURCE_LABELS } from "#web/night.ts";
 import { Figure } from "#web/parts/Figure.tsx";
 import { type Choice, Filters, useFilter } from "#web/parts/Filters.tsx";
 import { Loading, PageHeader } from "#web/parts/Page.tsx";
 import { Facts, Panel } from "#web/parts/Panel.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
+import { Rating, Tags } from "#web/parts/Rating.tsx";
 import { Table } from "#web/parts/Table.tsx";
 
 const CHOICES: Choice[] = [
@@ -193,7 +195,7 @@ function Selected({ overview }: { overview: NightOverview }) {
   const { id, day, night, estimate, rings } = overview;
   const statistics = estimate?.statistics;
   return (
-    <Panel title={formatNight(day, night.nap)}>
+    <Panel title={formatNight(day, night.nap)} detailed>
       {statistics ? (
         <div className="figures">
           <Figure
@@ -213,19 +215,27 @@ function Selected({ overview }: { overview: NightOverview }) {
       ) : (
         <p className="hint">The phone has not synced the readings of this night yet.</p>
       )}
-      <Facts
-        facts={[
-          [
-            "Alarm",
-            rings.length === 0
-              ? "None Rang"
-              : rings.map((ring) => formatTime(ring.startedAtMs, night)).join(", "),
-          ],
-          ["No Readings", orNoData(statistics, (known) => formatDuration(known.unknownSeconds))],
-          ["Rating", orNoData(night.rating, (rating) => `${rating} Of 5`).replace(NO_DATA, "None")],
-          ["Tags", night.tags.map((tag) => TAG_LABELS[tag]).join(", ") || "None"],
-        ]}
-      />
+      {rings.map((ring) => (
+        <section key={ring.startedAtMs}>
+          <h3>Wake-Up</h3>
+          <Facts facts={describeRing(ring, null, night)} />
+        </section>
+      ))}
+      <section>
+        <h3>Source</h3>
+        <Facts
+          facts={[
+            ["Night", SOURCE_LABELS[night.source]],
+            ["No Readings", orNoData(statistics, (known) => formatDuration(known.unknownSeconds))],
+            ...listCorrections(night),
+          ]}
+        />
+      </section>
+      <section>
+        <h3>How Rested</h3>
+        <Rating rating={night.rating} />
+        <Tags tags={night.tags} />
+      </section>
       <Link className="primary" to={`/nights/${id}`}>
         Open Night
       </Link>

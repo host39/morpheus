@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { signIn } from "#web/api/auth.ts";
+import { LockIcon } from "#web/parts/icons.tsx";
 import { Logo } from "#web/parts/Logo.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
 
@@ -26,17 +27,20 @@ export function SignInPage({ ended }: { ended: boolean }) {
 
   return (
     <main className="sign-in">
+      <header>
+        <Logo />
+        <h1>Morpheus</h1>
+        <p>Your nights, from your own server.</p>
+      </header>
+      {ended && (
+        <section className="ended" role="status">
+          <h2>
+            <LockIcon /> Session Ended
+          </h2>
+          <p>Your sign-in expired, so your nights are hidden. Sign in again to see them.</p>
+        </section>
+      )}
       <form className="fields" onSubmit={submit}>
-        <div className="brand">
-          <Logo />
-          Morpheus
-        </div>
-        <h1>{ended ? "Session Ended" : "Sign In"}</h1>
-        <p>
-          {ended
-            ? "Your nights are hidden until you sign in again."
-            : "Use the account that you created in the app on your phone."}
-        </p>
         <label>
           Username
           <input
@@ -61,6 +65,7 @@ export function SignInPage({ ended }: { ended: boolean }) {
         <button type="submit" className="primary" disabled={busy}>
           {busy ? "Signing In…" : "Sign In"}
         </button>
+        <p className="hint">Use the account that you created in the app on your phone.</p>
       </form>
     </main>
   );

@@ -172,6 +172,7 @@ test("a security key unlocks until it is removed", async () => {
 test("an export has everything in plain text", async () => {
   await openSettings();
   const downloads = page.waitForEvent("download");
+  await page.getByRole("tab", { name: "Data" }).click();
   await page.getByRole("button", { name: "Download Everything" }).click();
   const file = await readFile(await (await downloads).path(), "utf8");
   const lines = file.trimEnd().split("\n");
