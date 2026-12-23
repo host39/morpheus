@@ -68,7 +68,7 @@ Turn it on in the app under Settings, End-To-End Encryption. Your phone then enc
 - **Ways to unlock.** The password of the account, a passphrase, the recovery key, and security keys or passkeys, which you add in the web viewer under Settings, General. With the password, signing in is enough. Someone who takes over the server can then try to guess it, so use a strong one or leave this way out.
 - **What changes.** The web viewer asks you to unlock and calculates in the browser. Assistants can no longer read your nights. Other phones have to be unlocked once.
 - **Replace the key** when someone else may know it, or after you lost a phone that was unlocked. Everything is encrypted again, and every other device has to be unlocked again.
-- **What the server still sees** is how many records there are, their kinds and sizes, and when your phone sends them, which can hint at when you woke up. [Sync](sync.md#encryption) has the full list of limits.
+- **What the server still sees** is how many records there are, their kinds and sizes, and when your phone sends them, which can hint at when you woke up. [Sync](sync.md#encryption) has the full list of limits, and [Data on the Server](server-data.md) every stored field.
 
 Old backups of the server stay as readable as they were.
 
