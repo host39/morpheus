@@ -38,6 +38,7 @@ import com.host39.morpheus.alarm.Ring
 import com.host39.morpheus.domain.ScorePart
 import com.host39.morpheus.domain.ScorePartKind
 import com.host39.morpheus.domain.ScoreStatus
+import com.host39.morpheus.night.Graph
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
@@ -87,6 +88,8 @@ fun NightScreen(
         ScorePanel(report)
         preferences.graphs
             .filter { it !in preferences.hiddenGraphs }
+            // Most people have no watch and do not need to hear that every night.
+            .filter { it != Graph.HEART_RATE || report.heartRates.any { rate -> rate != null } }
             .forEach { graph ->
                 NightGraph(graph, report, cursor, onCursor = { cursor = it })
             }

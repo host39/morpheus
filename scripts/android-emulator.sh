@@ -33,6 +33,8 @@ sudo udevadm trigger --name-match=kvm
 # `yes` ends with a broken pipe once the licenses are accepted.
 (yes || true) | sdkmanager --sdk_root="$sdk" emulator "$image" >"$log"
 echo no | avdmanager create avd --force --name "$kind" --device "$device" --package "$image"
+# Creates the key of adb. The emulator only trusts one that exists when it starts.
+adb start-server
 nohup emulator -avd "$kind" -no-window -no-audio -no-snapshot -no-boot-anim \
   -gpu swiftshader_indirect >>"$log" 2>&1 &
 

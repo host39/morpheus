@@ -148,12 +148,8 @@ private fun findMissingReason(graph: Graph, report: NightReport): String? {
                 epochs.all { it.activity == null } -> "The phone reported no movement."
                 else -> null
             }
-        Graph.HEART_RATE ->
-            when {
-                unmeasured != null -> "$unmeasured, so there are no readings."
-                report.heartRates.all { it == null } -> "No watch measured the heart rate."
-                else -> null
-            }
+        // Only shown when there is one.
+        Graph.HEART_RATE -> null
         Graph.LIGHT ->
             when {
                 unmeasured != null -> "$unmeasured, so there are no readings."
