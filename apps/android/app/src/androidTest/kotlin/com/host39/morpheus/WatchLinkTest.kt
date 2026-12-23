@@ -43,7 +43,9 @@ class WatchLinkTest {
     @Before
     fun startClean() {
         Phone.allowNotifications()
-        app.watch.start()
+        app.watch.settings.save(WatchChoice())
+        // A night of another test would take the readings.
+        app.nights.listNights().forEach { app.nights.deleteNight(it.id) }
         stopAlarms()
     }
 

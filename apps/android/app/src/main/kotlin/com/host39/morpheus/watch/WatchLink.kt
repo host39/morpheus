@@ -111,7 +111,8 @@ class WatchLink(
     suspend fun awaitSound(active: ActiveRing) {
         if (settings.choice.value.alarm != WatchAlarm.FIRST || !state.value.connected) return
         val moment = active.ring.moment
-        soundDelay.value = Delay(moment, System.currentTimeMillis() + HEAD_START_MS)
+        val delay = Delay(moment, System.currentTimeMillis() + HEAD_START_MS)
+        soundDelay.value = delay
         try {
             withTimeoutOrNull(LONGEST_ANSWER_MS) {
                 state.first { it.status?.vibratesFor == moment }
@@ -120,7 +121,8 @@ class WatchLink(
                 state.first { it.status?.vibratesFor != moment }
             }
         } finally {
-            soundDelay.value = null
+            // The next ring may have begun to wait already.
+            soundDelay.compareAndSet(delay, null)
         }
     }
 
@@ -144,20 +146,22 @@ class WatchLink(
         if (message is RecordingState) sendState(connection)
     }
 
-    private fun sendState(connection: Connection) {
-        if (!current.value.connected) return
-        val message = withDesk { desk ->
-            desk.describe(settings.choice.value.alarm) { active ->
-                soundDelay.value?.takeIf { it.moment == active.ring.moment }?.soundsAtMs
+    /** One at a time, so that an older state never arrives after a newer one. */
+    private fun sendState(connection: Connection) =
+        synchronized(connection) {
+            if (!current.value.connected) return
+            val message = withDesk { desk ->
+                desk.describe(settings.choice.value.alarm) { active ->
+                    soundDelay.value?.takeIf { it.moment == active.ring.moment }?.soundsAtMs
+                }
+            }
+            try {
+                connection.channel.send(message)
+            } catch (_: IOException) {
+                // The thread that receives notices it too.
+                connection.socket.closeQuietly()
             }
         }
-        try {
-            connection.channel.send(message)
-        } catch (_: IOException) {
-            // The thread that receives notices it too.
-            connection.socket.closeQuietly()
-        }
-    }
 
     @Synchronized
     private fun <Result> withDesk(action: (WatchDesk) -> Result): Result {

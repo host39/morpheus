@@ -58,6 +58,7 @@ class AppTest {
         Phone.allowNotifications()
         store.listNights().forEach { store.deleteNight(it.id) }
         Phone.app.settings.save(Preferences())
+        Phone.app.watch.settings.save(WatchChoice())
     }
 
     @Test
@@ -315,7 +316,6 @@ class AppTest {
     @Test
     fun showsTheWatch() {
         val app = Phone.app
-        app.watch.start()
         app.watch.settings.save(WatchChoice(address = "00:11:22:33:44:55", name = "Pixel Watch"))
         app.libraries.current.value.watch.addSampleReadings(store.addSampleNight(1))
         FakeWatch(app.watch.link).use { watch ->
@@ -330,6 +330,7 @@ class AppTest {
             }
             launch {
                 press("Nights")
+                waitFor("Asleep", substring = true)
                 compose.onAllNodesWithText("Asleep", substring = true).onFirst().performClick()
                 waitFor("Watch Battery")
                 compose.onNodeWithText("84% To 61%").performScrollTo().assertIsDisplayed()
@@ -341,7 +342,6 @@ class AppTest {
                 takeScreenshot("night-heart-rate")
             }
         }
-        app.watch.settings.save(WatchChoice())
     }
 
     private fun launch(check: () -> Unit) {
