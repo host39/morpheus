@@ -32,6 +32,12 @@ data class Alarm(
     val riseSeconds: Int = 60,
     val vibrate: Boolean = true,
 ) {
+    val solveToSnooze: Boolean
+        get() = challengeUse == ChallengeUse.SNOOZE || challengeUse == ChallengeUse.BOTH
+
+    val solveToDismiss: Boolean
+        get() = challengeUse == ChallengeUse.DISMISS || challengeUse == ChallengeUse.BOTH
+
     /**
      * The first moment after [after] at which the alarm rings. A time that the clocks jump over
      * rings right after the jump, and one that happens twice rings the first time.

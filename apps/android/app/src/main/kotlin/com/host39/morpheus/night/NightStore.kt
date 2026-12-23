@@ -74,9 +74,12 @@ class NightStore(private val helper: NightDatabase) {
                             bootCount = row.int("boot_count"),
                         ),
                     epochs = countEpochs(id),
-                    paused = isPaused(id),
+                    lastPause = findLastPause(id),
                 )
             }
+
+    fun exists(id: String): Boolean =
+        database.rawQuery("SELECT id FROM nights WHERE id = ?", id).use { it.moveToFirst() }
 
     /** When a finished night ended, since its start. Null while it runs. */
     internal fun findEnd(id: String): Long? =
@@ -177,7 +180,7 @@ class NightStore(private val helper: NightDatabase) {
         val values = ContentValues().apply { put("ended_at_ms", endedAtMs) }
         database.transaction {
             update("nights", values, "id = ?", arrayOf(id))
-            // The watch may have gone on for a moment longer.
+            // The user may have stopped it on the watch a while ago.
             deleteAfter(id, endedAtMs)
         }
         notifyChange()
@@ -492,14 +495,19 @@ class NightStore(private val helper: NightDatabase) {
             it.int("total")
         }
 
-    private fun isPaused(id: String): Boolean =
+    private fun findLastPause(id: String): NightEvent? =
         database
             .rawQuery(
-                "SELECT kind FROM events WHERE night_id = ? AND kind IN ('PAUSED', 'RESUMED') " +
+                "SELECT * FROM events WHERE night_id = ? AND kind IN ('PAUSED', 'RESUMED') " +
                     "ORDER BY at_ms DESC LIMIT 1",
                 id,
             )
-            .use { it.moveToFirst() && it.string("kind") == NightEventKind.PAUSED.name }
+            .use { rows ->
+                rows.map {
+                    NightEvent(it.long("at_ms"), NightEventKind.valueOf(it.string("kind")))
+                }
+            }
+            .singleOrNull()
 
     internal fun notifyChange() = changeCount.update { it + 1 }
 
@@ -518,8 +526,12 @@ data class RunningNight(
     val nap: Boolean,
     val clock: NightClock,
     val epochs: Int,
-    val paused: Boolean,
-)
+    /** When the user paused or resumed it last. */
+    val lastPause: NightEvent?,
+) {
+    val paused: Boolean
+        get() = lastPause?.kind == NightEventKind.PAUSED
+}
 
 private fun Cursor.movementOrNull(): Movement? {
     val mean = floatOrNull("movement_mean") ?: return null
@@ -549,11 +561,15 @@ internal fun SQLiteDatabase.insertEvent(nightId: String, event: NightEvent) {
     insertOrThrow("events", null, values)
 }
 
-/** Deletes what the watch measured after the end of a night. */
+/** Deletes what was measured after the end of a night. */
 private fun SQLiteDatabase.deleteAfter(nightId: String, endedAtMs: Long) {
     val epochs = (endedAtMs + EPOCH_MS - 1) / EPOCH_MS
-    delete("watch_epochs", "night_id = ? AND position >= $epochs", arrayOf(nightId))
-    delete("events", "night_id = ? AND at_ms > $endedAtMs", arrayOf(nightId))
+    listOf("epochs", "watch_epochs").forEach { table ->
+        delete(table, "night_id = ? AND position >= $epochs", arrayOf(nightId))
+    }
+    listOf("events", "sounds").forEach { table ->
+        delete(table, "night_id = ? AND at_ms > $endedAtMs", arrayOf(nightId))
+    }
 }
 
 internal fun SQLiteDatabase.rawQuery(sql: String, vararg arguments: String): Cursor =

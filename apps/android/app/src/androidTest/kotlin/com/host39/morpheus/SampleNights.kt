@@ -9,6 +9,8 @@ import com.host39.morpheus.domain.NightEventKind
 import com.host39.morpheus.domain.NoiseLevel
 import com.host39.morpheus.domain.SoundKind
 import com.host39.morpheus.night.NightStore
+import com.host39.morpheus.night.WatchRecording
+import com.host39.morpheus.night.WatchStore
 import com.host39.morpheus.recorder.NightClock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -89,4 +91,21 @@ fun NightStore.addSampleNight(daysAgo: Long, startMinute: Int = 10): String {
     appendEpochs(id, 0, finished)
     finishNight(id, epochs.size * MINUTE_MS / EPOCHS_PER_MINUTE)
     return id
+}
+
+/** Adds what a watch measured on the wrist from the second hour on. */
+fun WatchStore.addSampleReadings(nightId: String) {
+    val random = Random(1)
+    val epochs =
+        List(780) { index ->
+            val mean = if (index % 24 == 0) 0.3f + random.nextFloat() * 0.3f else 0.02f
+            val heartRate = 62f - index / 80f + random.nextFloat() * 4 + mean * 20
+            Epoch(null, Movement(mean, peak = mean * 2), heartRate, null, null)
+        }
+    val recording = WatchRecording("watch-$nightId", nightId, shiftMs = 60 * MINUTE_MS, epochs = 0)
+    save(recording)
+    addReadings(recording.id, 0, epochs, emptyList())
+    save(
+        recording.copy(epochs = epochs.size, complete = true, batteryStart = 84, batteryEnd = 61),
+    )
 }

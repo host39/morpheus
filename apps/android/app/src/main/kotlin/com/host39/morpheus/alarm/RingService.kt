@@ -18,6 +18,7 @@ import com.host39.morpheus.MorpheusApplication
 import com.host39.morpheus.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -27,9 +28,12 @@ import kotlinx.coroutines.launch
 /** Sounds while an alarm rings or asks whether the user is awake, and shows its screen. */
 class RingService : Service() {
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
+    private val watch by lazy { (application as MorpheusApplication).watch.link }
     private val alarms by lazy { (application as MorpheusApplication).alarms }
     private lateinit var wakeLock: PowerManager.WakeLock
     private var sound: AlarmSound? = null
+    /** Lets the watch vibrate first, if the user wants that. */
+    private var soundDelay: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -68,6 +72,7 @@ class RingService : Service() {
     }
 
     private fun follow(active: ActiveRing?) {
+        soundDelay?.cancel()
         sound?.stop()
         sound = null
         if (active == null) {
@@ -76,7 +81,10 @@ class RingService : Service() {
         }
         show(active)
         if (active.ring.phase == Phase.RINGING) {
-            sound = AlarmSound(this, active.alarm).also(AlarmSound::start)
+            soundDelay = scope.launch {
+                watch.awaitSound(active)
+                sound = AlarmSound(this@RingService, active.alarm).also(AlarmSound::start)
+            }
         }
         // Android ignores this unless the app is open. The notification covers the other cases.
         startActivity(RingActivity.createIntent(this))

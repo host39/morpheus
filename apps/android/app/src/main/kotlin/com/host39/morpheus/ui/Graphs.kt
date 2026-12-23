@@ -206,7 +206,10 @@ private fun describeEpoch(graph: Graph, report: NightReport, epoch: Int): String
                         Basis.CORRECTION -> ", Edited"
                         else -> ", ${staged.confidence}% Sure"
                     }
-            Graph.ACTIGRAPH -> staged.activity?.let(::formatActivity) ?: "No Data"
+            Graph.ACTIGRAPH -> {
+                val source = if (report.fromWrist[epoch]) "Watch" else "Phone"
+                staged.activity?.let { "${formatActivity(it)}, $source" } ?: "No Data"
+            }
             Graph.HEART_RATE -> report.heartRates[epoch]?.let(::formatHeartRate) ?: "No Data"
             Graph.LIGHT -> report.lux[epoch]?.let(::formatLux) ?: "No Data"
             Graph.NOISE -> report.noise[epoch]?.let(::formatNoise) ?: "No Data"

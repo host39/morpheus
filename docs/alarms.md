@@ -1,6 +1,6 @@
 # Alarms
 
-The phone schedules and rings its alarms alone. They need no network, account or running sleep tracking.
+The phone schedules and rings its alarms alone. They need no network, account, watch or running sleep tracking.
 
 ## How an Alarm Rings
 
@@ -26,6 +26,10 @@ The transitions are pure functions in `Ring.kt` and the next time comes from `Al
 - An alarm that is more than 60 minutes late stays silent, for example because the phone was off.
 - A time that the clocks skip rings right after the change, and one that happens twice rings the first time.
 - A chosen sound that is gone, or still locked after a restart, is replaced with the chime of the app.
+
+## With a Watch
+
+A [watch](watch.md#alarms) can vibrate too, snooze and dismiss. The phone keeps the schedule and sounds by itself whenever it does not know that the watch vibrates.
 
 ## Limits
 

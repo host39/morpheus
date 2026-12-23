@@ -13,7 +13,7 @@ class RestartReceiver : BroadcastReceiver() {
         val pending = goAsync()
         thread {
             val app = context.applicationContext as MorpheusApplication
-            app.sync.start()
+            app.startUnlocked()
             val store = app.nights
             if (store.findRunning() != null) NightService.send(context)
             pending.finish()

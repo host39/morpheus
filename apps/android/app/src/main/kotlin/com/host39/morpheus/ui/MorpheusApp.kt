@@ -22,6 +22,7 @@ import com.host39.morpheus.MorpheusApplication
 import com.host39.morpheus.alarm.Alarm
 import com.host39.morpheus.night.TonightPart
 import com.host39.morpheus.sync.Sync
+import com.host39.morpheus.watch.Watch
 
 private enum class Tab(val label: String) {
     TONIGHT("Tonight"),
@@ -34,11 +35,12 @@ private enum class Tab(val label: String) {
 fun MorpheusApp() {
     val app = LocalContext.current.applicationContext as MorpheusApplication
     val library by app.libraries.current.collectAsStateWithLifecycle()
-    Screens(viewModel(key = library.id) { MorpheusViewModel(app, library) }, app.sync)
+    val model = viewModel(key = library.id) { MorpheusViewModel(app, library) }
+    Screens(model, app.sync, app.watch)
 }
 
 @Composable
-private fun Screens(model: MorpheusViewModel, sync: Sync) {
+private fun Screens(model: MorpheusViewModel, sync: Sync, watch: Watch) {
     val recording by model.recording.collectAsStateWithLifecycle()
     val report by model.report.collectAsStateWithLifecycle()
     val nights by model.nights.collectAsStateWithLifecycle()
@@ -57,10 +59,13 @@ private fun Screens(model: MorpheusViewModel, sync: Sync) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     recording?.let {
+        val choice by watch.settings.choice.collectAsStateWithLifecycle()
+        val link by watch.link.state.collectAsStateWithLifecycle()
         TrackingScreen(
             it,
             alarms.next,
             playback,
+            link.takeIf { choice.address != null },
             preferences.dimsTracking,
             model::pauseTracking,
             model::resumeTracking,
@@ -93,6 +98,7 @@ private fun Screens(model: MorpheusViewModel, sync: Sync) {
                     SettingsScreen(
                         model,
                         sync,
+                        watch,
                         onReviewAlarms = {
                             settingsOpen = false
                             tab = Tab.ALARMS

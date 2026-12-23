@@ -1,4 +1,4 @@
-.PHONY: help test check contracts setup tools wasm server test-server web test-web audit android android-test
+.PHONY: help test check contracts setup tools wasm server test-server web test-web audit android android-test watch-test
 
 .DEFAULT_GOAL := help
 
@@ -24,6 +24,7 @@ help:
 	@echo "  test-web      Test the built web app in Chrome, while \`make server\` runs"
 	@echo "  android       Check and build the Android apps"
 	@echo "  android-test  Test the Android apps on an emulator, while \`make server\` runs"
+	@echo "  watch-test    Test the watch app on a Wear OS emulator"
 	@echo "  audit         Dependency advisories, licenses and sources (needs cargo-deny and the network)"
 
 test:
@@ -73,7 +74,10 @@ android:
 	cd apps/android && ./gradlew ktfmtFormat lintDebug testDebugUnitTest assembleDebug
 
 android-test:
-	cd apps/android && ./gradlew --no-parallel connectedDebugAndroidTest
+	cd apps/android && ./gradlew --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest
+
+watch-test:
+	cd apps/android && ./gradlew :wear:connectedDebugAndroidTest
 
 audit:
 	cargo deny check

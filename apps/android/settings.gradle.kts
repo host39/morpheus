@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "morpheus"
 
-include(":rules", ":recorder", ":app", ":sensor-test")
+include(":rules", ":recorder", ":link", ":app", ":wear", ":sensor-test")

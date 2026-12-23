@@ -8,11 +8,13 @@ import com.host39.morpheus.night.Settings
 import com.host39.morpheus.recording.SoundModel
 import com.host39.morpheus.storage.Libraries
 import com.host39.morpheus.sync.Sync
+import com.host39.morpheus.watch.Watch
 
 /** Builds what the screens and the services share. */
 class MorpheusApplication : Application() {
     val libraries: Libraries by lazy { Libraries(this) }
     val sync: Sync by lazy { Sync(this, libraries) }
+    val watch: Watch by lazy { Watch(this, libraries) }
     val soundModel: SoundModel by lazy { SoundModel(this) }
 
     // Do not keep these: another account brings its own.
@@ -28,6 +30,12 @@ class MorpheusApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // An alarm can start the app before the files of the user can be read.
-        if (getSystemService(UserManager::class.java).isUserUnlocked) sync.start()
+        if (getSystemService(UserManager::class.java).isUserUnlocked) startUnlocked()
+    }
+
+    /** Starts what needs the files of the user. */
+    fun startUnlocked() {
+        sync.start()
+        watch.start()
     }
 }

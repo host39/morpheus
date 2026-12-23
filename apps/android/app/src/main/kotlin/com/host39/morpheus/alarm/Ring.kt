@@ -1,5 +1,6 @@
 package com.host39.morpheus.alarm
 
+import com.host39.morpheus.link.Moment
 import java.util.UUID
 import java.util.concurrent.TimeUnit.MINUTES
 
@@ -42,6 +43,10 @@ data class Ring(
     /** Rang before the time of the alarm, because the user slept lightly. */
     val early: Boolean
         get() = startedAtMs < scheduledAtMs
+
+    /** Tells this call for the user from every other one, also for the watch. */
+    val moment: Moment
+        get() = Moment(id, asks = phase == Phase.ASKING, snoozes, checks)
 
     fun snoozesLeft(alarm: Alarm): Int = if (checks > 0) 0 else alarm.snoozeLimit - snoozes
 

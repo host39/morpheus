@@ -16,6 +16,8 @@ import com.host39.morpheus.domain.reportNight
 import com.host39.morpheus.night.Night
 import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.night.Tag
+import com.host39.morpheus.night.WatchRecording
+import com.host39.morpheus.night.WatchStore
 import java.time.LocalDate
 
 const val EPOCH_MS = 30_000L
@@ -33,7 +35,11 @@ data class NightReport(
     val lux: List<Float?>,
     /** Noise by epoch of the analysis, in dB above the quietest part of the night. */
     val noise: List<Float?>,
+    /** Whether the movement of an epoch comes from the watch and not the phone. */
+    val fromWrist: List<Boolean>,
     val sounds: SoundReport,
+    /** What the watch recorded. It can have started more than once. */
+    val watch: List<WatchRecording>,
     /** Alarms that went off during the night. */
     val rings: List<Ring>,
 ) {
@@ -72,7 +78,11 @@ fun compareNights(
     )
 
 /** Calculates reports from the stored readings, so that a changed rule applies to every night. */
-class ReportCalculator(private val store: NightStore, private val alarms: Alarms) {
+class ReportCalculator(
+    private val store: NightStore,
+    private val watch: WatchStore,
+    private val alarms: Alarms,
+) {
     fun summarize(night: Night): NightSummary =
         NightSummary(night, analyzeNight(store.readRecording(night), night.review.correction))
 
@@ -95,7 +105,9 @@ class ReportCalculator(private val store: NightStore, private val alarms: Alarms
             heart = report.heart,
             lux = report.lux,
             noise = report.noise,
+            fromWrist = report.fromWrist,
             sounds = report.sounds,
+            watch = watch.list(night.id),
             rings = alarms.listRings(night.startedAtMs, night.startedAtMs + (night.endedAtMs ?: 0)),
         )
     }

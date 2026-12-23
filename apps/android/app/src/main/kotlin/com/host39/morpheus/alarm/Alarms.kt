@@ -1,6 +1,8 @@
 package com.host39.morpheus.alarm
 
 import android.content.Context
+import com.host39.morpheus.link.Answer
+import com.host39.morpheus.link.Moment
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,6 +165,20 @@ class Alarms(
     fun confirmAwake(ring: Ring) = change(ring) { current, _ -> current.confirmAwake(readClock()) }
 
     fun stop(ring: Ring) = change(ring) { current, _ -> current.end(readClock(), Outcome.STOPPED) }
+
+    /**
+     * Does what the user chose on the watch. Nothing happens when the ring is not at that [moment]
+     * any more, or when the alarm asks for a task that only the phone can show.
+     */
+    @Synchronized
+    fun answer(moment: Moment, answer: Answer) {
+        val (ring, alarm) = load().current?.takeIf { it.ring.moment == moment } ?: return
+        when (answer) {
+            Answer.SNOOZE -> if (!alarm.solveToSnooze) snooze(ring)
+            Answer.DISMISS -> if (!alarm.solveToDismiss) dismiss(ring)
+            Answer.AWAKE -> confirmAwake(ring)
+        }
+    }
 
     @Synchronized
     private fun change(ring: Ring, step: (Ring, Alarm) -> Ring) {

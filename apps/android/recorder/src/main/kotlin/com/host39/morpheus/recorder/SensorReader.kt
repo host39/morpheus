@@ -62,7 +62,7 @@ class SensorReader(
     private val readings =
         object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val atMs = clock.elapsedMs(findMonotonicTime(event))
+                val atMs = clock.elapsedMs(event.findMonotonicTime(batchMs))
                 when (event.sensor.type) {
                     Sensor.TYPE_ACCELEROMETER -> {
                         lastMotionMs = maxOf(lastMotionMs, atMs)
@@ -115,17 +115,8 @@ class SensorReader(
         context.unregisterReceiver(phoneUse)
     }
 
-    /** Some phones stamp samples with another clock. The arrival time is then the best guess. */
-    private fun findMonotonicTime(event: SensorEvent): Long {
-        val stampedMs = event.timestamp / NANOSECONDS
-        val nowMs = SystemClock.elapsedRealtime()
-        return if (abs(nowMs - stampedMs) <= batchMs + LARGEST_DELAY_MS) stampedMs else nowMs
-    }
-
     private companion object {
         const val MICROSECONDS = 1000
-        const val NANOSECONDS = 1_000_000
-        const val LARGEST_DELAY_MS = 60_000
         const val NEAR_CM = 5f
 
         val EVENTS =
@@ -137,3 +128,18 @@ class SensorReader(
             )
     }
 }
+
+/**
+ * When a sample was taken, on the clock that counts since the start of the device. Some devices
+ * stamp samples with another clock. The arrival time is then the best guess.
+ *
+ * @param batchMs how long the sensor may hold samples back
+ */
+fun SensorEvent.findMonotonicTime(batchMs: Int): Long {
+    val stampedMs = timestamp / NANOSECONDS
+    val nowMs = SystemClock.elapsedRealtime()
+    return if (abs(nowMs - stampedMs) <= batchMs + LARGEST_DELAY_MS) stampedMs else nowMs
+}
+
+private const val NANOSECONDS = 1_000_000
+private const val LARGEST_DELAY_MS = 60_000

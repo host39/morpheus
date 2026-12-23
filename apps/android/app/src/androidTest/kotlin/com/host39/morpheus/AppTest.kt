@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.host39.morpheus.link.WatchStatus
 import com.host39.morpheus.lullaby.LullabyService
 import com.host39.morpheus.night.Accent
 import com.host39.morpheus.night.Preferences
@@ -23,6 +24,7 @@ import com.host39.morpheus.night.Tag
 import com.host39.morpheus.night.Theme
 import com.host39.morpheus.recording.NightService
 import com.host39.morpheus.sync.exportLibrary
+import com.host39.morpheus.watch.WatchChoice
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -308,6 +310,38 @@ class AppTest {
             press("Delete Everything")
             compose.waitUntil(WAIT_MS) { store.listNights().isEmpty() }
         }
+    }
+
+    @Test
+    fun showsTheWatch() {
+        val app = Phone.app
+        app.watch.start()
+        app.watch.settings.save(WatchChoice(address = "00:11:22:33:44:55", name = "Pixel Watch"))
+        app.libraries.current.value.watch.addSampleReadings(store.addSampleNight(1))
+        FakeWatch(app.watch.link).use { watch ->
+            watch.greet()
+            watch.send(WatchStatus(battery = 72, heartRate = 56, worn = true))
+            launch {
+                compose.onNodeWithContentDescription("Menu").performClick()
+                press("Settings")
+                waitFor("Connected · 72%")
+                compose.onNodeWithText("Vibrate For Alarms").performScrollTo()
+                takeScreenshot("settings-watch")
+            }
+            launch {
+                press("Nights")
+                compose.onAllNodesWithText("Asleep", substring = true).onFirst().performClick()
+                waitFor("Watch Battery")
+                compose.onNodeWithText("84% To 61%").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Watch And Phone").assertIsDisplayed()
+                takeScreenshot("night-watch")
+                compose
+                    .onNodeWithContentDescription("Heart rate through the night", substring = true)
+                    .performScrollTo()
+                takeScreenshot("night-heart-rate")
+            }
+        }
+        app.watch.settings.save(WatchChoice())
     }
 
     private fun launch(check: () -> Unit) {

@@ -12,12 +12,17 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        // The 32 bit libraries are for watches.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
+    // Fonts and icons that the watch shows too.
+    sourceSets { named("main") { res.directories.add("../brand") } }
 }
 
 dependencies {
+    implementation(project(":link"))
     implementation(project(":recorder"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
@@ -28,7 +33,10 @@ dependencies {
     implementation(libs.coroutines)
     implementation(libs.lifecycle.runtime)
     implementation(libs.lifecycle.viewmodel)
-    implementation(libs.litert)
+    implementation(libs.litert) {
+        // Only fetches models through Google Play. The app brings its own.
+        exclude(group = "com.google.android.play")
+    }
     implementation(libs.zxing)
 
     testImplementation(libs.junit)

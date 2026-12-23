@@ -1,9 +1,24 @@
 #!/usr/bin/env bash
 # Starts an Android emulator on a CI runner and returns once it has booted.
+# Usage: android-emulator.sh [phone|watch]
 set -euo pipefail
 
 sdk="${ANDROID_HOME:?The Android SDK is needed}"
-image="system-images;android-36;google_apis;x86_64"
+kind="${1:-phone}"
+case "$kind" in
+  phone)
+    image="system-images;android-36;google_apis;x86_64"
+    device=pixel_6
+    ;;
+  watch)
+    image="system-images;android-36;android-wear-signed;x86_64"
+    device=wearos_small_round
+    ;;
+  *)
+    echo "Unknown emulator: $kind" >&2
+    exit 1
+    ;;
+esac
 log="$RUNNER_TEMP/emulator.log"
 tools="$(find "$sdk/cmdline-tools" -maxdepth 2 -type d -name bin | sort -V | tail -1)"
 export PATH="$tools:$sdk/emulator:$sdk/platform-tools:$PATH"
@@ -17,8 +32,8 @@ sudo udevadm trigger --name-match=kvm
 
 # `yes` ends with a broken pipe once the licenses are accepted.
 (yes || true) | sdkmanager --sdk_root="$sdk" emulator "$image" >"$log"
-echo no | avdmanager create avd --force --name phone --device pixel_6 --package "$image"
-nohup emulator -avd phone -no-window -no-audio -no-snapshot -no-boot-anim \
+echo no | avdmanager create avd --force --name "$kind" --device "$device" --package "$image"
+nohup emulator -avd "$kind" -no-window -no-audio -no-snapshot -no-boot-anim \
   -gpu swiftshader_indirect >>"$log" 2>&1 &
 
 if ! timeout 300 bash -c '

@@ -12,7 +12,13 @@ android {
 dependencies { api(variantOf(libs.jna) { artifactType("aar") }) }
 
 /** Rust target of every ABI that is built. Pass `-Pabis=x86_64` to build one only. */
-val rustTargets = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
+val rustTargets =
+    mapOf(
+        "arm64-v8a" to "aarch64-linux-android",
+        // Most watches still run 32 bit apps only.
+        "armeabi-v7a" to "armv7-linux-androideabi",
+        "x86_64" to "x86_64-linux-android",
+    )
 val abis =
     providers.gradleProperty("abis").map { it.split(",") }.getOrElse(rustTargets.keys.toList())
 
@@ -56,7 +62,9 @@ abstract class RustLibraries @Inject constructor(private val exec: ExecOperation
             val linker = "CARGO_TARGET_${target.uppercase().replace('-', '_')}_LINKER"
             exec.exec {
                 workingDir = workspace.get().asFile
-                environment(linker, compilers.resolve("$target${minSdk.get()}-clang"))
+                // The NDK names this one processor in another way than Rust does.
+                val compiler = target.replace("armv7-", "armv7a-")
+                environment(linker, compilers.resolve("$compiler${minSdk.get()}-clang"))
                 commandLine(
                     "cargo",
                     "build",

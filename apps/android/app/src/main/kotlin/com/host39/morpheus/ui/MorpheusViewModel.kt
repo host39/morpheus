@@ -45,7 +45,7 @@ class MorpheusViewModel(application: MorpheusApplication, private val library: L
     private val settings = library.settings
     private val alarmClock = library.alarms
     private val syncing = application.sync
-    private val calculator = ReportCalculator(store, alarmClock)
+    private val calculator = ReportCalculator(store, library.watch, alarmClock)
 
     val recording = NightService.state
     val preferences = settings.preferences
