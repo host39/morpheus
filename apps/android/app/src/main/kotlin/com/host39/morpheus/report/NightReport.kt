@@ -2,6 +2,7 @@ package com.host39.morpheus.report
 
 import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.alarm.Ring
+import com.host39.morpheus.domain.HeartReport
 import com.host39.morpheus.domain.NightAnalysis
 import com.host39.morpheus.domain.Regularity
 import com.host39.morpheus.domain.Score
@@ -25,6 +26,9 @@ data class NightReport(
     val analysis: NightAnalysis,
     val regularity: Regularity,
     val score: Score,
+    /** Beats per minute by epoch of the analysis. */
+    val heartRates: List<Float?>,
+    val heart: HeartReport,
     /** Light by epoch of the analysis. */
     val lux: List<Float?>,
     /** Noise by epoch of the analysis, in dB above the quietest part of the night. */
@@ -87,6 +91,8 @@ class ReportCalculator(private val store: NightStore, private val alarms: Alarms
             analysis = report.analysis,
             regularity = report.regularity,
             score = report.score,
+            heartRates = report.heartRates,
+            heart = report.heart,
             lux = report.lux,
             noise = report.noise,
             sounds = report.sounds,

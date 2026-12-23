@@ -61,6 +61,24 @@ class NightDatabase(context: Context, name: String?) :
                 noise_peak REAL,
                 PRIMARY KEY (night_id, position)
             ) WITHOUT ROWID;
+            CREATE TABLE watch_epochs (
+                night_id TEXT NOT NULL REFERENCES recordings (night_id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                movement_mean REAL,
+                movement_peak REAL,
+                heart_rate REAL,
+                PRIMARY KEY (night_id, position)
+            ) WITHOUT ROWID;
+            CREATE TABLE watch_recordings (
+                id TEXT PRIMARY KEY,
+                night_id TEXT NOT NULL REFERENCES recordings (night_id) ON DELETE CASCADE,
+                shift_ms INTEGER NOT NULL,
+                epochs INTEGER NOT NULL,
+                complete INTEGER NOT NULL,
+                battery_start INTEGER,
+                battery_end INTEGER
+            );
+            CREATE INDEX watch_recordings_night ON watch_recordings (night_id);
             CREATE TABLE events (
                 night_id TEXT NOT NULL REFERENCES recordings (night_id) ON DELETE CASCADE,
                 at_ms INTEGER NOT NULL,

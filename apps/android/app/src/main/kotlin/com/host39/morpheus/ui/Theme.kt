@@ -82,6 +82,7 @@ data class GraphColors(
     val deep: Color,
     val asleep: Color,
     val movement: Color,
+    val heart: Color,
     val lux: Color,
     val noise: Color,
 )
@@ -94,6 +95,7 @@ private val DarkGraphColors =
         deep = Color(0xFF4660C8),
         asleep = Color(0xFF7D8DD6),
         movement = Color(0xFF7D8DD6),
+        heart = Color(0xFFD9708F),
         lux = Color(0xFFD59A5A),
         noise = Color(0xFF5FB3A1),
     )
@@ -106,6 +108,7 @@ private val LightGraphColors =
         deep = Color(0xFF2F48A8),
         asleep = Color(0xFF3A4A8C),
         movement = Color(0xFF3A4A8C),
+        heart = Color(0xFFB03A60),
         lux = Color(0xFFA8691F),
         noise = Color(0xFF2B7F6E),
     )

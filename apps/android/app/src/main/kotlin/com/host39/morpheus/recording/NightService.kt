@@ -23,6 +23,7 @@ import com.host39.morpheus.bindings.NightRecorder
 import com.host39.morpheus.domain.NightEvent
 import com.host39.morpheus.domain.NightEventKind
 import com.host39.morpheus.domain.NightSource
+import com.host39.morpheus.domain.Place
 import com.host39.morpheus.domain.sleepsLightly
 import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.recorder.NightClock
@@ -133,7 +134,7 @@ class NightService : Service(), SensorListener {
         val clock = running.clock.continueAfterRestart(this)
         store.updateClock(running.id, clock)
         val reader = SensorReader(this, clock, handler, this)
-        val recorder = NightRecorder(running.epochs.toUInt())
+        val recorder = NightRecorder(Place.BED, running.epochs.toUInt())
         val session =
             Session(
                 id = running.id,

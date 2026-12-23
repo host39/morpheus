@@ -70,7 +70,13 @@ fun NightStore.addSampleNight(daysAgo: Long, startMinute: Int = 10): String {
                     // The snoring that is listed below, and a room that is never quite silent.
                     val snoring = index in 200..250
                     val level = -68f + random.nextFloat() * 3 + if (snoring) 22f else 0f
-                    Epoch(movement, lux, movement?.let { NoiseLevel(level, level + 6) })
+                    Epoch(
+                        movement,
+                        wrist = null,
+                        heartRate = null,
+                        lux,
+                        movement?.let { NoiseLevel(level, level + 6) },
+                    )
                 },
             sounds =
                 List(300) {

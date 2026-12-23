@@ -20,6 +20,7 @@ import com.host39.morpheus.domain.NoiseLevel
 import com.host39.morpheus.domain.Recording
 import com.host39.morpheus.domain.SoundKind
 import com.host39.morpheus.recorder.NightClock
+import com.host39.morpheus.report.EPOCH_MS
 import com.host39.morpheus.storage.floatOrNull
 import com.host39.morpheus.storage.int
 import com.host39.morpheus.storage.intOrNull
@@ -77,6 +78,12 @@ class NightStore(private val helper: NightDatabase) {
                 )
             }
 
+    /** When a finished night ended, since its start. Null while it runs. */
+    internal fun findEnd(id: String): Long? =
+        database.rawQuery("SELECT ended_at_ms FROM nights WHERE id = ?", id).use {
+            if (it.moveToFirst()) it.longOrNull("ended_at_ms") else null
+        }
+
     /** Remembers the clock of this boot, so that a second restart starts from it. */
     fun updateClock(id: String, clock: NightClock) {
         val values =
@@ -108,16 +115,13 @@ class NightStore(private val helper: NightDatabase) {
                     put("noise_peak", epoch.noise?.peak)
                 }
             insertOrThrow("epochs", null, values)
+            // Only a recording from another device brings these. Those of the own watch arrive
+            // later, through WatchStore.
+            if (epoch.wrist != null || epoch.heartRate != null) {
+                insertWatchEpoch(id, firstPosition + index, epoch)
+            }
         }
-        finished.events.forEach { event ->
-            val values =
-                ContentValues().apply {
-                    put("night_id", id)
-                    put("at_ms", event.atMs)
-                    put("kind", event.kind.name)
-                }
-            insertOrThrow("events", null, values)
-        }
+        finished.events.forEach { insertEvent(id, it) }
         finished.sounds.forEach { sound ->
             val values =
                 ContentValues().apply {
@@ -130,9 +134,52 @@ class NightStore(private val helper: NightDatabase) {
         }
     }
 
+    /** Moves the start of a running night back, because the watch has recorded for longer. */
+    fun extendStart(id: String, epochs: Int) {
+        val shiftMs = epochs * EPOCH_MS
+        val arguments = arrayOf<Any>(shiftMs, id)
+        database.transaction {
+            execSQL(
+                "UPDATE nights SET started_at_ms = started_at_ms - ?1, " +
+                    "start_elapsed_ms = start_elapsed_ms - ?1 WHERE id = ?2",
+                arguments,
+            )
+            execSQL("UPDATE events SET at_ms = at_ms + ?1 WHERE night_id = ?2", arguments)
+            execSQL("UPDATE sounds SET at_ms = at_ms + ?1 WHERE night_id = ?2", arguments)
+            execSQL(
+                "UPDATE watch_recordings SET shift_ms = shift_ms + ?1 WHERE night_id = ?2",
+                arguments,
+            )
+            listOf("epochs", "watch_epochs").forEach { table ->
+                // Two steps, because a position may not exist twice in between.
+                execSQL(
+                    "UPDATE $table SET position = -1 - position - ?1 WHERE night_id = ?2",
+                    arrayOf<Any>(epochs, id),
+                )
+                execSQL(
+                    "UPDATE $table SET position = -1 - position WHERE night_id = ?1",
+                    arrayOf<Any>(id),
+                )
+            }
+            // The recorder continues after the last position, so the new ones have to exist.
+            repeat(epochs) { position ->
+                val values =
+                    ContentValues().apply {
+                        put("night_id", id)
+                        put("position", position)
+                    }
+                insertOrThrow("epochs", null, values)
+            }
+        }
+    }
+
     fun finishNight(id: String, endedAtMs: Long) {
         val values = ContentValues().apply { put("ended_at_ms", endedAtMs) }
-        database.update("nights", values, "id = ?", arrayOf(id))
+        database.transaction {
+            update("nights", values, "id = ?", arrayOf(id))
+            // The watch may have gone on for a moment longer.
+            deleteAfter(id, endedAtMs)
+        }
         notifyChange()
     }
 
@@ -195,12 +242,19 @@ class NightStore(private val helper: NightDatabase) {
         return replaced
     }
 
-    /** Ids of the finished nights that have readings. */
-    fun listRecordings(): List<String> =
+    /**
+     * Ids of the finished nights that have readings. A night waits up to a day for the rest from
+     * the watch, because the server never replaces readings.
+     */
+    fun listRecordings(nowMs: Long = System.currentTimeMillis()): List<String> =
         database
             .rawQuery(
                 "SELECT night_id FROM recordings WHERE night_id NOT IN " +
-                    "(SELECT id FROM nights WHERE ended_at_ms IS NULL)",
+                    "(SELECT id FROM nights WHERE ended_at_ms IS NULL) AND night_id NOT IN " +
+                    "(SELECT night_id FROM watch_recordings JOIN nights ON nights.id = night_id " +
+                    "WHERE NOT complete AND " +
+                    "started_at_ms + ended_at_ms > CAST(? AS INTEGER))",
+                "${nowMs - LONGEST_WAIT_MS}",
             )
             .use { rows -> rows.map { it.string("night_id") } }
 
@@ -254,13 +308,12 @@ class NightStore(private val helper: NightDatabase) {
                 .rawQuery("SELECT * FROM epochs WHERE night_id = ? ORDER BY position", id)
                 .use { rows ->
                     rows.map { row ->
-                        val mean = row.floatOrNull("movement_mean")
-                        val peak = row.floatOrNull("movement_peak")
                         val noiseMean = row.floatOrNull("noise_mean")
                         val noisePeak = row.floatOrNull("noise_peak")
                         Epoch(
-                            movement =
-                                if (mean != null && peak != null) Movement(mean, peak) else null,
+                            movement = row.movementOrNull(),
+                            wrist = null,
+                            heartRate = null,
                             lux = row.floatOrNull("lux"),
                             noise =
                                 if (noiseMean != null && noisePeak != null) {
@@ -289,7 +342,26 @@ class NightStore(private val helper: NightDatabase) {
                     )
                 }
             }
-        return Recording(source, epochs, events, sounds)
+        return Recording(source, addWatch(id, epochs), events, sounds)
+    }
+
+    /** Adds what the watch measured, which can go on where the phone was off. */
+    private fun addWatch(id: String, epochs: List<Epoch>): List<Epoch> {
+        val worn =
+            database
+                .rawQuery("SELECT * FROM watch_epochs WHERE night_id = ?", id)
+                .use { rows ->
+                    rows.map {
+                        it.int("position") to (it.movementOrNull() to it.floatOrNull("heart_rate"))
+                    }
+                }
+                .toMap()
+        val count = maxOf(epochs.size, (worn.keys.maxOrNull() ?: -1) + 1)
+        return List(count) { position ->
+            val epoch = epochs.getOrNull(position) ?: Epoch(null, null, null, null, null)
+            val (wrist, heartRate) = worn[position] ?: return@List epoch
+            epoch.copy(wrist = wrist, heartRate = heartRate)
+        }
     }
 
     /** A night that starts where the phone is now. */
@@ -429,10 +501,11 @@ class NightStore(private val helper: NightDatabase) {
             )
             .use { it.moveToFirst() && it.string("kind") == NightEventKind.PAUSED.name }
 
-    private fun notifyChange() = changeCount.update { it + 1 }
+    internal fun notifyChange() = changeCount.update { it + 1 }
 
     private companion object {
         const val IS_OVER = "ended_at_ms IS NOT NULL"
+        const val LONGEST_WAIT_MS = 24 * 3_600_000L
     }
 }
 
@@ -448,5 +521,40 @@ data class RunningNight(
     val paused: Boolean,
 )
 
-private fun SQLiteDatabase.rawQuery(sql: String, vararg arguments: String): Cursor =
+private fun Cursor.movementOrNull(): Movement? {
+    val mean = floatOrNull("movement_mean") ?: return null
+    return Movement(mean, floatOrNull("movement_peak") ?: return null)
+}
+
+/** Leaves an epoch alone that is there already. */
+internal fun SQLiteDatabase.insertWatchEpoch(nightId: String, position: Int, epoch: Epoch) {
+    val values =
+        ContentValues().apply {
+            put("night_id", nightId)
+            put("position", position)
+            put("movement_mean", epoch.wrist?.mean)
+            put("movement_peak", epoch.wrist?.peak)
+            put("heart_rate", epoch.heartRate)
+        }
+    insertWithOnConflict("watch_epochs", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+}
+
+internal fun SQLiteDatabase.insertEvent(nightId: String, event: NightEvent) {
+    val values =
+        ContentValues().apply {
+            put("night_id", nightId)
+            put("at_ms", event.atMs)
+            put("kind", event.kind.name)
+        }
+    insertOrThrow("events", null, values)
+}
+
+/** Deletes what the watch measured after the end of a night. */
+private fun SQLiteDatabase.deleteAfter(nightId: String, endedAtMs: Long) {
+    val epochs = (endedAtMs + EPOCH_MS - 1) / EPOCH_MS
+    delete("watch_epochs", "night_id = ? AND position >= $epochs", arrayOf(nightId))
+    delete("events", "night_id = ? AND at_ms > $endedAtMs", arrayOf(nightId))
+}
+
+internal fun SQLiteDatabase.rawQuery(sql: String, vararg arguments: String): Cursor =
     rawQuery(sql, arguments)
