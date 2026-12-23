@@ -59,6 +59,10 @@ export function Frame() {
             >
               Settings
             </button>
+            <a href="https://github.com/host39/morpheus#readme" target="_blank" rel="noreferrer">
+              Help
+            </a>
+            <hr />
             <button type="button" onClick={leave}>
               Sign Out
             </button>

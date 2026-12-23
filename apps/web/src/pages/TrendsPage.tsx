@@ -266,6 +266,12 @@ function GoalStrip(props: {
           );
         })}
       </ol>
+      {props.asleep.length > 1 && (
+        <p className="goal-range" aria-hidden="true">
+          <span>{formatDate(props.asleep[0]?.day ?? "")}</span>
+          <span>{formatDate(props.asleep.at(-1)?.day ?? "")}</span>
+        </p>
+      )}
     </section>
   );
 }

@@ -65,7 +65,7 @@ Open the address of the server and sign in with the account from your phone. The
 Turn it on in the app under Settings, End-To-End Encryption. Your phone then encrypts nights, alarms and settings before it sends them, and the server keeps a copy that it cannot read. It covers the whole account, and it is off until you turn it on.
 
 - **Keep the recovery key.** The app shows it once. If you lose every way to unlock, nobody can open the copy on the server again. The nights on your phone stay.
-- **Ways to unlock.** The password of the account, a passphrase, the recovery key, and security keys or passkeys, which you add in the web viewer under Settings. With the password, signing in is enough. Someone who takes over the server can then try to guess it, so use a strong one or leave this way out.
+- **Ways to unlock.** The password of the account, a passphrase, the recovery key, and security keys or passkeys, which you add in the web viewer under Settings, General. With the password, signing in is enough. Someone who takes over the server can then try to guess it, so use a strong one or leave this way out.
 - **What changes.** The web viewer asks you to unlock and calculates in the browser. Assistants can no longer read your nights. Other phones have to be unlocked once.
 - **Replace the key** when someone else may know it, or after you lost a phone that was unlocked. Everything is encrypted again, and every other device has to be unlocked again.
 - **What the server still sees** is how many records there are, their kinds and sizes, and when your phone sends them, which can hint at when you woke up. [Sync](sync.md#encryption) has the full list of limits.

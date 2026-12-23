@@ -45,12 +45,13 @@ export function UnlockPage() {
 
   return (
     <main className="sign-in">
+      <header>
+        <Logo />
+        <h1>Morpheus</h1>
+        <p>Your nights, from your own server.</p>
+      </header>
       <form className="fields" onSubmit={submit}>
-        <div className="brand">
-          <Logo />
-          Morpheus
-        </div>
-        <h1>Unlock Your Nights</h1>
+        <h2>Unlock Your Nights</h2>
         <p>
           This account is encrypted, and the server cannot read it. Your nights are opened in this
           page only, until you close or reload it.

@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
 
-/** A titled box. `aside` stands at the right of the title. */
-export function Panel(props: { title: string; aside?: ReactNode; children: ReactNode }) {
+/** A titled box. `aside` stands at the right of the title. `detailed` puts lines between sections. */
+export function Panel(props: {
+  title: string;
+  aside?: ReactNode;
+  detailed?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section className="panel" aria-label={props.title}>
+    <section className={props.detailed ? "panel detailed" : "panel"} aria-label={props.title}>
       <header>
         <h2>{props.title}</h2>
         {props.aside && <span className="aside">{props.aside}</span>}

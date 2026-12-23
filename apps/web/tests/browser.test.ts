@@ -81,14 +81,14 @@ test("nights are filtered by date and tag", () =>
     // One of the twenty nights was forgotten.
     assert.equal(all, 19);
 
-    await page.getByLabel("Tag").selectOption("workout");
+    await page.getByLabel("Tag", { exact: true }).selectOption("workout");
     await page.waitForFunction((count) => {
       const found = document.querySelectorAll("button.timeline-row").length;
       return found > 0 && found < count;
     }, all);
     assert.match(page.url(), /tag=workout/);
 
-    await page.getByLabel("Tag").selectOption("");
+    await page.getByLabel("Tag", { exact: true }).selectOption("");
     await page.getByRole("button", { name: "Custom Range" }).click();
     const daysAgo = (count: number) =>
       new Date(Date.now() - count * 24 * 3_600_000).toISOString().slice(0, 10);
@@ -118,7 +118,7 @@ test("a night shows what the server calculated, by the clock of the bedroom", ()
       "Estimate",
       "Entered Or Corrected",
       "Window open, slept through the storm.",
-      "Workout, Late Screen",
+      "Late Screen",
       "4 Of 5",
       "Dismissed",
     ]) {
@@ -149,8 +149,8 @@ test("a note is found by its words", () =>
   open("/search", 1440, async (page) => {
     await page.getByRole("searchbox").fill("THROUGH the storm");
     await page.getByRole("button", { name: "Search", exact: true }).click();
-    await page.locator(".results li").first().waitFor();
-    assert.equal(await page.locator(".results li").count(), 1);
+    await page.locator(".results > li").first().waitFor();
+    assert.equal(await page.locator(".results > li").count(), 1);
   }));
 
 test("no page is wider than a phone", () =>
@@ -170,6 +170,7 @@ test("an assistant reads with a token until it is revoked", () =>
   open("/nights", 1440, async (page) => {
     await page.getByRole("button", { name: "Menu" }).click();
     await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("tab", { name: "Devices And Access" }).click();
     await page.getByRole("button", { name: "Connect An Assistant" }).click();
     await page.getByLabel("Name Of The Assistant").fill("Test Assistant");
     await page.getByLabel("Your Password").fill(PASSWORD);

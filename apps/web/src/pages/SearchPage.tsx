@@ -9,12 +9,14 @@ import {
   orNoData,
   readTag,
   TAG_LABELS,
+  TAGS,
 } from "#web/format.ts";
 import type { NightOverview } from "#web/generated/NightOverview.ts";
 import { TagSelect } from "#web/parts/Filters.tsx";
 import { SearchIcon } from "#web/parts/icons.tsx";
 import { Loading, PageHeader } from "#web/parts/Page.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
+import { Tags } from "#web/parts/Rating.tsx";
 
 /** What the server finds at most. */
 const MOST_FOUND = 100;
@@ -57,7 +59,18 @@ export function SearchPage() {
           </button>
         </form>
       </search>
-      {!active && <p className="hint">Finds nights by a word in your note or by a tag.</p>}
+      {!active && (
+        <section className="suggestions" aria-label="Tags">
+          <p className="hint">Finds nights by a word in your note or by a tag.</p>
+          <div className="filters">
+            {TAGS.map((tag) => (
+              <Link key={tag} className="chip" to={`/search?tag=${tag}`}>
+                {TAG_LABELS[tag]}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       {error && <Problem error={error} />}
       {active && loading && !data && <Loading />}
       {active && data && (
@@ -80,13 +93,7 @@ export function SearchPage() {
                     )}{" "}
                     Asleep · {orNoData(estimate?.statistics.efficiency, formatShare)} Efficiency
                   </span>
-                  {night.tags.length > 0 && (
-                    <span className="tags">
-                      {night.tags.map((tag) => (
-                        <span key={tag}>{TAG_LABELS[tag]}</span>
-                      ))}
-                    </span>
-                  )}
+                  <Tags tags={night.tags} />
                   {night.note && <span>{night.note}</span>}
                 </Link>
               </li>
