@@ -6,6 +6,9 @@ use morpheus_core::{Environment, LogLevel};
 use morpheus_database::{DbConfig, Env, EnvError, EnvParser};
 use morpheus_middleware::origin;
 
+/// The setup token of `.env.sample`, which everyone can read.
+const SAMPLE_SETUP_TOKEN: &str = "local-setup-token-change-me";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppConfig {
     pub environment: Environment,
@@ -55,6 +58,12 @@ impl AppConfig {
         if cors_allowed_origins.len() != cors_entries.len() {
             parser.reject("CORS_ALLOWED_ORIGINS");
         }
+        // With a public token, a stranger could become the first administrator.
+        if !environment.is_local()
+            && parser.optional("AUTH_SETUP_TOKEN").as_deref() == Some(SAMPLE_SETUP_TOKEN)
+        {
+            parser.reject("AUTH_SETUP_TOKEN");
+        }
         parser.finish("api.config.env.invalid")?;
 
         Ok(Self {
@@ -96,6 +105,23 @@ mod tests {
             .chain(extra)
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn refuses_the_sample_setup_token_outside_local() {
+        let parse = |environment| {
+            AppConfig::parse(&env(&[
+                ("ENVIRONMENT", environment),
+                ("AUTH_SETUP_TOKEN", SAMPLE_SETUP_TOKEN),
+            ]))
+        };
+        assert!(parse("local").is_ok());
+        assert_eq!(
+            parse("production").expect_err("refused").fields,
+            ["AUTH_SETUP_TOKEN"]
+        );
+        let sample = include_str!("../../.env.sample");
+        assert!(sample.contains(&format!("AUTH_SETUP_TOKEN={SAMPLE_SETUP_TOKEN}\n")));
     }
 
     #[test]
