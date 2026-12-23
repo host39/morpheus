@@ -329,9 +329,7 @@ class AppTest {
                 takeScreenshot("settings-watch")
             }
             launch {
-                press("Nights")
-                waitFor("Asleep", substring = true)
-                compose.onAllNodesWithText("Asleep", substring = true).onFirst().performClick()
+                scrollAndPress("Last Night")
                 waitFor("Watch Battery")
                 compose.onNodeWithText("84% To 61%").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("Watch And Phone").assertIsDisplayed()
