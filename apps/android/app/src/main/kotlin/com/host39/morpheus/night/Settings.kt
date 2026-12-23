@@ -18,6 +18,26 @@ enum class Graph(val label: String) {
     NOISE("Noise"),
 }
 
+/** Parts of the Tonight screen that the user can leave out. */
+enum class TonightPart(val label: String) {
+    CHECK("Bedtime Check"),
+    LULLABY("Lullaby"),
+    LISTENING("Snoring"),
+    LAST_NIGHT("Last Night"),
+}
+
+enum class Theme(val label: String) {
+    AUTOMATIC("Like The Phone"),
+    DARK("Dark"),
+    LIGHT("Light"),
+}
+
+enum class Accent(val label: String) {
+    DAWN("Dawn"),
+    DUSK("Dusk"),
+    MEADOW("Meadow"),
+}
+
 data class Preferences(
     val goalMinutes: Int = 8 * 60,
     /** Every graph in the order it is shown. */
@@ -30,6 +50,12 @@ data class Preferences(
     val listens: Boolean = false,
     /** End of the last suggestion that the user turned down. */
     val dismissedNightMs: Long = 0,
+    // How the app looks belongs to this phone and is never synced.
+    val hiddenTonight: Set<TonightPart> = emptySet(),
+    val theme: Theme = Theme.AUTOMATIC,
+    val accent: Accent = Accent.DAWN,
+    /** Shows a running night in dim amber on black. */
+    val dimsTracking: Boolean = true,
 )
 
 /** @param name file of the preferences */
@@ -62,6 +88,10 @@ class Settings(context: Context, name: String) {
         putBoolean("suggests_nights", preferences.suggestsNights)
         putBoolean("listens", preferences.listens)
         putLong("dismissed_night_ms", preferences.dismissedNightMs)
+        putStringSet("hidden_tonight", preferences.hiddenTonight.map { it.name }.toSet())
+        putString("theme", preferences.theme.name)
+        putString("accent", preferences.accent.name)
+        putBoolean("dims_tracking", preferences.dimsTracking)
         with(preferences.lullaby) {
             putString("lullaby_sound", sound.name)
             putString("lullaby_file", file)
@@ -89,6 +119,15 @@ class Settings(context: Context, name: String) {
             suggestsNights = saved.getBoolean("suggests_nights", defaults.suggestsNights),
             listens = saved.getBoolean("listens", defaults.listens),
             dismissedNightMs = saved.getLong("dismissed_night_ms", defaults.dismissedNightMs),
+            hiddenTonight =
+                saved
+                    .getStringSet("hidden_tonight", emptySet())
+                    .orEmpty()
+                    .map(TonightPart::valueOf)
+                    .toSet(),
+            theme = saved.getString("theme", null)?.let(Theme::valueOf) ?: defaults.theme,
+            accent = saved.getString("accent", null)?.let(Accent::valueOf) ?: defaults.accent,
+            dimsTracking = saved.getBoolean("dims_tracking", defaults.dimsTracking),
         )
     }
 

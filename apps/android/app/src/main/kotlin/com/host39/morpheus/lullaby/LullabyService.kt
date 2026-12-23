@@ -101,6 +101,7 @@ class LullabyService : Service() {
                 delay(SLEEP_CHECK_MS)
                 if (lullaby.stopsOnSleep && isAsleep()) {
                     endMs = minOf(endMs, SystemClock.elapsedRealtime() + fadeMs())
+                    if (playing.value != null) playing.value = Playback(lullaby, endMs)
                 }
             }
         }
@@ -115,7 +116,7 @@ class LullabyService : Service() {
         fade()
         if (audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             player?.start()
-            playing.value = lullaby
+            playing.value = Playback(lullaby, endMs)
         } else {
             stopSelf()
         }
@@ -220,10 +221,10 @@ class LullabyService : Service() {
         private const val STEP_MS = 1_000L
         private const val SLEEP_CHECK_MS = 60_000L
 
-        private val playing = MutableStateFlow<Lullaby?>(null)
+        private val playing = MutableStateFlow<Playback?>(null)
 
         /** The lullaby that plays now, or null. */
-        val state: StateFlow<Lullaby?> = playing.asStateFlow()
+        val state: StateFlow<Playback?> = playing.asStateFlow()
 
         /** Plays the lullaby of the settings from the start of its timer. */
         fun play(context: Context) {

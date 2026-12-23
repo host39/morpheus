@@ -1,5 +1,6 @@
 package com.host39.morpheus.ui
 
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.host39.morpheus.MorpheusApplication
@@ -22,6 +23,7 @@ import com.host39.morpheus.report.NightReport
 import com.host39.morpheus.report.NightSummary
 import com.host39.morpheus.report.ReportCalculator
 import com.host39.morpheus.storage.Library
+import com.host39.morpheus.sync.exportLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** State of the screens for one library. */
-class MorpheusViewModel(application: MorpheusApplication, library: Library) :
+class MorpheusViewModel(application: MorpheusApplication, private val library: Library) :
     AndroidViewModel(application) {
     private val store = library.nights
     private val settings = library.settings
@@ -170,6 +172,18 @@ class MorpheusViewModel(application: MorpheusApplication, library: Library) :
     fun deleteNight(night: Night) {
         openNight(null)
         viewModelScope.launch(Dispatchers.IO) { store.deleteNight(night.id) }
+    }
+
+    /** Returns what went wrong, or null. */
+    suspend fun export(file: Uri): String? =
+        withContext(Dispatchers.IO) { exportLibrary(getApplication(), library, file) }
+
+    /** The next sync deletes it on the server and the other devices too. */
+    fun deleteSleepData() {
+        viewModelScope.launch(Dispatchers.IO) {
+            store.deleteNights()
+            alarmClock.deletePastRings()
+        }
     }
 
     fun changeAlarms(change: (Alarms) -> Unit) {

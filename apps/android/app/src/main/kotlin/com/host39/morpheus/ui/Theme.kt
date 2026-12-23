@@ -21,13 +21,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.host39.morpheus.R
+import com.host39.morpheus.night.Accent
+import com.host39.morpheus.night.Theme
 
+/** Secondary is for what is in order, and tertiary for what needs the user. */
 private val DarkColors =
     darkColorScheme(
         primary = Color(0xFFF29E8E),
         onPrimary = Color(0xFF0F1220),
+        secondary = Color(0xFF8CC9A1),
         secondaryContainer = Color(0xFFF1EEF6),
         onSecondaryContainer = Color(0xFF0F1220),
+        tertiary = Color(0xFFF29E8E),
+        onTertiary = Color(0xFF0F1220),
+        tertiaryContainer = Color(0xFF2A1F33),
+        onTertiaryContainer = Color(0xFFF1EEF6),
         background = Color(0xFF0F1220),
         onBackground = Color(0xFFF1EEF6),
         surface = Color(0xFF0F1220),
@@ -45,8 +53,13 @@ private val LightColors =
     lightColorScheme(
         primary = Color(0xFF23305E),
         onPrimary = Color(0xFFFFFFFF),
+        secondary = Color(0xFF3B7A4E),
         secondaryContainer = Color(0xFF23305E),
         onSecondaryContainer = Color(0xFFFFFFFF),
+        tertiary = Color(0xFFC4523F),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFFCECE9),
+        onTertiaryContainer = Color(0xFF1B2445),
         background = Color(0xFFF4F3F8),
         onBackground = Color(0xFF1B2445),
         surface = Color(0xFFF4F3F8),
@@ -132,6 +145,13 @@ private val MorpheusTypography =
             headlineLarge = heading(30),
             headlineSmall = heading(24),
             titleLarge = heading(20),
+            titleMedium =
+                titleMedium.copy(
+                    fontFamily = Body,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.sp,
+                ),
             bodyLarge = bodyLarge.copy(fontFamily = Body, letterSpacing = 0.sp),
             bodyMedium = bodyMedium.copy(fontFamily = Body, letterSpacing = 0.sp),
             bodySmall = bodySmall.copy(fontFamily = Body, letterSpacing = 0.sp),
@@ -144,13 +164,34 @@ private val MorpheusTypography =
 private val MorpheusShapes =
     Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(16.dp))
 
+/** The color of buttons and choices. */
+fun Accent.toColor(dark: Boolean): Color =
+    when (this) {
+        Accent.DAWN -> if (dark) DarkColors.primary else LightColors.primary
+        Accent.DUSK -> if (dark) DarkGraphColors.asleep else LightGraphColors.asleep
+        Accent.MEADOW -> if (dark) DarkColors.secondary else LightColors.secondary
+    }
+
 @Composable
-fun MorpheusTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun Theme.isDark(): Boolean =
+    when (this) {
+        Theme.AUTOMATIC -> isSystemInDarkTheme()
+        Theme.DARK -> true
+        Theme.LIGHT -> false
+    }
+
+@Composable
+fun MorpheusTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    accent: Accent = Accent.DAWN,
+    content: @Composable () -> Unit,
+) {
+    val colors = if (dark) DarkColors else LightColors
     CompositionLocalProvider(
         LocalGraphColors provides if (dark) DarkGraphColors else LightGraphColors,
     ) {
         MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
+            colorScheme = colors.copy(primary = accent.toColor(dark)),
             shapes = MorpheusShapes,
             typography = MorpheusTypography,
             content = content,

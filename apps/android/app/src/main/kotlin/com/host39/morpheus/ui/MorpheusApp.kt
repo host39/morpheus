@@ -19,6 +19,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.host39.morpheus.MorpheusApplication
+import com.host39.morpheus.alarm.Alarm
+import com.host39.morpheus.night.TonightPart
 import com.host39.morpheus.sync.Sync
 
 private enum class Tab(val label: String) {
@@ -41,7 +43,7 @@ private fun Screens(model: MorpheusViewModel, sync: Sync) {
     val report by model.report.collectAsStateWithLifecycle()
     val nights by model.nights.collectAsStateWithLifecycle()
     val preferences by model.preferences.collectAsStateWithLifecycle()
-    val lullaby by model.lullaby.collectAsStateWithLifecycle()
+    val playback by model.lullaby.collectAsStateWithLifecycle()
     val alarms by model.alarms.collectAsStateWithLifecycle()
     val suggestion by model.suggestion.collectAsStateWithLifecycle()
     val canReadUse by model.canReadUse.collectAsStateWithLifecycle()
@@ -49,13 +51,17 @@ private fun Screens(model: MorpheusViewModel, sync: Sync) {
         model.resume()
         onPauseOrDispose {}
     }
+    val account by model.account.collectAsStateWithLifecycle()
+    val syncState by model.sync.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TONIGHT) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     recording?.let {
         TrackingScreen(
             it,
-            lullaby,
+            alarms.next,
+            playback,
+            preferences.dimsTracking,
             model::pauseTracking,
             model::resumeTracking,
             model::stopTracking,
@@ -63,6 +69,10 @@ private fun Screens(model: MorpheusViewModel, sync: Sync) {
         )
         return
     }
+    val menu = @Composable { AppMenu(account, model::syncNow) { settingsOpen = true } }
+
+    fun testAlarm(alarm: Alarm) = model.changeAlarms { it.test(alarm) }
+
     val showsTabs = report == null && !settingsOpen
     Scaffold(bottomBar = { if (showsTabs) TabBar(tab) { tab = it } }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -96,9 +106,9 @@ private fun Screens(model: MorpheusViewModel, sync: Sync) {
                         alarms.next,
                         onStart = model::startTracking,
                         onOpen = { model.openNight(it.night.id) },
-                        onPreferences = model::savePreferences,
-                        onSettings = { settingsOpen = true },
+                        menu = menu,
                     ) {
+                        val hidden = preferences.hiddenTonight
                         SyncNotice(model) { settingsOpen = true }
                         suggestion?.let {
                             SuggestedNightPanel(
@@ -107,22 +117,33 @@ private fun Screens(model: MorpheusViewModel, sync: Sync) {
                                 onDismiss = { model.dismissSuggestion(it) },
                             )
                         }
-                        LullabyPanel(
-                            preferences.lullaby,
-                            lullaby,
-                            onSave = { model.savePreferences(preferences.copy(lullaby = it)) },
-                            onPlay = model::playLullaby,
-                            onStop = model::stopLullaby,
+                        BedtimeCheckPanel(
+                            alarms.next,
+                            ::testAlarm,
+                            onlyProblems = TonightPart.CHECK in hidden,
                         )
-                        ListeningSetting(preferences.listens) {
-                            model.savePreferences(preferences.copy(listens = it))
+                        if (TonightPart.LULLABY !in hidden) {
+                            LullabyPanel(
+                                preferences.lullaby,
+                                playback?.lullaby,
+                                onSave = { model.savePreferences(preferences.copy(lullaby = it)) },
+                                onPlay = model::playLullaby,
+                                onStop = model::stopLullaby,
+                            )
+                        }
+                        if (TonightPart.LISTENING !in hidden) {
+                            ListeningSetting(preferences.listens) {
+                                model.savePreferences(preferences.copy(listens = it))
+                            }
                         }
                     }
-                tab == Tab.TRENDS -> TrendsScreen(nights.orEmpty(), preferences.goalMinutes)
-                tab == Tab.ALARMS -> AlarmsScreen(alarms, model::changeAlarms)
+                tab == Tab.TRENDS -> TrendsScreen(nights.orEmpty(), preferences.goalMinutes, menu)
+                tab == Tab.ALARMS -> AlarmsScreen(alarms, menu, model::changeAlarms)
                 else ->
                     NightsScreen(
                         nights,
+                        describeSync(account, syncState),
+                        menu,
                         onOpen = { model.openNight(it.night.id) },
                         onAdd = model::addNight,
                     ) {

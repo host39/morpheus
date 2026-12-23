@@ -42,6 +42,7 @@ import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
 import com.host39.morpheus.report.NightReport
+import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -64,14 +65,25 @@ fun NightScreen(
         Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle(if (night.nap) "Nap" else "Night", formatDay(night.day)) {
-            TextButton(onClose) { Text("Close") }
-        }
+        val title =
+            when {
+                night.nap -> "Nap"
+                night.day == LocalDate.now().minusDays(1) -> "Last Night"
+                else -> "Night"
+            }
+        ScreenTitle(title, "${formatDay(night.day)} · ${describeSource(night)}", onClose)
         Headline(report, preferences.goalMinutes)
         SleepBar(report)
         HighlightTiles(report)
         report.rings.forEach { RingPanel(it) }
         ReviewPanel(night.review, onReview)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SmallButton("Review And Correct") { reviewing = true }
+            Hint("Wellness Estimate, Not Medical Advice")
+        }
         ScorePanel(report)
         preferences.graphs
             .filter { it !in preferences.hiddenGraphs }
@@ -79,14 +91,10 @@ fun NightScreen(
                 NightGraph(graph, report, cursor, onCursor = { cursor = it })
             }
         SoundPanel(report)
-        SecondaryButton("Review And Correct", Modifier.fillMaxWidth()) { reviewing = true }
         SecondaryButton("Arrange Graphs", Modifier.fillMaxWidth()) { arranging = true }
-        TextButton(onClick = { deleting = true }, Modifier.fillMaxWidth()) { Text("Delete") }
-        Text(
-            "Wellness Estimate, Not Medical Advice",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        TextButton(onClick = { deleting = true }, Modifier.fillMaxWidth()) {
+            Text("Delete", color = MaterialTheme.colorScheme.error)
+        }
     }
 
     if (reviewing) {
@@ -170,7 +178,7 @@ private fun RingPanel(ring: Ring) {
     Panel {
         Row {
             Text("Alarm At ${formatTime(localTime(ring.startedAtMs))}", Modifier.weight(1f))
-            if (ring.early) Text("Smart Window", color = MaterialTheme.colorScheme.primary)
+            if (ring.early) Text("Smart Window", color = MaterialTheme.colorScheme.tertiary)
         }
         Text(
             details.joinToString(" · "),

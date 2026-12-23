@@ -14,8 +14,7 @@ use morpheus_contracts::{
 };
 use morpheus_core::{BoxError, Cursor, DomainError, DomainResult, MAX_CHANGES, RecordService};
 use morpheus_middleware::{Caller, HttpError, JsonBody, PathParams, QueryParams};
-use morpheus_records::{Change, Content, Kind, ReadError, Record};
-use serde::Serialize;
+use morpheus_records::{Change, Content, ExportLine, ReadError, Record};
 use serde_json::value::to_raw_value;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -313,14 +312,6 @@ async fn export(
     (headers, ResponseBody::from_stream(pages))
 }
 
-/// One line of an export.
-#[derive(Serialize)]
-struct Line<'a> {
-    kind: Kind,
-    id: Uuid,
-    body: &'a Option<Content>,
-}
-
 async fn write_page(
     records: Arc<RecordService>,
     user_id: Uuid,
@@ -332,7 +323,7 @@ async fn write_page(
     };
     let mut lines = Vec::new();
     for record in page {
-        let line = Line {
+        let line = ExportLine {
             kind: record.kind,
             id: record.id,
             body: &record.body,

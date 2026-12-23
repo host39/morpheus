@@ -67,9 +67,7 @@ fun SignInScreen(account: Account?, sync: Sync, onClose: () -> Unit) {
         Modifier.imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle("Your Server", "Nobody Else Gets Your Nights") {
-            TextButton(onClose) { Text("Close") }
-        }
+        ScreenTitle("Your Server", "Nobody Else Gets Your Nights", onClose)
         val server = found
         if (server == null) {
             Field("Server Address", typed, KeyboardType.Uri) { typed = it }

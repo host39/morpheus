@@ -1,6 +1,5 @@
 package com.host39.morpheus.ui
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +24,7 @@ import com.host39.morpheus.sync.toRing
 fun ConflictPanel(conflict: Conflict, onDecide: (keepsHere: Boolean) -> Unit) {
     val (here, there) = compare(conflict)
     val colors = MaterialTheme.colorScheme
-    Panel(Modifier.border(1.dp, colors.primary, MaterialTheme.shapes.medium)) {
+    Panel(urgent = true) {
         Text(
             "${describe(conflict)} Changed In Two Places",
             style = MaterialTheme.typography.titleLarge,

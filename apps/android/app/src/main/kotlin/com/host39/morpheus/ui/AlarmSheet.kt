@@ -7,23 +7,23 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimeInput
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import com.host39.morpheus.R
 import com.host39.morpheus.alarm.Alarm
 import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.alarm.ChallengeKind
@@ -93,7 +99,15 @@ fun AlarmSheet(
                     }
                 }
                 SecondaryButton("Test", Modifier.weight(1f)) { run { it.test(stored.alarm) } }
-                SecondaryButton("Delete", Modifier.weight(1f)) { run { it.delete(stored.alarm) } }
+            }
+            TextButton(
+                onClick = {
+                    change { it.delete(stored.alarm) }
+                    onClose()
+                },
+                Modifier.fillMaxWidth(),
+            ) {
+                Text("Delete Alarm", color = MaterialTheme.colorScheme.error)
             }
             Text(
                 "The test rings now with the rules that were saved last.",
@@ -113,7 +127,9 @@ private fun TimeRow(time: LocalTime, onChange: (LocalTime) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton("−", "Time Earlier") { onChange(time.minusMinutes(TIME_STEP_MINUTES)) }
+        SquareButton(R.drawable.ic_remove, "Time Earlier") {
+            onChange(time.minusMinutes(TIME_STEP_MINUTES))
+        }
         Row(
             Modifier.clickable(onClickLabel = "Type The Time", role = Role.Button) { typing = true }
                 .padding(horizontal = 4.dp),
@@ -128,31 +144,11 @@ private fun TimeRow(time: LocalTime, onChange: (LocalTime) -> Unit) {
                 )
             }
         }
-        StepButton("+", "Time Later") { onChange(time.plusMinutes(TIME_STEP_MINUTES)) }
+        SquareButton(R.drawable.ic_add, "Time Later") {
+            onChange(time.plusMinutes(TIME_STEP_MINUTES))
+        }
     }
-    if (typing) TimeDialog(time, onChange) { typing = false }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TimeDialog(time: LocalTime, onChange: (LocalTime) -> Unit, onClose: () -> Unit) {
-    val state = rememberTimePickerState(time.hour, time.minute)
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Alarm Time") },
-        text = { TimeInput(state) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onChange(LocalTime.of(state.hour, state.minute))
-                    onClose()
-                },
-            ) {
-                Text("Set")
-            }
-        },
-        dismissButton = { TextButton(onClose) { Text("Cancel") } },
-    )
+    if (typing) TimeDialog("Alarm Time", time, onChange) { typing = false }
 }
 
 @Composable
@@ -166,6 +162,7 @@ private fun DayRow(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
                     selected,
                     description = formatDayName(day),
                     role = Role.Checkbox,
+                    color = MorpheusTheme.graphs.asleep,
                 ) {
                     onChange(if (selected) days - day else days + day)
                 }
@@ -186,16 +183,41 @@ private fun SmartSection(alarm: Alarm, onChange: (Alarm) -> Unit) {
         Choice("Window", listOf(15, 30, 45), alarm.smartMinutes, ::formatMinutes) {
             onChange(alarm.copy(smartMinutes = it))
         }
+        WindowBar(alarm.smartMinutes)
         val earliest = alarm.time.minusMinutes(alarm.smartMinutes.toLong())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Earliest ${formatTime(earliest)}")
             Text(
                 "Latest ${formatTime(alarm.time)}, Always",
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.tertiary,
             )
         }
         Hint("While you track sleep, it rings when you move in light sleep. This is an estimate.")
     }
+}
+
+/** The window within the hour and a half around the alarm. */
+@Composable
+private fun WindowBar(minutes: Int) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .height(6.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceContainerHighest)
+            .drawBehind {
+                val start = size.width * (60 - minutes) / 90
+                val length = size.width * minutes / 90
+                val corner = CornerRadius(size.height / 2)
+                drawRoundRect(
+                    colors.tertiary,
+                    Offset(start, 0f),
+                    Size(length, size.height),
+                    corner,
+                )
+            },
+    )
 }
 
 @Composable
@@ -234,7 +256,7 @@ private fun ChallengeSection(alarm: Alarm, onChange: (Alarm) -> Unit) {
         Choice("Difficulty", Difficulty.entries, alarm.difficulty, Difficulty::label) {
             onChange(alarm.copy(difficulty = it))
         }
-        SecondaryButton("Practice Now") { practicing = true }
+        SmallButton("Practice Now") { practicing = true }
         Hint(
             when (alarm.challenge) {
                 ChallengeKind.ARITHMETIC -> "Solve three problems."
@@ -247,7 +269,7 @@ private fun ChallengeSection(alarm: Alarm, onChange: (Alarm) -> Unit) {
     }
     if (practicing) {
         FullScreenDialog({ practicing = false }) {
-            ChallengeScreen("Practice", alarm, onSolved = { practicing = false }) {
+            ChallengeScreen("Practice", alarm, rings = false, onSolved = { practicing = false }) {
                 NightLink("End Practice") { practicing = false }
             }
         }

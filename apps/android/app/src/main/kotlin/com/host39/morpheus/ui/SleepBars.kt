@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.host39.morpheus.alarm.StoredAlarm
@@ -183,7 +186,7 @@ fun BedtimeClock(next: StoredAlarm?, goalMinutes: Int) {
     val asleep = MorpheusTheme.graphs.asleep
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1f).padding(12.dp),
+            Modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1f).padding(14.dp),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.fillMaxSize()) {
@@ -209,8 +212,18 @@ fun BedtimeClock(next: StoredAlarm?, goalMinutes: Int) {
                     ring,
                     style = Stroke(line, cap = StrokeCap.Round),
                 )
+                val window = next?.alarm?.smartMinutes ?: 0
+                drawArc(
+                    colors.tertiary,
+                    findAngle(wake.toLocalTime()) - 360f * window / DAY,
+                    360f * window / DAY,
+                    false,
+                    inset,
+                    ring,
+                    style = Stroke(line, cap = StrokeCap.Round),
+                )
                 drawHandle(bed.toLocalTime(), line, asleep, colors.background)
-                drawHandle(wake.toLocalTime(), line, colors.primary, colors.background)
+                drawHandle(wake.toLocalTime(), line, colors.tertiary, colors.background)
             }
             Box(Modifier.fillMaxSize().padding(26.dp)) {
                 for ((minutes, place) in HOURS) {
@@ -231,8 +244,15 @@ fun BedtimeClock(next: StoredAlarm?, goalMinutes: Int) {
                         formatTime(bed.toLocalTime()),
                         style = MaterialTheme.typography.headlineLarge,
                     )
+                    HorizontalDivider(
+                        Modifier.width(44.dp).padding(vertical = 6.dp),
+                        color = colors.outlineVariant,
+                    )
                     Text("Wake", color = colors.onSurfaceVariant)
-                    Text(formatRingTime(next?.alarm?.smartMinutes ?: 0, wake))
+                    Text(
+                        formatRingTime(next?.alarm?.smartMinutes ?: 0, wake),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
@@ -255,6 +275,6 @@ private fun DrawScope.drawHandle(time: LocalTime, line: Float, color: Color, hol
     val angle = findAngle(time) * PI / 180
     val radius = (size.width - line) / 2
     val place = center + Offset((cos(angle) * radius).toFloat(), (sin(angle) * radius).toFloat())
-    drawCircle(color, line * 0.62f, place)
-    drawCircle(hole, line * 0.42f, place)
+    drawCircle(color, line * 0.78f, place)
+    drawCircle(hole, line * 0.62f, place)
 }

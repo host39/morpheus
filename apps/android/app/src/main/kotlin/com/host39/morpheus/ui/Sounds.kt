@@ -51,10 +51,7 @@ fun ListeningSetting(on: Boolean, onChange: (Boolean) -> Unit) {
                 Modifier.semantics { contentDescription = "Listen For Snoring" },
             )
         }
-        Hint(
-            "Shows the noise in the room, and when there was snoring, coughing or talking. The " +
-                "sound is judged on this phone second by second and never saved or sent.",
-        )
+        Hint("The sound is judged on this phone second by second and never saved or sent.")
         if (refused) Hint("Allow the microphone for Morpheus in the Android settings first.")
     }
 }

@@ -7,6 +7,7 @@ mod account;
 mod encryption;
 mod error;
 mod exchange;
+mod export;
 mod phone;
 mod server;
 mod state;
@@ -19,6 +20,7 @@ pub use encryption::{
 };
 pub use error::ClientError;
 pub use exchange::{Conflict, Status, find_status, resolve, synchronize};
+pub use export::{ExportFile, export_records};
 pub use phone::{Held, Phone, PhoneError, Standing};
 pub use server::{Answer, Method, Request, Server, Unreachable};
 

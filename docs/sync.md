@@ -56,6 +56,7 @@ At most 500 changes and 16 MiB go into one request.
 - **Settings** that were never touched give way to those of the account.
 - **Accounts.** The data on the phone joins the first account. Another account gets files of its own, and only the alarms of the account in use ring. Signing out keeps everything on the phone.
 - **Encryption** is decided before anything is sent. A phone without the key of an encrypted account sends and receives nothing until it is unlocked, and everything on it keeps working.
+- **An export** on the phone has the same lines as the one of the server, always in plain text. It needs no server.
 - **A record that breaks a limit** stays on the phone, counts as waiting, and holds up nothing else.
 
 The connection has to be encrypted, whether the account is or not. The app accepts certificates from an authority that you installed on the phone yourself.

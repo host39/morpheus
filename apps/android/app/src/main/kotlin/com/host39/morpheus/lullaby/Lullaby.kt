@@ -29,6 +29,9 @@ data class Lullaby(
         get() = if (file == null) sound.label else "From This Phone"
 }
 
+/** @property endMs when it is silent, in milliseconds since the phone started */
+data class Playback(val lullaby: Lullaby, val endMs: Long)
+
 /** From 1 to 0 while a sound fades out until [endMs]. */
 fun findFade(nowMs: Long, endMs: Long, fadeMs: Long): Float =
     ((endMs - nowMs).toFloat() / fadeMs).coerceIn(0f, 1f)

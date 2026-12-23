@@ -7,9 +7,9 @@ use axum::Router;
 use axum::body::Body as RequestBody;
 use axum::http::Request as HttpRequest;
 use morpheus_client::{
-    Answer, ClientError, Held, Method, Phone, PhoneError, Request, Server, Session, SignUps,
-    Standing, Status, Unreachable, find_status, greet, resolve, sign_in, sign_out, sign_up,
-    synchronize,
+    Answer, ClientError, ExportFile, Held, Method, Phone, PhoneError, Request, Server, Session,
+    SignUps, Standing, Status, Unreachable, export_records, find_status, greet, resolve, sign_in,
+    sign_out, sign_up, synchronize,
 };
 use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
@@ -400,6 +400,50 @@ async fn a_new_phone_gets_everything_back(db: DbPool) {
         // Neither has anything left to say.
         assert_done(&sync(&old, network, token));
         assert_eq!(new.records(), old.records());
+    })
+    .await;
+}
+
+#[derive(Default)]
+struct Lines(Mutex<Vec<String>>);
+
+impl ExportFile for Lines {
+    fn write_line(&self, line: String) -> Result<(), PhoneError> {
+        self.0.lock().expect("lock").push(line);
+        Ok(())
+    }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_phone_exports_the_same_lines_as_the_server(db: DbPool) {
+    migrate::prepare(&db, true).await.expect("migrated");
+    on_phones(db, |network, token| {
+        let phone = Pocket::new();
+        phone.put(SETTINGS_ID, settings(420));
+        phone.put(id(1), night(0, "one"));
+        phone.put(id(1), recording(10));
+        phone.put(id(2), alarm(390));
+        phone.put(id(3), ring(id(2)));
+        assert_done(&sync(&phone, network, token));
+
+        let answer = network
+            .send(Request {
+                method: Method::Get,
+                path: "/api/v1/export".to_owned(),
+                token: Some(token.to_owned()),
+                body: Vec::new(),
+            })
+            .expect("an answer");
+        let text = String::from_utf8(answer.body).expect("text");
+        let mut server: Vec<&str> = text.lines().collect();
+        let file = Lines::default();
+        export_records(&*phone, &file).expect("exported");
+        let mut lines = file.0.into_inner().expect("lock");
+        server.sort_unstable();
+        lines.sort_unstable();
+        assert_eq!(lines, server);
+        assert_eq!(lines.len(), 5);
     })
     .await;
 }

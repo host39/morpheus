@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -16,6 +17,7 @@ import kotlin.math.roundToInt
 
 private val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 private val dayFormat = DateTimeFormatter.ofPattern("EEEE, MMM d")
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy")
 private val dateFormat = DateTimeFormatter.ofPattern("MMM d")
 private val weekdayFormat = DateTimeFormatter.ofPattern("EEE")
 
@@ -38,6 +40,9 @@ fun localTime(atMs: Long): LocalDateTime =
 
 fun formatDay(day: LocalDate): String = day.format(dayFormat)
 
+/** For example "November 2025". */
+fun formatMonth(month: YearMonth): String = month.format(monthFormat)
+
 fun formatDate(day: LocalDate): String = day.format(dateFormat)
 
 /** For example "Today, 6:52 AM". */
@@ -46,6 +51,9 @@ fun formatMoment(at: LocalDateTime): String {
     val name = if (day == LocalDate.now()) "Today" else formatDate(day)
     return "$name, ${formatTime(at)}"
 }
+
+/** For example "Wed, Dec 17". */
+fun formatShortDay(day: LocalDate): String = "${formatWeekday(day)}, ${formatDate(day)}"
 
 fun formatWeekday(day: LocalDate): String = day.format(weekdayFormat)
 

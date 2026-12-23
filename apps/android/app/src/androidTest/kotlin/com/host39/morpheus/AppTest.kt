@@ -12,19 +12,26 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.host39.morpheus.lullaby.LullabyService
+import com.host39.morpheus.night.Accent
 import com.host39.morpheus.night.Preferences
 import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
+import com.host39.morpheus.night.Theme
 import com.host39.morpheus.recording.NightService
+import com.host39.morpheus.sync.exportLibrary
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -105,7 +112,7 @@ class AppTest {
             press("Stop Playing")
             waitFor("Play Now")
             press("Use Tonight")
-            waitFor("Night Sea · 30 Min")
+            waitFor("Lullaby · Night Sea")
             press("Start Sleep")
             waitFor("Stop Night Sea")
             takeScreenshot("tracking-lullaby")
@@ -164,7 +171,7 @@ class AppTest {
             waitFor("Into Bed")
             takeScreenshot("correction")
             compose.onNodeWithContentDescription("Into Bed Earlier Or Less").performClick()
-            waitFor("Into Bed (Edited)")
+            waitFor("Edited")
             press("Save")
             compose.waitUntil(WAIT_MS) {
                 store.listNights().first().review.correction.intoBedMs == -300_000L
@@ -210,7 +217,9 @@ class AppTest {
                 .onNodeWithContentDescription("Sleep Per Day for 6 of 7 days", substring = true)
                 .performScrollTo()
                 .performTouchInput { click() }
+            compose.onNodeWithText("Bedtime").performScrollTo().performClick()
             waitFor("In Bed")
+            compose.onNodeWithText("Efficiency").performScrollTo().performClick()
             compose
                 .onNodeWithContentDescription("Efficiency for", substring = true)
                 .performScrollTo()
@@ -256,7 +265,7 @@ class AppTest {
         launch {
             press("Nights")
             press("Add Night By Hand")
-            waitFor("Evening")
+            waitFor("Pick Date")
             takeScreenshot("by-hand")
             compose.onNodeWithText("Add Night").performClick()
             waitFor("By Hand", substring = true)
@@ -267,6 +276,37 @@ class AppTest {
                 .onFirst()
                 .performScrollTo()
                 .assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun changesTheLookAndTakesTheDataOut() {
+        store.addSampleNight(1)
+        store.addSampleNight(2)
+        val file = File(Phone.app.cacheDir, "export.ndjson")
+        assertNull(exportLibrary(Phone.app, Phone.app.libraries.current.value, file.toUri()))
+        val kinds = file.readLines().map { JSONObject(it).getString("kind") }
+        assertEquals(2, kinds.count { it == "night" })
+        assertEquals(2, kinds.count { it == "recording" })
+        assertEquals(1, kinds.count { it == "settings" })
+        file.delete()
+
+        launch {
+            compose.onNodeWithContentDescription("Menu").performClick()
+            press("Settings")
+            compose.onNodeWithContentDescription("Theme Light").performScrollTo().performClick()
+            compose
+                .onNodeWithContentDescription("Accent Color Meadow")
+                .performScrollTo()
+                .performClick()
+            takeScreenshot("settings-look")
+            assertEquals(Theme.LIGHT, Phone.app.settings.preferences.value.theme)
+            assertEquals(Accent.MEADOW, Phone.app.settings.preferences.value.accent)
+            scrollAndPress("Delete")
+            waitFor("Delete All Sleep Data?")
+            takeScreenshot("settings-delete")
+            press("Delete Everything")
+            compose.waitUntil(WAIT_MS) { store.listNights().isEmpty() }
         }
     }
 

@@ -163,6 +163,15 @@ class NightStore(private val helper: NightDatabase) {
         notifyChange()
     }
 
+    /** Deletes every night and nap that is over. */
+    fun deleteNights() {
+        database.transaction {
+            delete("recordings", "night_id IN (SELECT id FROM nights WHERE $IS_OVER)", null)
+            delete("nights", IS_OVER, null)
+        }
+        notifyChange()
+    }
+
     /**
      * Stores [new], or deletes the night without one, but only while the phone still holds [old].
      * The readings of a night that is only edited stay.
@@ -421,6 +430,10 @@ class NightStore(private val helper: NightDatabase) {
             .use { it.moveToFirst() && it.string("kind") == NightEventKind.PAUSED.name }
 
     private fun notifyChange() = changeCount.update { it + 1 }
+
+    private companion object {
+        const val IS_OVER = "ended_at_ms IS NOT NULL"
+    }
 }
 
 /** Formulas that turned the raw samples into the readings. */

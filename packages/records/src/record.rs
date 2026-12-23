@@ -131,3 +131,11 @@ pub struct Record {
     /// `None` marks a deleted record, so that every device learns about it.
     pub body: Option<Content>,
 }
+
+/// One line of an export, which any account can take in as a change.
+#[derive(Debug, Serialize)]
+pub struct ExportLine<Body> {
+    pub kind: Kind,
+    pub id: Uuid,
+    pub body: Body,
+}

@@ -89,16 +89,13 @@ fun EncryptionScreen(model: MorpheusViewModel, sync: Sync, onClose: () -> Unit) 
             }
         }
 
-    BackHandler { if (settingUp) settingUp = false else onClose() }
+    fun goBack() = if (settingUp) settingUp = false else onClose()
+    BackHandler(onBack = ::goBack)
     Column(
         Modifier.imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle("End-To-End Encryption", encryption.label) {
-            TextButton({ if (settingUp) settingUp = false else onClose() }) {
-                Text(if (settingUp) "Back" else "Close")
-            }
-        }
+        ScreenTitle("End-To-End Encryption", encryption.label, onBack = ::goBack)
         problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         when {
             settingUp -> {

@@ -1,5 +1,6 @@
 package com.host39.morpheus.ui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +38,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.host39.morpheus.R
 import com.host39.morpheus.alarm.Alarm
 import com.host39.morpheus.alarm.ChallengeKind
 import com.host39.morpheus.alarm.Difficulty
@@ -50,18 +54,21 @@ import kotlinx.coroutines.delay
 fun ChallengeScreen(
     title: String,
     alarm: Alarm,
+    /** The alarm sounds meanwhile, which a practice does not do. */
+    rings: Boolean,
     onSolved: () -> Unit,
     links: @Composable RowScope.() -> Unit,
 ) {
     var solvesProblems by rememberSaveable { mutableStateOf(false) }
     val barcode = alarm.barcode
     when (alarm.challenge) {
-        ChallengeKind.ARITHMETIC -> ArithmeticScreen(title, alarm.difficulty, onSolved, links)
+        ChallengeKind.ARITHMETIC ->
+            ArithmeticScreen(title, alarm.difficulty, rings, onSolved, links)
         ChallengeKind.MEMORY -> MemoryScreen(title, alarm.difficulty, onSolved, links)
         ChallengeKind.BARCODE ->
             // A lost code or a broken camera must not keep the alarm ringing.
             if (barcode == null || solvesProblems) {
-                ArithmeticScreen(title, alarm.difficulty, onSolved, links)
+                ArithmeticScreen(title, alarm.difficulty, rings, onSolved, links)
             } else {
                 BarcodeScreen(
                     title,
@@ -79,6 +86,7 @@ fun ChallengeScreen(
 private fun ArithmeticScreen(
     title: String,
     difficulty: Difficulty,
+    rings: Boolean,
     onSolved: () -> Unit,
     links: @Composable RowScope.() -> Unit,
 ) {
@@ -96,7 +104,18 @@ private fun ArithmeticScreen(
     }
 
     SkyScreen {
-        Text("Problem ${position + 1} Of $PROBLEM_COUNT", color = SkyColors.Haze)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (rings) {
+                Dot(SkyColors.Dawn)
+                Text("Alarm Still Ringing", Modifier.padding(start = 10.dp), SkyColors.Haze)
+            }
+            Text(
+                "Problem ${position + 1} Of $PROBLEM_COUNT",
+                Modifier.weight(1f),
+                color = SkyColors.Haze,
+                textAlign = TextAlign.End,
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(PROBLEM_COUNT) {
                 val color = if (it <= position) SkyColors.Dawn else SkyColors.Edge
@@ -116,6 +135,7 @@ private fun ArithmeticScreen(
             color = if (entry.isEmpty()) SkyColors.Edge else SkyColors.Cream,
             style = MaterialTheme.typography.headlineLarge,
         )
+        Box(Modifier.size(180.dp, 2.dp).background(SkyColors.Dawn))
         Text(
             if (wrong) "Not Quite, Try Again" else "",
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -128,7 +148,9 @@ private fun ArithmeticScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Key("⌫", description = "Delete Digit") { entry = entry.dropLast(1) }
+            Key("", description = "Delete Digit", icon = R.drawable.ic_backspace) {
+                entry = entry.dropLast(1)
+            }
             Key("0") { entry = (entry + "0").take(4) }
             Key("Check", filled = true, onClick = ::check)
         }
@@ -222,6 +244,7 @@ private fun RowScope.Key(
     label: String,
     description: String = label,
     filled: Boolean = false,
+    @DrawableRes icon: Int? = null,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -235,6 +258,9 @@ private fun RowScope.Key(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        if (icon != null) {
+            Icon(painterResource(icon), contentDescription = null, tint = SkyColors.Cream)
+        }
         Text(
             label,
             color = if (filled) SkyColors.Ink else SkyColors.Cream,
