@@ -795,3 +795,39 @@ tr:last-child td {
     padding: 16px;
   }
 }
+
+/* "A new version is ready", over every page. */
+.update-notice {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.update-notice > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--canvas);
+  font-size: 0.875rem;
+  pointer-events: auto;
+}
+
+.update-notice button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+
+.update-notice button:hover {
+  text-decoration: underline;
+}

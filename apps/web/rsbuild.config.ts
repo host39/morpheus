@@ -1,23 +1,34 @@
 import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
+import { pluginPwa } from "#pwa";
 
 const brand = "../../docs/brand/icons";
 
 export default defineConfig({
-  plugins: [pluginReact()],
+  plugins: [pluginReact(), pluginPwa({ serverPaths: ["/api", "/health", "/.well-known"] })],
   html: {
     title: "Morpheus",
     template: "./src/index.html",
     favicon: `${brand}/favicon.svg`,
     appIcon: {
-      name: "Morpheus",
-      icons: [
-        { src: `${brand}/android-chrome-192.png`, size: 192 },
-        { src: `${brand}/android-chrome-512.png`, size: 512 },
-        { src: `${brand}/apple-touch-icon-180.png`, size: 180, target: "apple-touch-icon" },
-      ],
+      icons: [{ src: `${brand}/apple-touch-icon-180.png`, size: 180, target: "apple-touch-icon" }],
     },
-    meta: { "color-scheme": "light dark", referrer: "no-referrer", robots: "noindex" },
+    tags: [{ tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" } }],
+    meta: {
+      "color-scheme": "light dark",
+      "theme-color-light": {
+        name: "theme-color",
+        content: "#f4f3f8",
+        media: "(prefers-color-scheme: light)",
+      },
+      "theme-color-dark": {
+        name: "theme-color",
+        content: "#0f1220",
+        media: "(prefers-color-scheme: dark)",
+      },
+      referrer: "no-referrer",
+      robots: "noindex",
+    },
   },
   // The server allows scripts from files only (`apps/api/src/routes/web.rs`).
   output: { inlineScripts: false, dataUriLimit: 0 },
