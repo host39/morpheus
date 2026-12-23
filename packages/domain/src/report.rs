@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     analysis::{NightAnalysis, analyze_night},
     correction::Correction,
-    recording::{EPOCH_MS, Recording},
+    heart::{HeartReport, summarize_heart},
+    recording::{EPOCH_MS, Epoch, Recording},
     regularity::{Regularity, SleepPeriod, calculate_regularity},
     score::{Score, score_night},
     sound::{SoundReport, summarize_sounds},
@@ -25,6 +26,11 @@ pub struct NightReport {
     /// Noise by epoch of the analysis, in dB above the quietest part of the night.
     pub noise: Vec<Option<f32>>,
     pub sounds: SoundReport,
+    /// Beats per minute by epoch of the analysis.
+    pub heart_rates: Vec<Option<f32>>,
+    pub heart: HeartReport,
+    /// Whether the movement of an epoch of the analysis comes from the watch and not the phone.
+    pub from_wrist: Vec<bool>,
 }
 
 /// Reports on a night or nap of `day`. `periods` are the nights around it, for the regularity.
@@ -40,11 +46,19 @@ pub fn report_night(
     let analysis = analyze_night(recording, correction);
     let regularity = calculate_regularity(periods, day);
     let sounds = summarize_sounds(recording);
-    let lux: Vec<Option<f32>> = recording.epochs.iter().map(|epoch| epoch.lux).collect();
+    let read = |value: fn(&Epoch) -> Option<f32>| -> Vec<Option<f32>> {
+        let values: Vec<Option<f32>> = recording.epochs.iter().map(value).collect();
+        align(&values, &analysis)
+    };
+    let heart_rates = read(|epoch| epoch.heart_rate);
+    let wrist = read(|epoch| Some(epoch.wrist?.mean));
     NightReport {
         score: score_night(&analysis, &regularity, goal_seconds, nap),
-        lux: align(&lux, &analysis),
+        lux: read(|epoch| epoch.lux),
         noise: align(&sounds.levels, &analysis),
+        heart: summarize_heart(&analysis, &heart_rates),
+        heart_rates,
+        from_wrist: wrist.iter().map(Option::is_some).collect(),
         analysis,
         regularity,
         sounds,
@@ -203,7 +217,7 @@ pub fn compare_days(
 mod tests {
     use super::*;
     use crate::{
-        recording::{Epoch, Movement, NightSource},
+        recording::{Movement, NightSource},
         trends::{DAY_MS, build_trend_point},
     };
 
@@ -219,7 +233,7 @@ mod tests {
                         peak: 0.01,
                     }),
                     lux: Some(position as f32),
-                    noise: None,
+                    ..Epoch::default()
                 })
                 .collect(),
             events: Vec::new(),

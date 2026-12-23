@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::RangeInclusive};
 
 use crate::{
     recording::{EPOCH_MS, EPOCH_SECONDS, Epoch, Movement, NightEvent, NightEventKind},
@@ -17,12 +17,25 @@ const PICKED_UP_MOVEMENT: f64 = 3.0;
 /// Gravity along the screen's axis when the phone lies face down, in m/s².
 const FACE_DOWN_GRAVITY: f64 = -7.0;
 
+/// Beats per minute that a person can have. Sensors report zero while they search.
+const HEART_RATES: RangeInclusive<f32> = 25.0..=250.0;
+
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct FinishedEpochs {
     pub epochs: Vec<Epoch>,
     pub events: Vec<NightEvent>,
     pub sounds: Vec<HeardSound>,
+}
+
+/// Where the accelerometer is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+pub enum Place {
+    /// The phone lies on the bed.
+    Bed,
+    /// The watch is worn. An arm moves more than a phone, so no movement is a pick-up.
+    Wrist,
 }
 
 #[derive(Debug, Default)]
@@ -64,11 +77,16 @@ impl Window {
 /// by the arrival of a newer sample.
 #[derive(Debug)]
 pub struct Recorder {
+    place: Place,
     next_epoch: i64,
     windows: BTreeMap<i64, Window>,
     /// Light readings since the last finished epoch, led by the reading still in force there.
     light: Vec<(i64, Option<f32>)>,
     events: Vec<NightEvent>,
+    /// Moments at which the watch was taken off (`false`) or put on, in order.
+    worn: Vec<(i64, bool)>,
+    /// Beats per minute by the time they were measured.
+    heart_rates: BTreeMap<i64, f32>,
     background: Background,
     /// Sound level by the time it was measured.
     levels: BTreeMap<i64, f32>,
@@ -78,12 +96,15 @@ pub struct Recorder {
 impl Recorder {
     /// `next_epoch` is the number of epochs already stored, which is zero for a new night. After
     /// an interruption the missing epochs come out as unknown.
-    pub fn new(next_epoch: u32) -> Self {
+    pub fn new(place: Place, next_epoch: u32) -> Self {
         Self {
+            place,
             next_epoch: i64::from(next_epoch),
             windows: BTreeMap::new(),
             light: Vec::new(),
             events: Vec::new(),
+            worn: Vec::new(),
+            heart_rates: BTreeMap::new(),
             background: Background::default(),
             levels: BTreeMap::new(),
             sounds: Vec::new(),
@@ -111,7 +132,20 @@ impl Recorder {
         if event.kind == NightEventKind::Paused {
             self.add_light(event.at_ms, None);
         }
+        let worn = match event.kind {
+            NightEventKind::WatchRemoved => Some(false),
+            NightEventKind::WatchWorn => Some(true),
+            _ => None,
+        };
+        self.worn.extend(worn.map(|worn| (event.at_ms, worn)));
         self.events.push(event);
+    }
+
+    /// Adds what a watch measured, in beats per minute.
+    pub fn add_heart_rate(&mut self, at_ms: i64, beats: f32) {
+        if at_ms >= self.next_epoch * EPOCH_MS && HEART_RATES.contains(&beats) {
+            self.heart_rates.insert(at_ms, beats);
+        }
     }
 
     /// Whether a sound of this level is worth judging. The model needs far more power than the
@@ -141,6 +175,12 @@ impl Recorder {
         self.next_epoch = end;
         self.windows = self.windows.split_off(&(end * EPOCH_MS / WINDOW_MS));
         self.levels = self.levels.split_off(&(end * EPOCH_MS));
+        self.heart_rates = self.heart_rates.split_off(&(end * EPOCH_MS));
+        let changed = self
+            .worn
+            .partition_point(|(at_ms, _)| *at_ms <= end * EPOCH_MS)
+            .saturating_sub(1);
+        self.worn.drain(..changed);
         let in_force = self
             .light
             .partition_point(|(at_ms, _)| *at_ms <= end * EPOCH_MS)
@@ -160,12 +200,16 @@ impl Recorder {
         let windows: Vec<(i64, &Window)> = self
             .windows
             .range(seconds)
-            .filter(|(_, window)| window.samples >= WINDOW_SAMPLES)
+            .filter(|(second, window)| {
+                window.samples >= WINDOW_SAMPLES && self.is_worn(**second * WINDOW_MS)
+            })
             .map(|(second, window)| (*second, window))
             .collect();
         if windows.len() < EPOCH_WINDOWS {
             return Epoch {
                 movement: None,
+                wrist: None,
+                heart_rate: self.average_heart_rate(start_ms),
                 lux: self.average_light(start_ms),
                 noise: self.measure_noise(start_ms),
             };
@@ -179,7 +223,8 @@ impl Recorder {
             let movement = window.movement();
             sum += movement;
             peak = peak.max(movement);
-            if movement >= PICKED_UP_MOVEMENT && picked_up_at.is_none() {
+            let picked_up = self.place == Place::Bed && movement >= PICKED_UP_MOVEMENT;
+            if picked_up && picked_up_at.is_none() {
                 picked_up_at = Some(second * WINDOW_MS);
             }
         }
@@ -187,7 +232,7 @@ impl Recorder {
             .iter()
             .filter(|(_, window)| window.mean(2) < FACE_DOWN_GRAVITY)
             .count();
-        let lux = if face_down * 2 > count {
+        let lux = if self.place == Place::Bed && face_down * 2 > count {
             None
         } else {
             self.average_light(start_ms)
@@ -196,14 +241,37 @@ impl Recorder {
             at_ms,
             kind: NightEventKind::PickedUp,
         }));
+        let measured = Some(Movement {
+            mean: (sum / count as f64) as f32,
+            peak: peak as f32,
+        });
+        let (movement, wrist) = match self.place {
+            Place::Bed => (measured, None),
+            Place::Wrist => (None, measured),
+        };
         Epoch {
-            movement: Some(Movement {
-                mean: (sum / count as f64) as f32,
-                peak: peak as f32,
-            }),
+            movement,
+            wrist,
+            heart_rate: self.average_heart_rate(start_ms),
             lux,
             noise: self.measure_noise(start_ms),
         }
+    }
+
+    /// A watch counts as worn until it says otherwise.
+    fn is_worn(&self, at_ms: i64) -> bool {
+        let changes = self.worn.partition_point(|(other, _)| *other <= at_ms);
+        self.worn[..changes].last().is_none_or(|(_, worn)| *worn)
+    }
+
+    fn average_heart_rate(&self, start_ms: i64) -> Option<f32> {
+        let rates: Vec<f32> = self
+            .heart_rates
+            .range(start_ms..start_ms + EPOCH_MS)
+            .filter(|(at_ms, _)| self.is_worn(**at_ms))
+            .map(|(_, rate)| *rate)
+            .collect();
+        (!rates.is_empty()).then(|| rates.iter().sum::<f32>() / rates.len() as f32)
     }
 
     fn measure_noise(&self, start_ms: i64) -> Option<NoiseLevel> {

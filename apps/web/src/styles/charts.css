@@ -30,6 +30,10 @@
   --color: var(--noise);
 }
 
+.heart {
+  --color: var(--heart);
+}
+
 svg {
   display: block;
 }

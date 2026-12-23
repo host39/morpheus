@@ -19,12 +19,18 @@ pub struct Movement {
     pub peak: f32,
 }
 
-/// What the sensors reported in one epoch. `None` means unknown, never zero.
+/// What the sensors of the phone and the watch reported in one epoch. `None` means unknown, never
+/// zero.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Epoch {
+    /// Movement of the phone.
     pub movement: Option<Movement>,
+    /// Movement of the watch while it was worn.
+    pub wrist: Option<Movement>,
+    /// Beats per minute, measured by the watch.
+    pub heart_rate: Option<f32>,
     pub lux: Option<f32>,
     pub noise: Option<NoiseLevel>,
 }
@@ -41,6 +47,8 @@ pub enum NightEventKind {
     ChargerDisconnected,
     Paused,
     Resumed,
+    WatchRemoved,
+    WatchWorn,
 }
 
 /// Something that happened `at_ms` after the recording started.

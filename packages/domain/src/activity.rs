@@ -1,4 +1,4 @@
-use crate::recording::{EPOCH_MS, Recording};
+use crate::recording::{EPOCH_MS, Epoch, Movement, Recording};
 
 /// Share of the epochs that counts as lying still, whose level is the noise of the sensor.
 const FLOOR_PERCENT: usize = 20;
@@ -12,15 +12,26 @@ const CEILING_PERCENT: usize = 98;
 /// of showing amplified sensor noise.
 const SMALLEST_RANGE: f64 = 0.05;
 
-/// Movement from 0 to 1 against the rest of the same night, so that different phones and
-/// mattresses give comparable graphs.
+/// Movement from 0 to 1 against the rest of the same night, so that different phones, watches and
+/// mattresses give comparable graphs. The wrist tells more than the mattress, so the phone only
+/// fills the time without a watch. Each device has its own scale.
 pub(crate) fn scale_movement(recording: &Recording) -> Vec<Option<f64>> {
+    let wrist = scale(recording, |epoch| epoch.wrist);
+    let phone = scale(recording, |epoch| epoch.movement);
+    wrist
+        .into_iter()
+        .zip(phone)
+        .map(|(wrist, phone)| wrist.or(phone))
+        .collect()
+}
+
+fn scale(recording: &Recording, read: impl Fn(&Epoch) -> Option<Movement>) -> Vec<Option<f64>> {
     let mut levels: Vec<f64> = recording
         .epochs
         .iter()
         .enumerate()
         .filter(|(index, _)| !has_event(recording, *index))
-        .filter_map(|(_, epoch)| Some(f64::from(epoch.movement?.mean)))
+        .filter_map(|(_, epoch)| Some(f64::from(read(epoch)?.mean)))
         .collect();
     levels.sort_by(f64::total_cmp);
     let percentile = |percent: usize| {
@@ -36,7 +47,7 @@ pub(crate) fn scale_movement(recording: &Recording) -> Vec<Option<f64>> {
         .epochs
         .iter()
         .map(|epoch| {
-            let movement = f64::from(epoch.movement?.mean);
+            let movement = f64::from(read(epoch)?.mean);
             Some(((movement - floor) / range).clamp(0.0, 1.0))
         })
         .collect()

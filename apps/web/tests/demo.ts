@@ -63,6 +63,8 @@ function createReadings(random: () => number, epochs: number) {
   const fallAsleep = 16 + Math.floor(random() * 40);
   const wakings = [0.3, 0.55, 0.8].map((share) => Math.floor((share + random() * 0.1) * epochs));
   const gap = random() < 0.25 ? Math.floor(epochs * 0.62) : null;
+  // A watch that was put on late, on three nights of four.
+  const wornFrom = random() < 0.75 ? 40 : epochs;
   const snoring = Math.floor(epochs * 0.2);
   const sounds = [];
   for (let second = 0; second < 900; second += 3) {
@@ -81,6 +83,11 @@ function createReadings(random: () => number, epochs: number) {
     const snores = epoch >= snoring && epoch < snoring + 30;
     return {
       movement: covered ? null : { mean, peak: mean * 4 },
+      wrist: epoch < wornFrom || covered ? null : { mean: mean * 1.4, peak: mean * 6 },
+      heartRate:
+        epoch < wornFrom || covered
+          ? null
+          : 52 + 9 * (1 - epoch / epochs) + (moves ? 7 : 0) + random() * 2,
       lux: covered
         ? null
         : epoch < 10
@@ -147,7 +154,7 @@ export async function uploadNights(server: string, token: string, days = 45): Pr
   const changes = [
     change("settings", "00000000-0000-0000-0000-000000000000", {
       goalMinutes: 450,
-      graphs: ["hypnogram", "phases", "actigraph", "light", "noise"],
+      graphs: ["hypnogram", "phases", "actigraph", "heart_rate", "light", "noise"],
       hiddenGraphs: [],
       lullaby: {
         sound: "night_sea",

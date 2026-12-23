@@ -24,8 +24,9 @@ const MINUTES_BEFORE: usize = 4;
 const ACTIVITY_SCALE: f64 = 5.0;
 const AWAKE_THRESHOLD: f64 = 1.0;
 
-/// Movement that turns a lit screen into a sign of being awake. A notification alone is not one.
-const SCREEN_ACTIVITY: f64 = 0.1;
+/// Movement that turns a lit screen or a removed watch into a sign of being awake. A notification
+/// alone is not one.
+const EVENT_ACTIVITY: f64 = 0.1;
 
 /// Webster's rules: after this many minutes awake, the next few that look asleep are awake too.
 const SETTLING_MINUTES: [(usize, usize); 3] = [(4, 1), (10, 3), (15, 4)];
@@ -81,9 +82,12 @@ fn mark_events(states: &mut [SleepState], minutes: &[Option<f64>], events: &[Nig
         let minute = (event.at_ms / (EPOCH_MS * MINUTE_EPOCHS as i64)) as usize;
         let around = minute..(minute + 2).min(states.len());
         let awake = match event.kind {
-            NightEventKind::ScreenOn => minutes
-                .get(around.clone())
-                .is_some_and(|near| near.iter().flatten().any(|level| *level >= SCREEN_ACTIVITY)),
+            // A loose watch loses the skin for a moment while the person sleeps.
+            NightEventKind::ScreenOn | NightEventKind::WatchRemoved | NightEventKind::WatchWorn => {
+                minutes
+                    .get(around.clone())
+                    .is_some_and(|near| near.iter().flatten().any(|level| *level >= EVENT_ACTIVITY))
+            }
             _ => true,
         };
         if awake && let Some(near) = states.get_mut(around) {

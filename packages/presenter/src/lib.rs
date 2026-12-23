@@ -66,12 +66,17 @@ fn to_report(measured: morpheus_core::MeasuredNight) -> NightReport {
         lux,
         noise,
         sounds,
+        heart_rates,
+        heart,
+        from_wrist,
     } = measured.report;
     NightReport {
         readings: Readings {
             activity: analysis.epochs.iter().map(|epoch| epoch.activity).collect(),
             lux,
             noise,
+            heart_rates,
+            from_wrist,
         },
         versions: Versions {
             analysis: analysis.version,
@@ -86,6 +91,7 @@ fn to_report(measured: morpheus_core::MeasuredNight) -> NightReport {
         score,
         regularity,
         events: measured.events,
+        heart,
         sounds: sounds.events,
         listened_seconds: sounds.listened_seconds,
         snoring_seconds: sounds.snoring_seconds,

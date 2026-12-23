@@ -19,7 +19,7 @@ const NOTE: &str = "Totals and stages are estimates. A missing value is unknown,
 #[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum Basis {
-    /// Estimated from the movement that the phone recorded.
+    /// Estimated from the movement that the phone or a watch recorded.
     Estimated,
     /// Only the times are known, typed in or found from the use of the phone.
     TimesOnly,
@@ -214,6 +214,10 @@ struct Details {
     regularity: Option<u32>,
     /// Missing when the microphone was off.
     snoring_minutes: Option<u32>,
+    /// Beats per minute while asleep. Missing without a watch.
+    average_heart_rate: Option<u32>,
+    /// Lowest average over five minutes of sleep, in beats per minute.
+    lowest_heart_rate: Option<u32>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -258,6 +262,8 @@ impl From<NightDetail> for NightReport {
                     regularity: report.regularity.index.map(round),
                     snoring_minutes: (report.sounds.listened_seconds > 0)
                         .then(|| to_minutes(report.sounds.snoring_seconds)),
+                    average_heart_rate: report.heart.average.map(|rate| round(rate.into())),
+                    lowest_heart_rate: report.heart.lowest.map(|rate| round(rate.into())),
                 }
             }),
             goal_minutes: detail.goal_minutes,

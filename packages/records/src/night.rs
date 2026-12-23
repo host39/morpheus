@@ -144,7 +144,15 @@ impl VersionedRecording {
                 .movement
                 .map(|movement| [movement.mean, movement.peak]);
             let noise = epoch.noise.map(|noise| [noise.mean, noise.peak]);
-            [movement, noise, epoch.lux.map(|lux| [lux, lux])]
+            let wrist = epoch.wrist.map(|wrist| [wrist.mean, wrist.peak]);
+            let single = |value: Option<f32>| value.map(|value| [value, value]);
+            [
+                movement,
+                wrist,
+                noise,
+                single(epoch.lux),
+                single(epoch.heart_rate),
+            ]
         });
         // JSON has no word for infinity, so it would come back as unknown.
         require(

@@ -162,11 +162,12 @@ async fn nights_are_found_by_day_with_their_estimates(db: DbPool) {
     assert_eq!(data["rings"][0]["ring"]["snoozes"], json!(1));
     assert_eq!(data["rings"][0]["alarm"]["label"], json!("Work"));
     let report = &data["report"];
-    for readings in ["activity", "lux", "noise"] {
+    for readings in ["activity", "lux", "noise", "heartRates", "fromWrist"] {
         let length = report["readings"][readings].as_array().map(Vec::len);
         assert_eq!(length, Some(960), "{readings}");
     }
     assert_eq!(report["readings"]["noise"][0], Value::Null);
+    assert_eq!(report["heart"]["average"], json!(56.0));
     assert_eq!(report["versions"]["movement"], json!(1));
     assert_eq!(report["listenedSeconds"], json!(0));
     assert_eq!(report["score"]["status"], json!("scored"));

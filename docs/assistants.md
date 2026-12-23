@@ -40,7 +40,7 @@ Assistants that only accept a sign-in with OAuth, such as custom connectors on w
 | Tool | Answers |
 | --- | --- |
 | `list_nights` | Nights and naps, the latest first, with times, totals, tags, rating and alarms. All days, or `from` and `to`, or one `tag`, in pages of up to 31 |
-| `get_night` | One night with its estimated stages, awakenings, score, regularity and snoring |
+| `get_night` | One night with its estimated stages, awakenings, score, regularity, snoring and heart rate |
 | `summarize_days` | Averages, sleep debt and regularity of up to 200 days, week by week, and against as many days before |
 | `list_alarms` | Every alarm that rang in up to 100 days, with its label, its snoozes and the totals |
 

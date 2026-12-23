@@ -74,6 +74,8 @@ pub fn recording() -> Value {
                     "mean": if restless { 0.31 } else { 0.004 },
                     "peak": if restless { 1.7 } else { 0.01 },
                 },
+                "wrist": null,
+                "heartRate": 56.0,
                 "lux": 0.1,
                 "noise": null,
             })
@@ -137,7 +139,7 @@ pub fn everything() -> Vec<Value> {
             None,
             json!({
                 "goalMinutes": 480,
-                "graphs": ["hypnogram", "phases", "actigraph", "light", "noise"],
+                "graphs": ["hypnogram", "phases", "actigraph", "heart_rate", "light", "noise"],
                 "hiddenGraphs": [],
                 "lullaby": {
                     "sound": "night_sea",
