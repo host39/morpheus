@@ -29,7 +29,7 @@ pub enum Encryption {
     On,
     /// This phone lacks the key, so it sends and receives nothing.
     Locked,
-    /// Encryption is being turned off. The next sync goes on with it.
+    /// An attempt to turn encryption off started on this device.
     Ending,
     /// The server says that encryption is off, and this phone cannot check it. It sends nothing
     /// until the user confirms it with [`accept_unencrypted`].
@@ -51,6 +51,7 @@ pub(crate) fn check_access(
     phone: &dyn Phone,
     connection: Connection<'_>,
     state: &mut State,
+    turning_off: bool,
 ) -> Result<Option<Access>, ClientError> {
     let held = load_keys(phone)?;
     let header = read_vault(connection)?;
@@ -61,15 +62,19 @@ pub(crate) fn check_access(
     };
     let (encryption, epoch) = match standing(held.as_ref(), state.epoch, header.as_ref(), &retired)
     {
-        Ok(Standing::Off) => (Encryption::Off, state.epoch),
+        Ok(Standing::Off) if turning_off || state.encryption == Encryption::Off => {
+            (Encryption::Off, state.epoch)
+        }
+        Ok(Standing::Off) => (Encryption::Doubtful, state.epoch),
         // One is less than any epoch that a key confirmed. It only stops the server from taking
         // back that there is a vault.
         Ok(Standing::Locked) => (Encryption::Locked, state.epoch.max(1)),
         Ok(Standing::Unlocked) => {
             let epoch = header.as_ref().map_or(state.epoch, |header| header.epoch);
-            match state.encryption {
-                Encryption::Ending => (Encryption::Ending, epoch),
-                _ => (Encryption::On, epoch),
+            if turning_off {
+                (Encryption::Ending, epoch)
+            } else {
+                (Encryption::On, epoch)
             }
         }
         Err(VaultError::Unproven) => (Encryption::Doubtful, state.epoch),
@@ -77,7 +82,7 @@ pub(crate) fn check_access(
     };
     if (state.encryption, state.epoch) != (encryption, epoch) {
         (state.encryption, state.epoch) = (encryption, epoch);
-        if encryption == Encryption::Off {
+        if matches!(encryption, Encryption::Off | Encryption::Ending) {
             state.unsettle();
         }
         state.save(phone)?;
@@ -175,11 +180,7 @@ pub(crate) fn disable(
         return Ok(());
     };
     let request = keys.disable(header, Some(state.epoch))?;
-    match connection.write(Method::Post, "/api/auth/vault/disable", &request) {
-        // The next look at the vault tells what happened to it.
-        Err(error) if is_conflict(&error) || is_missing(&error) => return Ok(()),
-        result => result?,
-    };
+    connection.write(Method::Post, "/api/auth/vault/disable", &request)?;
     // A server that keeps the vault after this answer has an old one.
     state.epoch = header.epoch + 1;
     state.save(phone)
@@ -339,21 +340,19 @@ pub fn turn_on_encryption(
     synchronize(phone, server, token)
 }
 
-/// Makes every record on the server plain, and then deletes the key there. If this stops, the next
-/// sync goes on.
+/// Makes every record on the server plain, and then deletes the key there.
+/// The permission to do this lasts only for this call.
 #[uniffi::export]
 pub fn turn_off_encryption(
     phone: &dyn Phone,
     server: &dyn Server,
     token: &str,
 ) -> Result<Status, ClientError> {
-    let mut state = State::load(phone)?;
-    if state.encryption == Encryption::On {
-        state.encryption = Encryption::Ending;
-        state.settled = None;
-        state.save(phone)?;
-    }
-    synchronize(phone, server, token)
+    let turning_off = matches!(
+        State::load(phone)?.encryption,
+        Encryption::On | Encryption::Ending
+    );
+    crate::exchange::synchronize_with_intent(phone, server, token, turning_off)
 }
 
 /// Makes another key, and encrypts everything on the server again with it. The old key and the old

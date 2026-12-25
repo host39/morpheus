@@ -302,8 +302,13 @@ async fn turning_encryption_off_leaves_plain_records(db: DbPool) {
         assert_done(&status);
         assert_eq!(status.encryption, Encryption::Off);
         lab.assert_plain();
-        // This phone has the key, so it can check that the owner did this.
+        // Even a phone with the key has to confirm an end initiated elsewhere.
         two.put(id(1), night(1, "plain again"));
+        let before = lab.dump();
+        let status = lab.sync(&two);
+        assert_eq!(status.encryption, Encryption::Doubtful);
+        assert_eq!(lab.dump(), before);
+        accept_unencrypted(&*two).expect("confirmed");
         let status = lab.sync(&two);
         assert_done(&status);
         assert_eq!(status.encryption, Encryption::Off);
@@ -331,6 +336,28 @@ async fn turning_encryption_off_leaves_plain_records(db: DbPool) {
 }
 
 /// The connection breaks after each request in turn, once with its answer lost.
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn normal_sync_restores_encryption_after_an_interrupted_turn_off(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        lab.turn_on(&phone, &create_ways()).expect("turned on");
+
+        // Lose the answer to the batch that converted the records, before the vault is removed.
+        *lab.network.left.lock().expect("lock") = Some(5);
+        let result = lab.turn_off(&phone);
+        *lab.network.left.lock().expect("lock") = None;
+        assert!(matches!(result, Err(ClientError::Unreachable { .. })));
+        lab.assert_plain();
+
+        let status = lab.sync(&phone);
+        assert_done(&status);
+        assert_eq!(status.encryption, Encryption::On);
+        lab.assert_encrypted();
+    })
+    .await;
+}
+
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]
 async fn every_step_can_be_interrupted(db: DbPool) {
@@ -396,6 +423,8 @@ async fn every_step_can_be_interrupted(db: DbPool) {
         interrupt(&|| lab.turn_off(&one), &|| {});
         assert_done(&lab.sync(&one));
         lab.assert_plain();
+        assert_eq!(lab.sync(&two).encryption, Encryption::Doubtful);
+        accept_unencrypted(&*two).expect("confirmed");
         assert_done(&lab.sync(&two));
         assert_eq!(one.records(), expected);
         assert_eq!(two.records(), expected);
@@ -588,6 +617,8 @@ async fn a_phone_gets_what_changed_while_another_one_turned_encryption_off(db: D
         }
         assert_eq!(refused, 2, "the server could have made them up");
         assert_done(&lab.sync(&one));
+        assert_eq!(lab.sync(&two).encryption, Encryption::Doubtful);
+        accept_unencrypted(&*two).expect("confirmed");
         let status = lab.sync(&two);
         assert_done(&status);
         assert_eq!((status.encryption, status.unreadable), (Encryption::Off, 0));
