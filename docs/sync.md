@@ -73,10 +73,10 @@ An account can be encrypted end to end. Then only the devices of the user can re
 - **Replacing the key** works the same way. The old key is stored encrypted with the new one until every record has the new one, so a stop in between loses nothing.
 - **Turning it off** sends every record again in plain text through `POST /api/v1/decrypt`, and deletes the key on the server last.
 - **A stop anywhere** is fine. The next sync of any unlocked phone goes on with what is left.
-- **A phone does not believe the server** when it says that encryption is off. It stops, and asks the user whether they turned it off themselves.
+- **A phone asks before resuming unencrypted sync** when encryption ends outside its current turn-off attempt. Even a signed end can survive a refused request. The phone keeps its key and sends nothing until the user confirms or the vault is visible again.
 - **A key that ended does not come back.** A phone or browser that changed the key, its ways to unlock or turned encryption off refuses what the server had before, also when the server says that the change was made.
 - **A phone knows an encrypted account by its name**, not by the id that the server gives it. A server that answers a sign-in with another account is refused.
-- **A phone does not believe plain records** either, or ones with an earlier key, once a sync found every record encrypted with the current key. It leaves those that say something new alone and counts them under Cannot Be Read On This Phone. When another phone turns encryption off, it reads them again as soon as that is proven. If that phone is lost halfway, replacing the key accepts what it left.
+- **A phone does not believe plain records** either, or ones with an earlier key, once a sync found every record encrypted with the current key. It leaves those that say something new alone and counts them under Cannot Be Read On This Phone. When another phone turns encryption off, the user confirms before sync reads those records again. If a turn-off attempt fails while the vault is still present, normal sync on the initiating phone restores encrypted copies of the records it was converting.
 
 ### What the Server Still Knows
 

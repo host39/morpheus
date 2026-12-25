@@ -139,7 +139,10 @@ fun EncryptionScreen(model: MorpheusViewModel, sync: Sync, onClose: () -> Unit) 
                 }
             }
             encryption == Encryption.ENDING -> {
-                Text("The records on the server are being decrypted. Each sync goes on with it.")
+                Text(
+                    "Turning encryption off was interrupted. Continue here to finish, or sync " +
+                        "normally to check whether encryption is still on.",
+                )
                 PrimaryButton(
                     if (work.running) "One Moment" else "Continue",
                     Modifier.fillMaxWidth(),

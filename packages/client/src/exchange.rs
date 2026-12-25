@@ -84,8 +84,7 @@ struct Record {
 /// Sends what changed here and stores what changed elsewhere, until both sides agree on everything
 /// but the conflicts. It can stop anywhere, also in the middle of an upload, and start again.
 ///
-/// It also finishes what a change of the encryption left to do. Without the key of an encrypted
-/// account it sends nothing.
+/// Without the key of an encrypted account it sends nothing.
 ///
 /// The caller must not run it, or any other function that takes a [`Phone`], twice at the same time.
 #[uniffi::export]
@@ -94,10 +93,19 @@ pub fn synchronize(
     server: &dyn Server,
     token: &str,
 ) -> Result<Status, ClientError> {
+    synchronize_with_intent(phone, server, token, false)
+}
+
+pub(crate) fn synchronize_with_intent(
+    phone: &dyn Phone,
+    server: &dyn Server,
+    token: &str,
+    turning_off: bool,
+) -> Result<Status, ClientError> {
     let connection = Connection { server, token };
     for _ in 0..MOST_ATTEMPTS {
         let mut state = State::load(phone)?;
-        let Some(access) = check_access(phone, connection, &mut state)? else {
+        let Some(access) = check_access(phone, connection, &mut state, turning_off)? else {
             return Ok(describe(&Snapshot::take(phone)?, &state));
         };
         let mut session = Exchange {
@@ -109,7 +117,11 @@ pub fn synchronize(
         };
         match session.run() {
             // Another device replaced the key, or turned encryption on or off.
-            Err(ClientError::Refused { code, .. }) if code.starts_with("ENCRYPTION_") => continue,
+            Err(ClientError::Refused { code, .. })
+                if !turning_off && code.starts_with("ENCRYPTION_") =>
+            {
+                continue;
+            }
             result => result?,
         }
         if session.access.ends.is_none() {
