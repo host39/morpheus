@@ -19,6 +19,7 @@ Morpheus is a sleep tracker: a native Android app, with a self-hosted server and
 - No Google Play services, analytics, tracking or crash reporting. Audio is never stored or sent by default.
 - Rust uses `crate::` paths (no `super::` outside test modules).
 - No backward compatibility before `1.0.0`: delete old code instead of supporting it.
+- Dependency updates do not wait before `1.0.0`. The change that sets that version turns the wait back on, as the [DotMCP dependency updates skill](https://github.com/atb00ker/dotmcp/blob/main/development/skills/dependency-updates/SKILL.md) describes.
 
 ## Checks
 
