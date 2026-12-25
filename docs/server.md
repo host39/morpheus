@@ -87,17 +87,27 @@ Back up the database and `.env` together, and keep them apart from the server.
 docker compose exec -T postgres pg_dump --username morpheus --format custom morpheus > morpheus.backup
 ```
 
-To restore, start with an empty database volume and the old `.env`:
+To restore, start with an empty database volume and the old `.env`. Keep the app
+stopped and block public access during recovery. The backup may contain sessions
+and access tokens you revoked after it was taken.
 
 ```bash
 docker compose up --detach --wait postgres
 docker compose exec -T postgres pg_restore --username morpheus --dbname morpheus --exit-on-error < morpheus.backup
 docker compose exec -T postgres psql --username morpheus --dbname morpheus \
-  --command "UPDATE histories SET id = gen_random_uuid()"
+  --set ON_ERROR_STOP=1 --single-transaction \
+  --command "UPDATE histories SET id = gen_random_uuid()" \
+  --command "DELETE FROM auth.sessions; DELETE FROM auth.access_tokens"
 docker compose up --detach
 ```
 
 The `UPDATE` matters. It makes every device compare all of its records, so nights that are newer than the backup come back from the phones.
+
+All devices must sign in again. Issue new assistant tokens only for integrations
+that still need access. Before reopening the server, review which accounts and
+administrators are enabled. Reapply removals and permission changes made since the
+backup, reset passwords that rolled back, and review restored sign-in methods
+and recovery settings.
 
 `scripts/test-deployment.sh` runs these steps with made-up data on every pull request.
 

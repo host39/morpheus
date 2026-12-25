@@ -84,7 +84,15 @@ fn reject(rejection: &JsonRejection) -> HttpError {
             "Request body must be JSON (Content-Type: application/json).",
             "UNSUPPORTED_MEDIA_TYPE",
         ),
-        _ => HttpError::Domain(DomainError::validation(rejection.body_text())),
+        _ => {
+            // Parser messages and JSON paths can contain data supplied by the caller.
+            let message = match rejection {
+                JsonRejection::JsonDataError(_) => "JSON body does not match the expected fields.",
+                JsonRejection::JsonSyntaxError(_) => "Request body contains invalid JSON.",
+                _ => "Could not read the JSON body.",
+            };
+            HttpError::Domain(DomainError::validation(message).with_field("body"))
+        }
     }
 }
 

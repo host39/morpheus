@@ -33,7 +33,13 @@ query --command "
   VALUES (now(), now(), gen_random_uuid(), 'ada', 'sealed name', 'user');
   INSERT INTO histories (user_id, revision) SELECT id, 1 FROM auth.users;
   INSERT INTO records (user_id, kind, id, revision, body)
-  SELECT id, 'ring', gen_random_uuid(), 1, '{\"snoozes\": 1}' FROM auth.users;"
+  SELECT id, 'ring', gen_random_uuid(), 1, '{\"snoozes\": 1}' FROM auth.users;
+  INSERT INTO auth.sessions (created_at, last_used_at, expires_at, id, user_id, token_hash, assurance, methods)
+  SELECT now(), now(), now() + interval '1 day', gen_random_uuid(), id,
+    sha256('test session'::bytea), 'aal1', ARRAY['password'] FROM auth.users;
+  INSERT INTO auth.access_tokens (created_at, expires_at, id, user_id, token_hash, name, scopes)
+  SELECT now(), now() + interval '1 day', gen_random_uuid(), id,
+    sha256('test access token'::bytea), 'test assistant', ARRAY['read'] FROM auth.users;"
 rows="SELECT id, user_id, body FROM records; SELECT id FROM auth.users"
 query --command "$rows" > "$work/before"
 docker compose exec -T postgres pg_dump --username morpheus --format custom morpheus > "$work/backup"
@@ -42,7 +48,12 @@ docker compose down --volumes
 docker compose up --detach --wait postgres
 docker compose exec -T postgres pg_restore --username morpheus --dbname morpheus \
   --exit-on-error < "$work/backup"
-query --command "UPDATE histories SET id = gen_random_uuid()"
+access_counts="SELECT (SELECT count(*) FROM auth.sessions), (SELECT count(*) FROM auth.access_tokens)"
+[[ "$(query --command "$access_counts")" == "1|1" ]]
+query --single-transaction \
+  --command "UPDATE histories SET id = gen_random_uuid()" \
+  --command "DELETE FROM auth.sessions; DELETE FROM auth.access_tokens"
+[[ "$(query --command "$access_counts")" == "0|0" ]]
 docker compose up --detach
 wait_until_ready
 query --command "$rows" > "$work/after"
