@@ -309,6 +309,6 @@ impl Recorder {
                     known_ms + duration,
                 )
             });
-        (known_ms > 0).then(|| (weighted / known_ms as f64) as f32)
+        (known_ms > 0).then_some((weighted / known_ms as f64) as f32)
     }
 }

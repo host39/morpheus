@@ -86,8 +86,12 @@ pub fn calculate_regularity(periods: &[SleepPeriod], last_day: i64) -> Regularit
         index: (enough && compared > 0)
             .then(|| (f64::from(same) * 200.0 / f64::from(compared) - 100.0).max(0.0)),
         pairs,
-        midpoint_shift_seconds: (enough && !shifts.is_empty())
-            .then(|| (shifts.iter().sum::<i64>() / shifts.len() as i64 / 1000) as u32),
+        midpoint_shift_seconds: shifts
+            .iter()
+            .sum::<i64>()
+            .checked_div(shifts.len() as i64)
+            .filter(|_| enough)
+            .map(|shift_ms| (shift_ms / 1000) as u32),
     }
 }
 
