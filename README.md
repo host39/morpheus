@@ -54,3 +54,5 @@ The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_H
 [PolyForm Noncommercial License 1.0.0](./LICENSE). Noncommercial use, changes, and redistribution are allowed as long as the license terms and the `Required Notice` line travel with the code. Commercial use needs a separate license from the copyright holder.
 
 The sound model YAMNet in the Android app keeps its [Apache 2.0 license](apps/android/app/src/main/assets/yamnet-license.txt).
+
+The Morpheus™ name and logo are trademarks of this project and are not covered by the license. See [TRADEMARKS.md](TRADEMARKS.md) before using them anywhere else.
