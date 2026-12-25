@@ -55,4 +55,4 @@ The Android apps also need Java 21, the Android SDK with its NDK (`ANDROID_NDK_H
 
 The sound model YAMNet in the Android app keeps its [Apache 2.0 license](apps/android/app/src/main/assets/yamnet-license.txt).
 
-The Morpheus™ name and logo are trademarks of this project and are not covered by the license. See [TRADEMARKS.md](TRADEMARKS.md) before using them anywhere else.
+See [BRANDING.md](BRANDING.md) for logo and icon reuse, including in forks.
