@@ -49,7 +49,6 @@ val Encryption.label: String
             Encryption.OFF -> "Off"
             Encryption.ON -> "On"
             Encryption.LOCKED -> "Locked"
-            Encryption.ENDING -> "Turning Off"
             Encryption.DOUBTFUL -> "Seems Off"
         }
 
@@ -138,21 +137,11 @@ fun EncryptionScreen(model: MorpheusViewModel, sync: Sync, onClose: () -> Unit) 
                     work.run { sync.unlock(secret) }
                 }
             }
-            encryption == Encryption.ENDING -> {
-                Text("The records on the server are being decrypted. Each sync goes on with it.")
-                PrimaryButton(
-                    if (work.running) "One Moment" else "Continue",
-                    Modifier.fillMaxWidth(),
-                    enabled = !work.running,
-                ) {
-                    work.run(sync::decrypt)
-                }
-            }
             else -> {
                 Text(
-                    "The server says that encryption was turned off, and this phone cannot check " +
-                        "it. Did you turn it off on another device? If not, do not continue: the " +
-                        "server could read whatever this phone sends.",
+                    "The server says that encryption was turned off. Did you do that, here or on " +
+                        "another device? If not, do not continue: the server could read " +
+                        "whatever this phone sends.",
                 )
                 PrimaryButton(
                     "I Turned It Off, Sync Again",

@@ -60,6 +60,16 @@ struct LocalServer {
 }
 
 impl Server for LocalServer {
+    fn address(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    fn load_device(&self, _: String) -> Option<String> {
+        None
+    }
+
+    fn save_device(&self, _: String, _: String) {}
+
     fn send(&self, request: Request) -> Result<Answer, Unreachable> {
         self.exchange(&request)
             .map_err(|error| Unreachable::Failed {

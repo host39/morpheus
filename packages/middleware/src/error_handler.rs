@@ -44,6 +44,14 @@ impl HttpError {
             body: Box::new(ErrorResponse::new(message, code)),
         }
     }
+
+    pub fn too_large() -> Self {
+        Self::status(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Request body is too large.",
+            "PAYLOAD_TOO_LARGE",
+        )
+    }
 }
 
 impl From<DomainError> for HttpError {

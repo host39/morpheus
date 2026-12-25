@@ -50,6 +50,16 @@ class AccountStore(context: Context, name: String) {
     }
 }
 
+/** The tokens that name this phone at a sign-in. They open nothing, and signing out keeps them. */
+class DeviceStore(context: Context) {
+    private val saved = context.getSharedPreferences("devices", Context.MODE_PRIVATE)
+
+    fun read(server: String, username: String): String? = saved.getString("$server $username", null)
+
+    fun write(server: String, username: String, token: String) =
+        saved.edit(commit = true) { putString("$server $username", token) }
+}
+
 /** Notes of the sync rules between two syncs, written completely or not at all. */
 class SyncStateFile(context: Context, name: String) {
     private val file = AtomicFile(context.filesDir.resolve(name))

@@ -35,7 +35,7 @@ How a device and the server exchange records. [ADR 002](adr/002-server.md) has t
 - `changes` has what other devices did since the cursor, at most 100 records. Sync again while `more` is true.
 - Store `cursor` after everything in the answer is stored.
 
-At most 500 changes and 16 MiB go into one request.
+At most 500 changes and 16 MiB go into one request, and it may take ten minutes. The server checks the session again once everything has arrived, so a phone that was signed out meanwhile stores nothing.
 
 ## Rules
 
@@ -71,12 +71,12 @@ An account can be encrypted end to end. Then only the devices of the user can re
 - **Changes** to an encrypted account have to be encrypted with the current key. Anything else is `409` with `ENCRYPTION_REQUIRED` or `ENCRYPTION_KEY_REPLACED`, and nothing is stored. In an account without encryption, encrypted records are `409` with `ENCRYPTION_OFF`.
 - **Turning it on** first creates the key on the server and then sends every record again. `GET /api/v1/records/outdated` lists those that are still plain or have an older key.
 - **Replacing the key** works the same way. The old key is stored encrypted with the new one until every record has the new one, so a stop in between loses nothing.
-- **Turning it off** sends every record again in plain text through `POST /api/v1/decrypt`, and deletes the key on the server last.
-- **A stop anywhere** is fine. The next sync of any unlocked phone goes on with what is left.
-- **A phone does not believe the server** when it says that encryption is off. It stops, and asks the user whether they turned it off themselves.
+- **Turning it off** first asks the server whether it would allow it. Then it sends every record again in plain text through `POST /api/v1/decrypt`, and deletes the key on the server last, with a signed statement that the key has ended.
+- **A stop anywhere** is fine. The next sync of any unlocked phone goes on with what is left. Only turning it off does not go on by itself: the wish of the user ends with a stop or a refusal, the account stays encrypted, and the next sync encrypts again what is plain already.
+- **A phone does not believe the server** when it says that encryption is off, unless the user turns it off on this phone at that moment. A signed statement is no proof either, because a server can refuse one, keep it, hide the key later and show the statement. The phone stops, keeps its key, and asks the user whether they turned it off themselves. Once they confirm it, the phone sends in plain text what only its key still opens, and forgets the key. If the key is back on the server before that, the phone goes on encrypting.
 - **A key that ended does not come back.** A phone or browser that changed the key, its ways to unlock or turned encryption off refuses what the server had before, also when the server says that the change was made.
 - **A phone knows an encrypted account by its name**, not by the id that the server gives it. A server that answers a sign-in with another account is refused.
-- **A phone does not believe plain records** either, or ones with an earlier key, once a sync found every record encrypted with the current key. It leaves those that say something new alone and counts them under Cannot Be Read On This Phone. When another phone turns encryption off, it reads them again as soon as that is proven. If that phone is lost halfway, replacing the key accepts what it left.
+- **A phone does not believe plain records** either, or ones with an earlier key, once a sync found every record encrypted with the current key. It leaves those that say something new alone and counts them under Cannot Be Read On This Phone. When another phone turns encryption off, it reads them again once the user confirms that. If that phone is lost halfway, replacing the key accepts what it left.
 
 ### What the Server Still Knows
 

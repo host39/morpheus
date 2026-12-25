@@ -52,6 +52,8 @@ morpheus-client = { workspace = true }
 morpheus-viewer = { workspace = true }
 rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres", "testing", "vault-os"] }
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
+# `start_paused` for a slow transfer.
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

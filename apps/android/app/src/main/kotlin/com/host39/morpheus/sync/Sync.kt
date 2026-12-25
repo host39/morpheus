@@ -71,6 +71,7 @@ data class SignUp(
 class Sync(private val context: Context, private val libraries: Libraries) {
     // One thing at a time may work with a library and its server.
     private val turn = ReentrantLock()
+    private val devices = DeviceStore(context)
     private val current = MutableStateFlow(SyncState())
     private val started = AtomicBoolean()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -120,7 +121,7 @@ class Sync(private val context: Context, private val libraries: Libraries) {
         val token = account.token ?: return true
         current.update { it.copy(running = true) }
         try {
-            val status = synchronize(PhoneStorage(library), HttpServer(account.server), token)
+            val status = synchronize(PhoneStorage(library), connect(account.server), token)
             library.account.save(account.copy(lastSyncMs = System.currentTimeMillis()))
             current.value = SyncState(status = status)
             true
@@ -155,8 +156,13 @@ class Sync(private val context: Context, private val libraries: Libraries) {
         }
 
     /** Returns what went wrong, or null. */
-    fun decrypt(): String? = withAccount { phone, server, _, token ->
-        turnOffEncryption(phone, server, token)
+    fun decrypt(): String? {
+        val problem = withAccount { phone, server, _, token ->
+            turnOffEncryption(phone, server, token)
+        }
+        // The account stays encrypted, so what the server can read by now is encrypted again.
+        if (problem != null) SyncJob.request(context)
+        return problem
     }
 
     /** Gives this phone the key and fetches what it lacks. Returns what went wrong, or null. */
@@ -165,10 +171,9 @@ class Sync(private val context: Context, private val libraries: Libraries) {
         synchronize(phone, server, token)
     }
 
-    /** The user confirms that encryption was turned off on another device. */
+    /** The user confirms that they turned encryption off. */
     fun acceptUnencrypted(): String? = withAccount { phone, server, _, token ->
-        acceptUnencrypted(phone)
-        synchronize(phone, server, token)
+        acceptUnencrypted(phone, server, token)
     }
 
     /** Ways to unlock the account. Throws a [ClientException]. */
@@ -189,7 +194,7 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             val library = libraries.current.value
             val account = library.account.state.value
             val token = account?.token ?: throw ClientException.SignedOut()
-            change(PhoneStorage(library), HttpServer(account.server), token)
+            change(PhoneStorage(library), connect(account.server), token)
         }
 
     private fun withAccount(action: (Phone, Server, Account, token: String) -> Status): String? =
@@ -198,7 +203,7 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             val account = library.account.state.value
             val problem = explainFailure {
                 val token = account?.token ?: throw ClientException.SignedOut()
-                action(PhoneStorage(library), HttpServer(account.server), account, token)
+                action(PhoneStorage(library), connect(account.server), account, token)
                 library.account.save(account.copy(lastSyncMs = System.currentTimeMillis()))
                 current.value = SyncState()
                 null
@@ -207,7 +212,7 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             problem
         }
 
-    fun greet(server: String): Welcome = greet(HttpServer(server))
+    fun greet(server: String): Welcome = greet(connect(server))
 
     /**
      * Signs in, or creates an account with [signUp]. The data on the phone joins the first account.
@@ -216,7 +221,7 @@ class Sync(private val context: Context, private val libraries: Libraries) {
     fun signIn(server: String, username: String, password: String, signUp: SignUp?): String? =
         turn.withLock {
             explainFailure {
-                val connection = HttpServer(server)
+                val connection = connect(server)
                 val session =
                     if (signUp == null) signIn(connection, username, password)
                     else signUp(connection, username, password, signUp.setupToken)
@@ -263,11 +268,13 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             }
             // Without the server the session ends on its own later.
             explainFailure {
-                signOut(HttpServer(account.server), token)
+                signOut(connect(account.server), token)
                 null
             }
         }
     }
+
+    private fun connect(server: String) = HttpServer(server, devices)
 
     private fun findLibrary(server: String, session: Session): Library {
         val library = libraries.current.value

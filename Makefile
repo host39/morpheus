@@ -74,6 +74,7 @@ android:
 	cd apps/android && ./gradlew ktfmtFormat lintDebug testDebugUnitTest assembleDebug
 
 android-test:
+	adb reverse tcp:3000 tcp:3000
 	cd apps/android && ./gradlew --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest
 
 watch-test:

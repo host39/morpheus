@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::body::{Body as ResponseBody, Bytes};
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::State;
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderName, StatusCode};
 use futures_util::stream;
@@ -24,13 +24,17 @@ use crate::config::AppState;
 use crate::helpers::encryption::Encryption;
 
 /// Room for more than a hundred recordings. A device with more of them syncs several times.
-const BODY_LIMIT: usize = 16 * 1024 * 1024;
+pub const BODY_LIMIT: usize = 16 * 1024 * 1024;
 
-pub fn router() -> OpenApiRouter<AppState> {
+/// The routes that take up to [`BODY_LIMIT`].
+pub fn transfers() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(sync))
         .routes(routes!(decrypt))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
         .routes(routes!(list_records, clear))
         .routes(routes!(list_outdated))
         .routes(routes!(read_recording))
@@ -355,3 +359,5 @@ async fn clear(State(state): State<AppState>, caller: Caller) -> Result<StatusCo
 mod phone_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transfer_tests;

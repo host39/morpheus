@@ -78,11 +78,7 @@ where
 
 fn reject(rejection: &JsonRejection) -> HttpError {
     match rejection.status() {
-        StatusCode::PAYLOAD_TOO_LARGE => HttpError::status(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "Request body is too large.",
-            "PAYLOAD_TOO_LARGE",
-        ),
+        StatusCode::PAYLOAD_TOO_LARGE => HttpError::too_large(),
         StatusCode::UNSUPPORTED_MEDIA_TYPE => HttpError::status(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "Request body must be JSON (Content-Type: application/json).",

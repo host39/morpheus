@@ -14,6 +14,9 @@ importers:
       '@fontsource-variable/nunito':
         specifier: ^5.3.1
         version: 5.3.1
+      '@rsauth/contracts':
+        specifier: github:atb00ker/rsauth#464cad149e5474587b33d5fb9c17f8f2bb41eddb&path:packages/contracts
+        version: https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts(zod@4.6.7)
       '@serenity-kit/opaque':
         specifier: ^1.1.0
         version: 1.1.0
@@ -26,6 +29,9 @@ importers:
       react-router:
         specifier: ^8.5.4
         version: 8.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.6.11
@@ -147,6 +153,12 @@ packages:
 
   '@remix-run/route-pattern@0.22.1':
     resolution: {integrity: sha512-czdGJWh09Lapvcqt7Vb09KlrU2PhRJ8xQaI+AItTuD9aDJ5MAgxnS38lnys6Ll+6RJEqPiaUqTwIQhVLwFvv+w==}
+
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts':
+    resolution: {path: packages/contracts, tarball: https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb}
+    version: 0.1.0
+    peerDependencies:
+      zod: ^4.0.0
 
   '@rsbuild/core@2.3.10':
     resolution: {integrity: sha512-XNxlOagAU9yMszSZLmOOO1CSNbSEErg7Y4S8PxjE8OreJCjWb5PFfEc/xtpzULtM2ZqFShMLzQ5XsAD7BwIE2A==}
@@ -462,6 +474,9 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
 snapshots:
 
   '@biomejs/biome@2.6.11':
@@ -535,6 +550,10 @@ snapshots:
     optional: true
 
   '@remix-run/route-pattern@0.22.1': {}
+
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts(zod@4.6.7)':
+    dependencies:
+      zod: 4.6.7
 
   '@rsbuild/core@2.3.10':
     dependencies:
@@ -762,3 +781,5 @@ snapshots:
       '@typescript/typescript-win32-x64': 7.0.2
 
   undici-types@8.9.0: {}
+
+  zod@4.6.7: {}

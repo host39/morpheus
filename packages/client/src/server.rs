@@ -3,9 +3,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ClientError;
 
-/// Sends requests to the server that the user chose.
+/// The server that the user chose, with what the phone keeps for it.
 #[uniffi::export(with_foreign)]
 pub trait Server: Send + Sync {
+    /// Where [`Server::send`] sends requests to, for example `https://sleep.example.com`. A sign-in
+    /// is made for this address, so it never comes from an answer of the server.
+    fn address(&self) -> String;
+
+    /// The token that [`Server::save_device`] stored last for this server and username.
+    fn load_device(&self, username: String) -> Option<String>;
+
+    /// Keeps the token that names this phone at the next sign-in, also after signing out. Strangers
+    /// who guess the password then lock the account for themselves, but not for this phone.
+    fn save_device(&self, username: String, token: String);
+
     /// Any status is an answer. Only a request that got none fails.
     fn send(&self, request: Request) -> Result<Answer, Unreachable>;
 }
@@ -78,6 +89,11 @@ impl Connection<'_> {
 
     pub(crate) fn get<T: DeserializeOwned>(self, path: &str) -> Result<T, ClientError> {
         call(self.server, self.request(Method::Get, path, Vec::new()))
+    }
+
+    /// Asks something that a success alone answers.
+    pub(crate) fn ask(self, path: &str) -> Result<(), ClientError> {
+        send(self.server, self.request(Method::Get, path, Vec::new())).map(drop)
     }
 
     /// Gives the body of the answer, which is empty for some.

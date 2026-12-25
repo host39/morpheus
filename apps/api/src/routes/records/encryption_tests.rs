@@ -1,12 +1,13 @@
 //! Phones that encrypt their account, replace its key and turn encryption off again, on a network
 //! and a server that cannot be trusted.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use morpheus_client::{
-    ClientError, Encryption, NewWays, Phone, Secret, Status, WayKind, accept_unencrypted, add_way,
-    create_recovery_key, find_status, list_ways, lock, remove_way, replace_key, resolve, sign_in,
-    synchronize, turn_off_encryption, turn_on_encryption, unlock, unlock_with_session,
+    Answer, ClientError, Encryption, Method, NewWays, Phone, Request, Secret, Server, Status,
+    Unreachable, WayKind, accept_unencrypted, add_way, create_recovery_key, find_status, list_ways,
+    lock, remove_way, replace_key, resolve, sign_in, synchronize, turn_off_encryption,
+    turn_on_encryption, unlock, unlock_with_session,
 };
 use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
@@ -49,6 +50,11 @@ impl Lab {
 
     fn turn_off(&self, phone: &Pocket) -> Result<Status, ClientError> {
         turn_off_encryption(phone, &self.network, &self.token)
+    }
+
+    /// The user confirms on this phone that encryption ended.
+    fn accept(&self, phone: &Pocket) -> Status {
+        accept_unencrypted(phone, &self.network, &self.token).expect("synced")
     }
 
     fn replace_key(&self, phone: &Pocket, ways: &NewWays) -> Result<Status, ClientError> {
@@ -302,20 +308,23 @@ async fn turning_encryption_off_leaves_plain_records(db: DbPool) {
         assert_done(&status);
         assert_eq!(status.encryption, Encryption::Off);
         lab.assert_plain();
-        // This phone has the key, so it can check that the owner did this.
+        assert!(!phone_keeps_its_key(&one));
+        // Every other phone asks, whether it has the key or not.
         two.put(id(1), night(1, "plain again"));
-        let status = lab.sync(&two);
-        assert_done(&status);
-        assert_eq!(status.encryption, Encryption::Off);
-        // This one cannot, so it asks.
         locked.put(id(900), night(99, "typed while locked"));
-        let status = lab.sync(&locked);
-        assert_eq!(
-            (status.encryption, status.waiting),
-            (Encryption::Doubtful, 2)
-        );
-        accept_unencrypted(&*locked).expect("confirmed");
-        assert_done(&lab.sync(&locked));
+        let before = lab.dump();
+        for (phone, waiting) in [(&two, 1), (&locked, 2)] {
+            let status = lab.sync(phone);
+            assert_eq!(status.encryption, Encryption::Doubtful);
+            assert_eq!(status.waiting, waiting);
+        }
+        assert_eq!(lab.dump(), before);
+        for phone in [&two, &locked] {
+            let status = lab.accept(phone);
+            assert_done(&status);
+            assert_eq!(status.encryption, Encryption::Off);
+            assert!(!phone_keeps_its_key(phone));
+        }
         assert_done(&lab.sync(&one));
         assert_done(&lab.sync(&two));
         assert_eq!(one.records(), two.records());
@@ -396,6 +405,9 @@ async fn every_step_can_be_interrupted(db: DbPool) {
         interrupt(&|| lab.turn_off(&one), &|| {});
         assert_done(&lab.sync(&one));
         lab.assert_plain();
+        assert_eq!(lab.sync(&two).encryption, Encryption::Doubtful);
+        let accept = || accept_unencrypted(&*two, &lab.network, &lab.token);
+        interrupt(&accept, &|| {});
         assert_done(&lab.sync(&two));
         assert_eq!(one.records(), expected);
         assert_eq!(two.records(), expected);
@@ -588,7 +600,7 @@ async fn a_phone_gets_what_changed_while_another_one_turned_encryption_off(db: D
         }
         assert_eq!(refused, 2, "the server could have made them up");
         assert_done(&lab.sync(&one));
-        let status = lab.sync(&two);
+        let status = lab.accept(&two);
         assert_done(&status);
         assert_eq!((status.encryption, status.unreadable), (Encryption::Off, 0));
         assert_eq!(one.records(), two.records());
@@ -597,6 +609,139 @@ async fn a_phone_gets_what_changed_while_another_one_turned_encryption_off(db: D
             Some(night(1, "edited on the way"))
         );
         lab.assert_plain();
+    })
+    .await;
+}
+
+/// A server that keeps the vault although it got a signed end of it.
+struct Refusing<'a> {
+    network: &'a Network,
+    /// Refuses before anything is signed.
+    warns: bool,
+    /// The requests that would change something.
+    writes: Mutex<Vec<String>>,
+}
+
+impl Server for Refusing<'_> {
+    fn address(&self) -> String {
+        self.network.address()
+    }
+
+    fn load_device(&self, username: String) -> Option<String> {
+        self.network.load_device(username)
+    }
+
+    fn save_device(&self, username: String, token: String) {
+        self.network.save_device(username, token);
+    }
+
+    fn send(&self, request: Request) -> Result<Answer, Unreachable> {
+        let writes = request.method != Method::Get;
+        if writes {
+            self.writes.lock().expect("lock").push(request.path.clone());
+        }
+        let refuses = request.path == "/api/auth/vault/disable" && (writes || self.warns);
+        let answer = self.network.send(request)?;
+        if !refuses {
+            return Ok(answer);
+        }
+        Ok(Answer {
+            status: 409,
+            body: br#"{"error":"Something still needs the encryption.","code":"VAULT_IN_USE"}"#
+                .to_vec(),
+        })
+    }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_server_cannot_use_an_end_that_it_refused(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        let ways = create_ways();
+        lab.turn_on(&phone, &ways).expect("turned on");
+        lab.change_database(
+            "CREATE TABLE old_vaults AS SELECT * FROM auth.vaults;
+             CREATE TABLE old_slots AS SELECT * FROM auth.vault_slots;",
+        );
+        let refuse = |warns: bool| {
+            let server = Refusing {
+                network: &lab.network,
+                warns,
+                writes: Mutex::default(),
+            };
+            let refused = turn_off_encryption(&*phone, &server, &lab.token);
+            assert!(
+                matches!(&refused, Err(ClientError::Refused { code, .. }) if code == "VAULT_IN_USE"),
+                "{refused:?}"
+            );
+            server.writes.into_inner().expect("lock")
+        };
+
+        // Asked first, the server gets neither a plain record nor a signed end.
+        assert_eq!(refuse(true), [""; 0]);
+        lab.assert_encrypted();
+        // Now it gets both, and says that encryption goes on.
+        let writes = refuse(false);
+        assert_eq!(writes.last().map(String::as_str), Some("/api/auth/vault/disable"));
+        lab.change_database(
+            "INSERT INTO auth.vaults SELECT * FROM old_vaults;
+             INSERT INTO auth.vault_slots SELECT * FROM old_slots;",
+        );
+        let status = lab.sync(&phone);
+        assert_done(&status);
+        assert_eq!(status.encryption, Encryption::On);
+        lab.assert_encrypted();
+
+        // Later it hides the vault and shows the end.
+        lab.change_database("DELETE FROM auth.vaults;");
+        phone.put(id(2), night(2, "a secret dream"));
+        let before = lab.dump();
+        for _ in 0..2 {
+            let status = lab.sync(&phone);
+            assert_eq!((status.encryption, status.waiting), (Encryption::Doubtful, 1));
+        }
+        assert_eq!(lab.dump(), before);
+        assert!(phone_keeps_its_key(&phone));
+
+        // Without a confirmation the phone goes on as soon as the vault is back.
+        lab.change_database(
+            "INSERT INTO auth.vaults SELECT * FROM old_vaults;
+             INSERT INTO auth.vault_slots SELECT * FROM old_slots;",
+        );
+        let status = lab.sync(&phone);
+        assert_done(&status);
+        assert_eq!(status.encryption, Encryption::On);
+        lab.assert_encrypted();
+
+        // The user can still end it, on this phone or by confirming.
+        lab.change_database("DELETE FROM auth.vaults;");
+        let status = lab.accept(&phone);
+        assert_done(&status);
+        assert_eq!(status.encryption, Encryption::Off);
+        lab.assert_plain();
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn an_account_stays_encrypted_when_turning_it_off_is_interrupted(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        lab.turn_on(&phone, &create_ways()).expect("turned on");
+        // The records are plain by then, and the vault is still there.
+        let mut requests = 1;
+        while lab.kids() != [""] {
+            *lab.network.left.lock().expect("lock") = Some(requests);
+            lab.turn_off(&phone).expect_err("interrupted");
+            *lab.network.left.lock().expect("lock") = None;
+            requests += 1;
+        }
+        let status = lab.sync(&phone);
+        assert_done(&status);
+        assert_eq!(status.encryption, Encryption::On);
+        lab.assert_encrypted();
     })
     .await;
 }
@@ -632,7 +777,9 @@ async fn encrypted_phones_always_agree_in_the_end(db: DbPool) {
                         .rev()
                         .find(|key| lab.unlock(phone, key).is_ok());
                 }
-                Encryption::Doubtful => accept_unencrypted(phone).expect("confirmed"),
+                Encryption::Doubtful => {
+                    let _ = accept_unencrypted(phone, &lab.network, &lab.token);
+                }
                 _ => {}
             }
         };
