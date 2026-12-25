@@ -7,7 +7,10 @@ pub mod records;
 pub mod reports;
 pub mod web;
 
+use axum::extract::DefaultBodyLimit;
+use axum::middleware::from_fn;
 use morpheus_contracts::ErrorResponse;
+use morpheus_middleware::receive_body;
 use rsauth::{RsAuth, Scope};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -36,13 +39,23 @@ pub struct ApiDoc;
 ///
 /// Assistants reach `/mcp` with an access token, which opens nothing else, as a session does not
 /// open `/mcp`.
+///
+/// The guard waits a minute for a body, and a first sync on a slow line takes longer. So a transfer
+/// has one guard that lets no stranger send a body, and another one that checks the session again
+/// once the body is there.
 pub fn router(auth: &RsAuth, state: &AppState) -> OpenApiRouter<AppState> {
     let assistant = OpenApiRouter::new()
         .route_service("/mcp", mcp::service(state))
         .layer(auth.guard().scope(Scope::Read));
+    let transfers = records::transfers()
+        .layer(auth.guard())
+        .layer(from_fn(receive_body))
+        .layer(auth.guard().stream())
+        .layer(DefaultBodyLimit::max(records::BODY_LIMIT));
     let guarded = records::router()
         .merge(reports::router())
-        .layer(auth.guard());
+        .layer(auth.guard())
+        .merge(transfers);
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
         .nest("/api", auth.router().merge(guarded))

@@ -21,7 +21,7 @@ use morpheus_records::{
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
-use crate::helpers::testing::{PASSWORD, SETUP_TOKEN, app_on};
+use crate::helpers::testing::{PASSWORD, SERVER, SETUP_TOKEN, app_on};
 
 /// Something that goes wrong, or happens at the same time, with one request.
 type Accident = Box<dyn FnOnce() -> bool + Send>;
@@ -29,7 +29,9 @@ type Accident = Box<dyn FnOnce() -> bool + Send>;
 /// The network between a phone and the app.
 struct Network {
     app: Router,
+    address: &'static str,
     runtime: Handle,
+    devices: Mutex<BTreeMap<String, String>>,
     accident: Mutex<Option<Accident>>,
     /// Requests that still work before the connection breaks, if it does.
     left: Mutex<Option<usize>>,
@@ -39,7 +41,9 @@ impl Network {
     fn new(app: Router) -> Self {
         Self {
             app,
+            address: SERVER,
             runtime: Handle::current(),
+            devices: Mutex::default(),
             accident: Mutex::default(),
             left: Mutex::default(),
         }
@@ -53,6 +57,18 @@ impl Network {
 }
 
 impl Server for Network {
+    fn address(&self) -> String {
+        self.address.to_owned()
+    }
+
+    fn load_device(&self, username: String) -> Option<String> {
+        self.devices.lock().expect("lock").get(&username).cloned()
+    }
+
+    fn save_device(&self, username: String, token: String) {
+        self.devices.lock().expect("lock").insert(username, token);
+    }
+
     fn send(&self, request: Request) -> Result<Answer, Unreachable> {
         let lost = || Unreachable::Failed {
             reason: "connection reset".to_owned(),
@@ -372,6 +388,45 @@ async fn an_account_opens_with_its_password_only(db: DbPool) {
         // Signing in again continues where it stopped.
         assert_eq!(find_status(&*phone).expect("status").waiting, 1);
         assert_done(&sync(&phone, &network, &first.token));
+    };
+    tokio::task::spawn_blocking(work).await.expect("passes");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_sign_in_is_worth_nothing_at_another_server(db: DbPool) {
+    migrate::prepare(&db, true).await.expect("migrated");
+    let app = app_on(db).await;
+    let network = Network::new(app.clone());
+    // It passes everything on to the server that the person really uses.
+    let dishonest = Network {
+        address: "https://other.example.com",
+        ..Network::new(app)
+    };
+    let work = move || {
+        join(&network, "sleeper");
+        let refused = sign_in(&dishonest, "sleeper", PASSWORD);
+        assert!(matches!(refused, Err(ClientError::Refused { .. })));
+        sign_in(&network, "sleeper", PASSWORD).expect("signed in");
+    };
+    tokio::task::spawn_blocking(work).await.expect("passes");
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_stranger_cannot_lock_a_known_phone_out(db: DbPool) {
+    migrate::prepare(&db, true).await.expect("migrated");
+    let app = app_on(db).await;
+    let (phone, stranger) = (Network::new(app.clone()), Network::new(app));
+    let work = move || {
+        join(&phone, "sleeper");
+        let session = sign_in(&phone, "Sleeper", PASSWORD).expect("signed in");
+        sign_out(&phone, session.token).expect("signed out");
+        for _ in 0..10 {
+            assert!(sign_in(&stranger, "sleeper", "another long password").is_err());
+        }
+        assert!(sign_in(&stranger, "sleeper", PASSWORD).is_err(), "locked");
+        sign_in(&phone, "sleeper", PASSWORD).expect("a known phone");
     };
     tokio::task::spawn_blocking(work).await.expect("passes");
 }

@@ -229,7 +229,9 @@ test("a session that ended elsewhere takes the nights off the screen", () =>
     await page.getByRole("link", { name: "Trends" }).click();
     await page.getByLabel("Password").waitFor();
     assert.equal(await page.locator("nav, .timeline-row, .card").count(), 0);
-    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    // The token of this device stays, and opens nothing.
+    const stored = await page.evaluate(() => Object.keys(localStorage));
+    assert.deepEqual(stored, [`morpheus.device.${username}`]);
     await page.goBack();
     await page.getByLabel("Password").waitFor();
     assert.equal(await page.locator(".timeline-row").count(), 0);

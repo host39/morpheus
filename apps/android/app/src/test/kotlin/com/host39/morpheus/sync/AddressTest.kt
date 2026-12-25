@@ -16,7 +16,7 @@ class AddressTest {
     @Test
     fun refusesAnAddressWithoutEncryption() {
         assertNull(read("http://sleep.example.com"))
-        assertEquals("http://10.0.2.2:3000", read("http://10.0.2.2:3000"))
+        assertEquals("http://localhost:3000", read("http://localhost:3000"))
     }
 
     @Test
@@ -27,5 +27,5 @@ class AddressTest {
         assertNull(read("https://sleep.example.com@evil.example.com"))
     }
 
-    private fun read(text: String): String? = readAddress(text) { host -> host == "10.0.2.2" }
+    private fun read(text: String): String? = readAddress(text) { host -> host == "localhost" }
 }

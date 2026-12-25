@@ -14,7 +14,14 @@ import java.net.URL
 import java.util.concurrent.TimeUnit.SECONDS
 
 /** The server at [address], which [readAddress] has checked. */
-class HttpServer(private val address: String) : Server {
+class HttpServer(private val address: String, private val devices: DeviceStore) : Server {
+    override fun address(): String = address
+
+    override fun loadDevice(username: String): String? = devices.read(address, username)
+
+    override fun saveDevice(username: String, token: String) =
+        devices.write(address, username, token)
+
     override fun send(request: Request): Answer =
         try {
             val connection = URL(address + request.path).openConnection() as HttpURLConnection

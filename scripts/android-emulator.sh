@@ -45,6 +45,8 @@ if ! timeout 300 bash -c '
   cat "$log"
   exit 1
 fi
+# The server for the sync tests has the same address on the phone as here.
+adb reverse tcp:3000 tcp:3000
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0

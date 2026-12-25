@@ -1,6 +1,7 @@
 //! Accounts of the server, which come from RSAuth. A password never leaves the phone.
 
 use rsauth::base64url::{decode, encode};
+use rsauth::bind_to_server;
 use rsauth::opaque::{self, Login, Registration};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -44,6 +45,7 @@ pub struct Session {
 struct SignedIn {
     token: String,
     user: User,
+    device: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -57,6 +59,8 @@ struct User {
 struct LoginStart<'a> {
     username: &'a str,
     credential_request: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -71,6 +75,7 @@ struct LoginStarted {
 struct LoginFinish {
     login: String,
     credential_finalization: String,
+    server_proof: String,
 }
 
 #[derive(Serialize)]
@@ -120,25 +125,36 @@ pub fn sign_in(
     password: &str,
 ) -> Result<Session, ClientError> {
     let (login, request) = Login::start(password).map_err(explain)?;
+    let place = username.trim().to_lowercase();
     let started: LoginStarted = post(
         server,
         "/api/auth/opaque/login/start",
         &LoginStart {
             username,
             credential_request: encode(&request),
+            device: server.load_device(place.clone()),
         },
     )?;
     let response = decode(&started.credential_response).ok_or(ClientError::NotUnderstood)?;
     let proof = login.finish(password, &response).map_err(explain)?;
-    let signed_in = post(
+    let mut signed_in: SignedIn = post(
         server,
         "/api/auth/opaque/login/finish",
         &LoginFinish {
             login: started.login,
             credential_finalization: encode(&proof.finalization),
+            server_proof: bind_to_server(
+                &read_origin(&server.address()),
+                &encode(&proof.session_key),
+            ),
         },
     )?;
-    to_session(signed_in, username, &proof.export_key)
+    let device = signed_in.device.take();
+    let session = to_session(signed_in, username, &proof.export_key)?;
+    if let Some(device) = device {
+        server.save_device(place, device);
+    }
+    Ok(session)
 }
 
 /// Creates an account and signs in. Only the first one of a server needs `setup_token`.
@@ -188,6 +204,15 @@ pub fn sign_out(server: &dyn Server, token: String) -> Result<(), ClientError> {
     .map(drop)
 }
 
+/// The scheme, host and port of an address, as the server names itself in `AUTH_PUBLIC_URL`.
+fn read_origin(address: &str) -> String {
+    let (scheme, rest) = address.split_once("://").unwrap_or(("https", address));
+    let host = rest.split('/').next().unwrap_or_default();
+    let usual_port = if scheme == "http" { ":80" } else { ":443" };
+    let host = host.strip_suffix(usual_port).unwrap_or(host);
+    format!("{scheme}://{host}")
+}
+
 fn post<T: serde::de::DeserializeOwned>(
     server: &dyn Server,
     path: &str,
@@ -208,7 +233,7 @@ fn post<T: serde::de::DeserializeOwned>(
 /// The phone finds what it knows about the encryption of an account by its name, so a server must
 /// not answer with another one.
 fn to_session(
-    SignedIn { token, user }: SignedIn,
+    SignedIn { token, user, .. }: SignedIn,
     username: &str,
     export_key: &[u8],
 ) -> Result<Session, ClientError> {
@@ -245,6 +270,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_sign_in_is_made_for_the_origin_of_an_address() {
+        for (address, origin) in [
+            ("https://sleep.example.com", "https://sleep.example.com"),
+            ("https://example.com:443/sleep", "https://example.com"),
+            ("https://example.com:8443/sleep", "https://example.com:8443"),
+            ("https://[2001:db8::1]:443", "https://[2001:db8::1]"),
+            ("http://localhost:80", "http://localhost"),
+            ("http://localhost:3000", "http://localhost:3000"),
+        ] {
+            assert_eq!(read_origin(address), origin);
+        }
+    }
+
+    #[test]
     fn a_server_cannot_answer_with_another_account() {
         let answer = |username: &str| SignedIn {
             token: "token".to_owned(),
@@ -252,6 +291,7 @@ mod tests {
                 id: Uuid::nil(),
                 username: username.to_owned(),
             },
+            device: None,
         };
         assert!(to_session(answer("Sleeper"), " sleeper ", &[]).is_ok());
         let refused = to_session(answer("sleeper2"), "sleeper", &[]);

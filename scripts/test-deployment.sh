@@ -20,6 +20,7 @@ query() {
 
 echo "DB_PASSWORD=$(openssl rand -hex 24)" > .env
 echo "AUTH_SETUP_TOKEN=$(openssl rand -hex 24)" >> .env
+echo "AUTH_PUBLIC_URL=http://localhost:$SERVER_PORT" >> .env
 docker compose build server
 docker compose run --rm --no-deps -T server secrets >> .env
 docker compose up --detach

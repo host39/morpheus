@@ -26,12 +26,19 @@ export interface Device {
 
 async function openSession(username: string, password: string): Promise<SignedIn> {
   // Half a megabyte that only the sign-in needs.
-  const opaque = await import("@serenity-kit/opaque");
+  const [opaque, { bindToServer }] = await Promise.all([
+    import("@serenity-kit/opaque"),
+    import("@rsauth/contracts"),
+  ]);
   await opaque.ready;
+  // Names this browser, so that strangers who guess the password lock only themselves out. It opens
+  // nothing, and signing out keeps it.
+  const place = `morpheus.device.${username.trim().toLowerCase()}`;
+  const device = localStorage.getItem(place) ?? undefined;
   const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password });
   const started = await call<Details<{ login: string; credentialResponse: string }>>(
     "/auth/opaque/login/start",
-    { method: "POST", body: { username, credentialRequest: startLoginRequest } },
+    { method: "POST", body: { username, credentialRequest: startLoginRequest, device } },
   );
   const login = opaque.client.finishLogin({
     clientLoginState,
@@ -39,10 +46,19 @@ async function openSession(username: string, password: string): Promise<SignedIn
     password,
   });
   if (!login) throw new ApiError(401, "INVALID_CREDENTIALS", "Wrong username or password.");
-  const finished = await call<Details<Omit<SignedIn, "exportKey">>>("/auth/opaque/login/finish", {
-    method: "POST",
-    body: { login: started.data.login, credentialFinalization: login.finishLoginRequest },
-  });
+  const finished = await call<Details<Omit<SignedIn, "exportKey"> & { device?: string }>>(
+    "/auth/opaque/login/finish",
+    {
+      method: "POST",
+      body: {
+        login: started.data.login,
+        credentialFinalization: login.finishLoginRequest,
+        // Worth nothing at another server that this one passes it on to.
+        serverProof: await bindToServer(location.origin, login.sessionKey),
+      },
+    },
+  );
+  if (finished.data.device) localStorage.setItem(place, finished.data.device);
   return { ...finished.data, exportKey: login.exportKey };
 }
 

@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
 use uuid::Uuid;
 
-use crate::encryption::{Access, Encryption, check_access, disable, read_vault};
+use crate::encryption::{
+    Access, Encryption, Wish, check_access, check_disable, disable, read_vault,
+};
 use crate::error::ClientError;
 use crate::phone::{Held, Phone, Standing};
 use crate::server::{Connection, Data, Method, Server};
@@ -84,8 +86,8 @@ struct Record {
 /// Sends what changed here and stores what changed elsewhere, until both sides agree on everything
 /// but the conflicts. It can stop anywhere, also in the middle of an upload, and start again.
 ///
-/// It also finishes what a change of the encryption left to do. Without the key of an encrypted
-/// account it sends nothing.
+/// It also finishes what turning encryption on or replacing the key left to do. Without the key of
+/// an encrypted account it sends nothing.
 ///
 /// The caller must not run it, or any other function that takes a [`Phone`], twice at the same time.
 #[uniffi::export]
@@ -94,12 +96,27 @@ pub fn synchronize(
     server: &dyn Server,
     token: &str,
 ) -> Result<Status, ClientError> {
+    synchronize_with(phone, server, token, Wish::Sync)
+}
+
+pub(crate) fn synchronize_with(
+    phone: &dyn Phone,
+    server: &dyn Server,
+    token: &str,
+    wish: Wish,
+) -> Result<Status, ClientError> {
     let connection = Connection { server, token };
     for _ in 0..MOST_ATTEMPTS {
         let mut state = State::load(phone)?;
-        let Some(access) = check_access(phone, connection, &mut state)? else {
+        let Some(access) = check_access(phone, connection, &mut state, wish)? else {
             return Ok(describe(&Snapshot::take(phone)?, &state));
         };
+        if access.ends.is_some() {
+            check_disable(connection)?;
+            // If this stops, plain records of this phone are true.
+            state.settled = None;
+            state.save(phone)?;
+        }
         let mut session = Exchange {
             phone,
             connection,
@@ -112,11 +129,16 @@ pub fn synchronize(
             Err(ClientError::Refused { code, .. }) if code.starts_with("ENCRYPTION_") => continue,
             result => result?,
         }
-        if session.access.ends.is_none() {
-            return Ok(describe(&Snapshot::take(phone)?, &session.state));
+        if session.access.ends.is_some() {
+            // Another device may still encrypt something before it notices, so one more turn follows.
+            disable(phone, connection, &session.access, &mut session.state)?;
+            continue;
         }
-        // Another device may still encrypt something before it notices, so one more turn follows.
-        disable(phone, connection, &session.access, &mut session.state)?;
+        if session.access.seals_with.is_none() && !session.access.keys.is_empty() {
+            // Encryption ended, and nothing is left that needs the key.
+            phone.save_key(None)?;
+        }
+        return Ok(describe(&Snapshot::take(phone)?, &session.state));
     }
     Err(ClientError::Changing)
 }

@@ -11,7 +11,7 @@ cd deploy
 cp .env.sample .env
 ```
 
-Fill in `DB_PASSWORD` and `AUTH_SETUP_TOKEN` in `.env`. `openssl rand -hex 24` makes good ones. Then build the server, let it add its secrets, and start it.
+Fill in `DB_PASSWORD`, `AUTH_SETUP_TOKEN` and `AUTH_PUBLIC_URL` in `.env`. `openssl rand -hex 24` makes a good password and token. Then build the server, let it add its secrets, and start it.
 
 ```bash
 docker compose build
@@ -34,6 +34,8 @@ morpheus.example.com {
 }
 ```
 
+Set `AUTH_PUBLIC_URL` in `.env` to this address, such as `https://morpheus.example.com`. A sign-in is made for one address, so a dishonest server cannot pass yours on, and nobody can sign in at another one. In the app, type the same address.
+
 Set `AUTH_TRUSTED_PROXIES` in `.env` to the address the proxy has inside the network of the containers, usually its gateway (`docker network inspect morpheus_default`). Without it all clients share one limit for failed sign-ins.
 
 The address then also opens the web viewer. Serve Morpheus from the root of a host name of its own, because the browser keeps your session for everything on that name.
@@ -49,7 +51,7 @@ Open Settings in the app with the gear on the Tonight screen, choose Connect To 
 - **Your identity provider.** Add `oidc` to `AUTH_METHODS` and set the `AUTH_OIDC_*` values to sign in through Authelia or another OpenID Connect provider. The app does not know this yet and needs `password` as well.
 - **Lost phone.** Every sign-in is a session. `GET /api/auth/sessions` lists yours, `DELETE /api/auth/sessions/{id}` ends one and `POST /api/auth/sessions/revoke-others` ends all but the current one. A phone that is signed out keeps the nights it has.
 
-RSAuth describes [every `AUTH_` setting](https://github.com/atb00ker/rsauth/blob/main/docs/integration.md#4-configure).
+RSAuth describes [every `AUTH_` setting](https://github.com/atb00ker/rsauth/blob/main/docs/integration.md#4-configure). The server does not start with one that does nothing, for example `AUTH_OPAQUE_SETUP` without `password` in `AUTH_METHODS`.
 
 ## In a Browser
 
@@ -68,6 +70,7 @@ Turn it on in the app under Settings, End-To-End Encryption. Your phone then enc
 - **Ways to unlock.** The password of the account, a passphrase, the recovery key, and security keys or passkeys, which you add in the web viewer under Settings, General. With the password, signing in is enough. Someone who takes over the server can then try to guess it, so use a strong one or leave this way out.
 - **What changes.** The web viewer asks you to unlock and calculates in the browser. Assistants can no longer read your nights. Other phones have to be unlocked once.
 - **Replace the key** when someone else may know it, or after you lost a phone that was unlocked. Everything is encrypted again, and every other device has to be unlocked again.
+- **Turn it off** on one phone. Every other phone then asks once whether you did that, and sends nothing before you confirm it. If you did not turn it off, do not confirm: the server is wrong or lies. When turning it off fails, for example without a network, the account stays encrypted. Turn it off again then.
 - **What the server still sees** is how many records there are, their kinds and sizes, and when your phone sends them, which can hint at when you woke up. [Sync](sync.md#encryption) has the full list of limits, and [Data on the Server](server-data.md) every stored field.
 
 Old backups of the server stay as readable as they were.
@@ -112,6 +115,7 @@ Method, path, status, time taken, a request id, account ids and how many records
 | `CORS_ALLOWED_ORIGINS` | none | Addresses of web apps on other hosts, separated by commas |
 | `WEB_DIR` | none, set in the image | Folder with the built web viewer. Without it the server only has the API |
 | `AUTO_MIGRATE` | `true` | `false` only checks the tables. Run `server migrate` before each update then |
+| `AUTH_PUBLIC_URL` | none, required | The address that people open, without a path. It needs `https`, except for this computer (`http://localhost:3000`) |
 | `AUTH_VAULT` | `true` | Whether people can turn on [end-to-end encryption](#end-to-end-encryption). Do not turn it off while an account uses it |
 | `AUTH_ACCESS_TOKENS` | `true` | Whether people can create access tokens for [assistants](assistants.md) |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | set by Compose except the password | The PostgreSQL database |

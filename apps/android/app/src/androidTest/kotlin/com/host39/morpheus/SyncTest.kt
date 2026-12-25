@@ -16,6 +16,7 @@ import com.host39.morpheus.client.NewWays
 import com.host39.morpheus.client.Secret
 import com.host39.morpheus.client.Status
 import com.host39.morpheus.client.WayKind
+import com.host39.morpheus.client.acceptUnencrypted
 import com.host39.morpheus.client.createRecoveryKey
 import com.host39.morpheus.client.greet
 import com.host39.morpheus.client.signIn
@@ -26,6 +27,7 @@ import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.storage.Library
+import com.host39.morpheus.sync.DeviceStore
 import com.host39.morpheus.sync.HttpServer
 import com.host39.morpheus.sync.PhoneStorage
 import com.host39.morpheus.sync.SignUp
@@ -43,8 +45,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** `make server` on the computer that runs the emulator, with the settings of `make setup`. */
-private const val SERVER = "http://10.0.2.2:3000"
+/**
+ * `make server` on the computer that runs the emulator, with the settings of `make setup`. After
+ * `adb reverse tcp:3000 tcp:3000` it has the same address on the phone.
+ */
+private const val SERVER = "http://localhost:3000"
 private const val SETUP_TOKEN = "local-setup-token-change-me"
 private const val PASSWORD = "correct horse battery"
 private const val PASSPHRASE = "seven quiet foxes sleep"
@@ -204,7 +209,9 @@ class SyncTest {
 
         assertNull(sync.decrypt())
         assertEquals(Encryption.OFF, sync.state.value.status?.encryption)
-        assertEquals(Encryption.OFF, other.sync().encryption)
+        // The other phone sends nothing before the user confirms it there.
+        assertEquals(Encryption.DOUBTFUL, other.sync().encryption)
+        assertEquals(Encryption.OFF, other.acceptUnencrypted().encryption)
         assertEquals(0, other.sync().waiting.toInt())
     }
 
@@ -278,7 +285,7 @@ class SyncTest {
         val account = checkNotNull(library.account.state.value)
 
         // Nothing listens there.
-        library.account.save(account.copy(server = "http://10.0.2.2:9"))
+        library.account.save(account.copy(server = "http://localhost:9"))
         library.nights.addSampleNight(daysAgo = 2)
         assertFalse(sync.synchronize())
         assertNotNull(sync.state.value.problem)
@@ -291,7 +298,9 @@ class SyncTest {
     }
 
     private fun create(username: String): String? {
-        val setupToken = SETUP_TOKEN.takeIf { greet(HttpServer(SERVER)).needsSetup }
+        val setupToken = SETUP_TOKEN.takeIf {
+            greet(HttpServer(SERVER, DeviceStore(Phone.app))).needsSetup
+        }
         return sync.signIn(SERVER, username, PASSWORD, SignUp(setupToken))
     }
 
@@ -328,7 +337,7 @@ class SyncTest {
 /** A second phone with the same account. It lives in the app of the first and never rings. */
 private class OtherPhone {
     val library = Library(Phone.app, "other-${UUID.randomUUID()}", SilentScheduler())
-    private val server = HttpServer(SERVER)
+    private val server = HttpServer(SERVER, DeviceStore(Phone.app))
     private lateinit var token: String
 
     fun signIn(username: String) {
@@ -336,6 +345,8 @@ private class OtherPhone {
     }
 
     fun unlock(secret: Secret) = unlock(PhoneStorage(library), server, token, secret)
+
+    fun acceptUnencrypted(): Status = acceptUnencrypted(PhoneStorage(library), server, token)
 
     fun sync(): Status = synchronize(PhoneStorage(library), server, token)
 }

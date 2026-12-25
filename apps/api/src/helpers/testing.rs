@@ -12,10 +12,10 @@ use http_body_util::BodyExt;
 use morpheus_core::{Environment, LogLevel};
 use morpheus_database::{DbConfig, DbPool, DbSsl, SqlxRecordRepository};
 use rsauth::base64url::{decode, encode};
-use rsauth::opaque::{Login, Registration};
+use rsauth::opaque::{Login, Registration, Server, generate_setup};
 use rsauth::testing::Fakes;
 use rsauth::vault::{Keys, OsRandom, RecoveryKey, new_id};
-use rsauth::{AuthConfig, RsAuth};
+use rsauth::{AuthConfig, RsAuth, bind_to_server};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -23,6 +23,8 @@ use crate::config::AppConfig;
 use crate::helpers::secrets::create_secrets;
 use crate::{AppDependencies, create_app};
 
+/// Where people open the server.
+pub const SERVER: &str = "https://morpheus.example.com";
 pub const SETUP_TOKEN: &str = "a-long-enough-setup-token";
 pub const PASSWORD: &str = "correct horse battery";
 
@@ -56,12 +58,13 @@ pub async fn app() -> Router {
 
 pub async fn app_with(config: AppConfig) -> Router {
     let settings = AuthConfig::builder()
+        .public_url(SERVER)
         .setup_token(SETUP_TOKEN)
-        .opaque_setup(Fakes::SETUP)
+        .opaque_setup(generate_setup())
         .build()
         .expect("valid auth config");
     let auth = RsAuth::builder()
-        .ports(Fakes::new().ports())
+        .ports(Fakes::new().ports().opaque(Arc::new(Server::new())))
         .config(settings)
         .build()
         .await
@@ -78,6 +81,7 @@ pub async fn app_on(db: DbPool) -> Router {
         .filter_map(|line| line.split_once('='))
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect();
+    variables.insert("AUTH_PUBLIC_URL".to_owned(), SERVER.to_owned());
     variables.insert("AUTH_SETUP_TOKEN".to_owned(), SETUP_TOKEN.to_owned());
     variables.insert("AUTH_REGISTRATION".to_owned(), "open".to_owned());
     variables.insert("AUTH_ACCESS_TOKENS".to_owned(), "true".to_owned());
@@ -194,6 +198,7 @@ impl Device {
             &json!({
                 "login": started["login"],
                 "credentialFinalization": encode(&finished.finalization),
+                "serverProof": bind_to_server(SERVER, &encode(&finished.session_key)),
             }),
         )
         .await;
@@ -214,6 +219,11 @@ impl Device {
     }
 
     pub async fn call(&self, method: &str, uri: &str, body: Option<&Value>) -> TestResponse {
+        let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
+        self.send(method, uri, body).await
+    }
+
+    pub async fn send(&self, method: &str, uri: &str, body: Body) -> TestResponse {
         let request = Request::builder()
             .method(method)
             .uri(uri)
@@ -221,7 +231,7 @@ impl Device {
             .header("content-type", "application/json")
             .header("host", "morpheus.example.com")
             .header("accept", "application/json, text/event-stream")
-            .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+            .body(body)
             .expect("request");
         send(self.app.clone(), request).await
     }

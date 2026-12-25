@@ -22,7 +22,7 @@ morpheus-records = { path = "packages/records" }
 morpheus-viewer = { path = "packages/viewer" }
 
 # Sign-in and sessions, pinned to a commit until its first release.
-rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "b80c6272c04650b304233bba5216b028e7eca7e2", default-features = false }
+rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "464cad149e5474587b33d5fb9c17f8f2bb41eddb", default-features = false }
 
 async-trait = "0.1.89"
 axum = "0.8.9"

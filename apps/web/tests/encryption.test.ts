@@ -120,7 +120,11 @@ test("signing in unlocks, and the browser calculates what the server did", async
 
 test("the key is gone after a reload and comes back with every way to unlock", async () => {
   const stored = await page.evaluate(() => Object.keys(localStorage));
-  assert.deepEqual(stored.sort(), ["morpheus.session", `morpheus.vault.${username}`]);
+  assert.deepEqual(stored.sort(), [
+    `morpheus.device.${username}`,
+    "morpheus.session",
+    `morpheus.vault.${username}`,
+  ]);
   await page.reload();
   await unlock("Passphrase", "not the passphrase");
   await page.getByRole("alert").waitFor();
