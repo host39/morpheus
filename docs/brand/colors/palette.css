@@ -1,4 +1,4 @@
-/* Morpheus brand kit v1. Colour tokens as light-dark() pairs. */
+/* Morpheus brand kit. Colour tokens as light-dark() pairs. */
 :root {
   color-scheme: light dark;
   --morpheus-canvas: light-dark(#F4F3F8, #0F1220);
@@ -16,8 +16,9 @@
   --morpheus-font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   /* Logo only */
-  --morpheus-logo-tile: #23305E;
-  --morpheus-logo-moon: #F3E9D2;
-  --morpheus-logo-z: #F29E8E;
-  --morpheus-logo-tile-on-dark: #2E3D73;
+  --morpheus-logo-tile: #23303A;
+  --morpheus-logo-moon: #F7F5F0;
+  --morpheus-logo-cloud: #6B97B8;
+  --morpheus-logo-dot: #E07A5F;
+  --morpheus-logo-tile-on-dark: #33434F;
 }
