@@ -9,6 +9,7 @@ import com.host39.morpheus.recording.SoundModel
 import com.host39.morpheus.storage.Libraries
 import com.host39.morpheus.sync.Sync
 import com.host39.morpheus.watch.Watch
+import kotlin.concurrent.thread
 
 /** Builds what the screens and the services share. */
 class MorpheusApplication : Application() {
@@ -35,6 +36,7 @@ class MorpheusApplication : Application() {
 
     /** Starts what needs the files of the user. */
     fun startUnlocked() {
+        thread { libraries.expireClips() }
         sync.start()
         watch.start()
     }

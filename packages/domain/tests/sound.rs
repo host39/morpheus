@@ -138,3 +138,53 @@ fn leaves_epochs_without_a_microphone_unknown() {
 
     assert!(finished.epochs.iter().all(|epoch| epoch.noise.is_none()));
 }
+
+#[test]
+fn previews_only_the_window_that_qualifies_each_event() {
+    let mut recorder = Recorder::new(Place::Bed, 0);
+    let mut previews = Vec::new();
+    let mut sounds = Vec::new();
+    for (second, class) in [
+        (0, SNORING),
+        (1, SPEECH),
+        (2, COUGH),
+        (3, COUGH),
+        (4, SPEECH),
+        (5, SNORING),
+        (12, SNORING),
+        (13, SNORING),
+        (28, SNORING),
+        (29, COUGH),
+    ] {
+        let mut scores = [0.0; 521];
+        scores[class] = 0.8;
+        let at_ms = second * 1000;
+        if let Some(kind) = recorder.add_sound(at_ms, -40.0, Some(&scores)) {
+            previews.push((at_ms, kind));
+        }
+        // A flush must not break a group.
+        sounds.extend(recorder.finish(at_ms).sounds);
+    }
+    assert_eq!(
+        previews,
+        [
+            (2_000, SoundKind::Coughing),
+            (4_000, SoundKind::Talking),
+            (12_000, SoundKind::Snoring),
+            (29_000, SoundKind::Coughing),
+        ]
+    );
+    assert_eq!(sounds.len(), 10);
+    let report = summarize_sounds(&Recording {
+        source: NightSource::Recorded,
+        epochs: vec![],
+        events: vec![],
+        sounds,
+    });
+    assert_eq!(report.events.len(), previews.len());
+    for (at_ms, kind) in previews {
+        assert!(report.events.iter().any(|event| event.kind == kind
+            && event.interval.start_ms <= at_ms
+            && at_ms < event.interval.end_ms));
+    }
+}

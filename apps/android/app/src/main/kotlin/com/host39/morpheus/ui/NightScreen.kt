@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.host39.morpheus.alarm.Outcome
 import com.host39.morpheus.alarm.Ring
+import com.host39.morpheus.clips.ClipStore
 import com.host39.morpheus.domain.ScorePart
 import com.host39.morpheus.domain.ScorePartKind
 import com.host39.morpheus.domain.ScoreStatus
@@ -51,6 +52,7 @@ import kotlin.math.roundToInt
 fun NightScreen(
     report: NightReport,
     preferences: Preferences,
+    clips: ClipStore,
     onReview: (Review) -> Unit,
     onPreferences: (Preferences) -> Unit,
     onDelete: () -> Unit,
@@ -94,7 +96,7 @@ fun NightScreen(
                 NightGraph(graph, report, cursor, onCursor = { cursor = it })
             }
         WatchPanel(report)
-        SoundPanel(report)
+        SoundPanel(report, clips)
         SecondaryButton("Arrange Graphs", Modifier.fillMaxWidth()) { arranging = true }
         TextButton(onClick = { deleting = true }, Modifier.fillMaxWidth()) {
             Text("Delete", color = MaterialTheme.colorScheme.error)

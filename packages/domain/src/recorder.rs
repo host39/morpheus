@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, ops::RangeInclusive};
 
 use crate::{
     recording::{EPOCH_MS, EPOCH_SECONDS, Epoch, Movement, NightEvent, NightEventKind},
-    sound::{Background, HeardSound, NoiseLevel, SOUND_MS},
+    sound::{Background, HeardSound, NoiseLevel, SOUND_MS, SoundKind},
 };
 
 const WINDOW_MS: i64 = 1000;
@@ -91,6 +91,8 @@ pub struct Recorder {
     /// Sound level by the time it was measured.
     levels: BTreeMap<i64, f32>,
     sounds: Vec<HeardSound>,
+    /// Last time and count per kind across epoch flushes. Audio stays with the caller.
+    groups: BTreeMap<SoundKind, (i64, usize)>,
 }
 
 impl Recorder {
@@ -108,6 +110,7 @@ impl Recorder {
             background: Background::default(),
             levels: BTreeMap::new(),
             sounds: Vec::new(),
+            groups: BTreeMap::new(),
         }
     }
 
@@ -156,14 +159,30 @@ impl Recorder {
 
     /// Adds [`SOUND_MS`] of sound that began at `at_ms`: its level in dB, and the scores of the
     /// model when it was judged. Time without a working microphone is left out.
-    pub fn add_sound(&mut self, at_ms: i64, level: f32, scores: Option<&[f32]>) {
+    /// Returns the kind only on the first window that qualifies an event for a preview.
+    pub fn add_sound(
+        &mut self,
+        at_ms: i64,
+        level: f32,
+        scores: Option<&[f32]>,
+    ) -> Option<SoundKind> {
         if at_ms < self.next_epoch * EPOCH_MS || !level.is_finite() {
-            return;
+            return None;
         }
         let heard = scores.and_then(|scores| self.background.recognize(at_ms, level, scores));
         self.sounds.extend(heard);
         self.background.add(level);
         self.levels.insert(at_ms, level);
+
+        let kind = heard?.kind;
+        let (longest_pause, fewest) = kind.grouping();
+        let (last, count) = self.groups.entry(kind).or_insert((at_ms, 0));
+        if at_ms - *last > longest_pause + SOUND_MS {
+            *count = 0;
+        }
+        *last = at_ms;
+        *count += 1;
+        (*count == fewest).then_some(kind)
     }
 
     /// Closes every epoch that ended by `until_ms`. Samples that arrive for them later are ignored.

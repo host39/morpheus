@@ -20,4 +20,4 @@ The same night has to show the same stages, totals and score on the phone, the s
 
 - A rule is written and tested once. Changing one raises `ANALYSIS_VERSION`, and stored results are calculated again from the recording.
 - An Android build needs the Rust toolchain and the NDK.
-- Raw samples are discarded after a night, so a better movement formula applies to new nights only (`MOVEMENT_VERSION`). The same holds for sound (`SOUND_VERSION`). The sensor test app keeps them for research.
+- Raw samples are discarded after a night, so a better movement formula applies to new nights only (`MOVEMENT_VERSION`). The same holds for sound (`SOUND_VERSION`). Optional [sound clips](../sleep-rules.md#sounds) preserve only a qualifying window for playback. The sensor test app keeps them for research.

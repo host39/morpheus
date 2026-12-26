@@ -17,12 +17,12 @@ import kotlin.math.log10
  * are left out. The caller needs the right to record.
  *
  * @param onSound called on the reader's own thread with the time since the night began, the level
- *   in dB below the loudest possible sound, and the samples from -1 to 1. The array is used again.
+ *   in dB below the loudest possible sound, the reused samples and whether app playback is clear.
  */
 class SoundReader(
     context: Context,
     private val clock: NightClock,
-    private val onSound: (atMs: Long, level: Float, samples: FloatArray) -> Unit,
+    private val onSound: (atMs: Long, level: Float, samples: FloatArray, clear: Boolean) -> Unit,
 ) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private var listener: Thread? = null
@@ -31,7 +31,12 @@ class SoundReader(
         listener =
             thread(name = "sound") {
                 while (!Thread.currentThread().isInterrupted) {
-                    listen()
+                    try {
+                        listen()
+                    } catch (_: SecurityException) {
+                        // Microphone access was revoked. Motion tracking can continue.
+                        return@thread
+                    }
                     // The microphone failed or is taken. Another try costs little.
                     try {
                         Thread.sleep(RETRY_MS)
@@ -42,12 +47,15 @@ class SoundReader(
             }
     }
 
-    /** Returns once the last second was handed over. */
+    /** Stop taking windows immediately, without blocking the motion sensor's flush. */
+    fun requestStop() {
+        listener?.interrupt()
+    }
+
+    /** Waits for any microphone read already in progress. */
     fun stop() {
-        listener?.run {
-            interrupt()
-            join()
-        }
+        requestStop()
+        listener?.join()
         listener = null
     }
 
@@ -55,15 +63,18 @@ class SoundReader(
         val recorder = createRecorder()
         try {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) return
+            val gate = PreviewGate(recorder.bufferSizeInFrames)
             recorder.startRecording()
             val block = ShortArray(SAMPLES)
             val samples = FloatArray(SAMPLES)
             while (!Thread.currentThread().isInterrupted) {
                 if (recorder.read(block, 0, SAMPLES) != SAMPLES) return
+                if (Thread.currentThread().isInterrupted) return
+                val clear = gate.accepts(SAMPLES)
                 val atMs = clock.elapsedMs() - WINDOW_MS
                 if (atMs < 0 || audio.activePlaybackConfigurations.isNotEmpty()) continue
                 val level = measureLevel(block, samples) ?: continue
-                onSound(atMs, level, samples)
+                onSound(atMs, level, samples, clear)
             }
         } finally {
             recorder.release()
@@ -104,8 +115,8 @@ class SoundReader(
     companion object {
         /** What the sound model takes at once. */
         const val SAMPLES = 15_600
-        private const val RATE_HZ = 16_000
-        private const val WINDOW_MS = SAMPLES * 1000L / RATE_HZ
+        const val RATE_HZ = 16_000
+        const val WINDOW_MS = SAMPLES * 1000L / RATE_HZ
         private const val FULL_SCALE = 32_768f
         private const val SMALLEST_POWER = 1e-10
         private const val RETRY_MS = 30_000L

@@ -7,8 +7,8 @@ use crate::{
     statistics::Interval,
 };
 
-/// Version of the rules that turn a second of sound into a [`HeardSound`]. The sound itself is
-/// discarded, so a new rule applies to new nights only.
+/// Version of the rules that turn a second of sound into a [`HeardSound`]. Optional previews
+/// cannot reconstruct a night, so a new rule applies to new nights only.
 pub const SOUND_VERSION: u32 = 1;
 
 /// Length of sound that the model judges at once.
@@ -23,7 +23,7 @@ const AUDIBLE_DB: f32 = 6.0;
 /// Sound of an unknown kind is kept only when it is this loud. In dB above the background.
 const LOUD_DB: f32 = 20.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -207,14 +207,20 @@ pub fn summarize_sounds(recording: &Recording) -> SoundReport {
     }
 }
 
+impl SoundKind {
+    /// Longest pause in milliseconds and fewest windows that make an event.
+    pub(crate) fn grouping(self) -> (i64, usize) {
+        match self {
+            // Snoring pauses with every breath, and a single second is usually something else.
+            Self::Snoring => (10_000, 3),
+            Self::Talking => (5_000, 2),
+            Self::Coughing | Self::Noise => (5_000, 1),
+        }
+    }
+}
+
 fn group_sounds(sounds: &[HeardSound], kind: SoundKind) -> Vec<SoundEvent> {
-    // The longest silence within an event in milliseconds, and the fewest seconds that count.
-    // Snoring pauses with every breath, and a single second of it is usually something else.
-    let (longest_pause, fewest) = match kind {
-        SoundKind::Snoring => (10_000, 3),
-        SoundKind::Talking => (5_000, 2),
-        SoundKind::Coughing | SoundKind::Noise => (5_000, 1),
-    };
+    let (longest_pause, fewest) = kind.grouping();
     let mut heard: Vec<&HeardSound> = sounds.iter().filter(|sound| sound.kind == kind).collect();
     heard.sort_by_key(|sound| sound.at_ms);
     heard

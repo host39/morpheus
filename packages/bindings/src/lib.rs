@@ -4,7 +4,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use morpheus_domain::{
-    FinishedEpochs, MOVEMENT_VERSION, NightEvent, Place, Recorder, SOUND_VERSION,
+    FinishedEpochs, MOVEMENT_VERSION, NightEvent, Place, Recorder, SOUND_VERSION, SoundKind,
 };
 
 uniffi::setup_scaffolding!();
@@ -75,9 +75,9 @@ impl NightRecorder {
     }
 
     /// `level` is in dB. `scores` has one value for every class of the model, or is null when the
-    /// sound was not judged.
-    pub fn add_sound(&self, at_ms: i64, level: f32, scores: Option<Vec<f32>>) {
-        self.lock().add_sound(at_ms, level, scores.as_deref());
+    /// sound was not judged. Returns the kind if this window qualifies for a preview.
+    pub fn add_sound(&self, at_ms: i64, level: f32, scores: Option<Vec<f32>>) -> Option<SoundKind> {
+        self.lock().add_sound(at_ms, level, scores.as_deref())
     }
 
     /// Closes every epoch that ended by `until_ms`.

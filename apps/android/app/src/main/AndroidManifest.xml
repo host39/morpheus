@@ -92,6 +92,11 @@
             android:exported="false" />
 
         <service
+            android:name=".clips.ClipCleanup"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".sync.SyncJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

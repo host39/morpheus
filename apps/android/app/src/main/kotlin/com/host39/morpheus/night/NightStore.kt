@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.core.database.sqlite.transaction
 import com.host39.morpheus.bindings.movementVersion
 import com.host39.morpheus.bindings.soundVersion
+import com.host39.morpheus.clips.ClipStore
 import com.host39.morpheus.domain.AwakeEdit
 import com.host39.morpheus.domain.Correction
 import com.host39.morpheus.domain.Epoch
@@ -40,7 +41,10 @@ import kotlinx.coroutines.flow.update
 /**
  * Keeps the nights in the phone's database. Every method blocks, so call them off the main thread.
  */
-class NightStore(private val helper: NightDatabase) {
+class NightStore(
+    private val helper: NightDatabase,
+    private val clips: ClipStore? = null,
+) {
     private val database: SQLiteDatabase
         get() = helper.writableDatabase
 
@@ -183,6 +187,14 @@ class NightStore(private val helper: NightDatabase) {
             update("nights", values, "id = ?", arrayOf(id))
             // The user may have stopped it on the watch a while ago.
             deleteAfter(id, endedAtMs)
+            // Discard overlapping previews before the finished night can be opened.
+            if (clips != null) {
+                val started =
+                    rawQuery("SELECT started_at_ms FROM nights WHERE id = ?", id).use {
+                        if (it.moveToFirst()) it.long("started_at_ms") else null
+                    }
+                if (started == null) clips.delete(id) else clips.finish(id, started, endedAtMs)
+            }
         }
         notifyChange()
     }
@@ -211,6 +223,7 @@ class NightStore(private val helper: NightDatabase) {
 
     fun deleteNight(id: String) {
         database.transaction { delete(id) }
+        clips?.delete(id)
         notifyChange()
     }
 
@@ -220,6 +233,7 @@ class NightStore(private val helper: NightDatabase) {
             delete("recordings", "night_id IN (SELECT id FROM nights WHERE $IS_OVER)", null)
             delete("nights", IS_OVER, null)
         }
+        clips?.delete()
         notifyChange()
     }
 
@@ -242,6 +256,7 @@ class NightStore(private val helper: NightDatabase) {
             }
             true
         }
+        if (replaced && new == null) clips?.delete(id)
         if (replaced) notifyChange()
         return replaced
     }

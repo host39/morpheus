@@ -28,6 +28,7 @@ import com.host39.morpheus.R
 import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.domain.analyzeNight
 import com.host39.morpheus.night.NO_CORRECTION
+import com.host39.morpheus.recorder.PhonePlayback
 import java.io.IOException
 import java.util.concurrent.TimeUnit.MINUTES
 import kotlinx.coroutines.CoroutineScope
@@ -79,6 +80,7 @@ class LullabyService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        PhonePlayback.start(this)
         show()
         ContextCompat.registerReceiver(
             this,
@@ -128,6 +130,7 @@ class LullabyService : Service() {
         unregisterReceiver(headphonesGone)
         player?.release()
         player = null
+        PhonePlayback.stop(this)
         audio.abandonAudioFocusRequest(focus)
         playing.value = null
         super.onDestroy()

@@ -88,6 +88,7 @@ private fun Screens(model: MorpheusViewModel, sync: Sync, watch: Watch) {
                     NightScreen(
                         current,
                         preferences,
+                        model.clips,
                         onReview = { model.saveReview(current.night, it) },
                         onPreferences = model::savePreferences,
                         onDelete = { model.deleteNight(current.night) },
@@ -138,9 +139,7 @@ private fun Screens(model: MorpheusViewModel, sync: Sync, watch: Watch) {
                             )
                         }
                         if (TonightPart.LISTENING !in hidden) {
-                            ListeningSetting(preferences.listens) {
-                                model.savePreferences(preferences.copy(listens = it))
-                            }
+                            ListeningSetting(preferences.listens, model::listen)
                         }
                     }
                 tab == Tab.TRENDS -> TrendsScreen(nights.orEmpty(), preferences.goalMinutes, menu)
