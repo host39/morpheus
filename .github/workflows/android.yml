@@ -109,7 +109,7 @@ jobs:
           retention-days: 1
 
       - name: Start the emulator
-        run: scripts/android-emulator.sh phone
+        run: scripts/android-emulator.sh phone apps/android/app/src/androidTest/fixtures/barcode-dismissal.png
 
       - name: Start a server for the sync tests
         run: |
@@ -123,13 +123,26 @@ jobs:
         working-directory: apps/android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          ./gradlew --continue --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest
+          ./gradlew --continue --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.notClass=com.host39.morpheus.BarcodeCameraTest
+
+      # Camera permission persists for the instrumentation run. Grant it only after the denied-camera test.
+      - name: Test alarm dismissal with the simulated camera
+        working-directory: apps/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./gradlew :app:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.host39.morpheus.BarcodeCameraTest
 
       - name: Show the failed tests
         if: failure()
         run: |
           scripts/show-failed-tests.py apps/android
           tail --lines 50 "$RUNNER_TEMP/server.log" || true
+          grep -iE 'camera|imagefile|VER:' "$RUNNER_TEMP/emulator.log" | tail --lines 100 || true
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" logcat -d -s CameraManagerGlobal CameraService Camera2CameraImpl CameraController CameraX | tail --lines 100 || true
+          "$adb" shell dumpsys media.camera | tail --lines 120 || true
 
       - name: Keep the reports and screenshots
         if: "!cancelled()"

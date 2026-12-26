@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts an Android emulator on a CI runner and returns once it has booted.
-# Usage: android-emulator.sh [phone|phone-no-play|watch]
+# Usage: android-emulator.sh [phone|phone-no-play|watch] [back-camera-image]
 set -euo pipefail
 
 sdk="${ANDROID_HOME:?The Android SDK is needed}"
@@ -23,6 +23,10 @@ case "$kind" in
     exit 1
     ;;
 esac
+camera=()
+if [[ $# -ge 2 ]]; then
+  camera=(-camera-back "imagefile:$(realpath -e -- "$2")")
+fi
 log="$RUNNER_TEMP/emulator.log"
 tools="$(find "$sdk/cmdline-tools" -maxdepth 2 -type d -name bin | sort -V | tail -1)"
 export PATH="$tools:$sdk/emulator:$sdk/platform-tools:$PATH"
@@ -40,7 +44,7 @@ echo no | avdmanager create avd --force --name "$kind" --device "$device" --pack
 # Creates the key of adb. The emulator only trusts one that exists when it starts.
 adb start-server
 nohup emulator -avd "$kind" -no-window -no-audio -no-snapshot -no-boot-anim \
-  -gpu swiftshader_indirect >>"$log" 2>&1 &
+  -gpu swiftshader_indirect "${camera[@]}" >>"$log" 2>&1 &
 
 if ! timeout 300 bash -c '
   adb wait-for-device
