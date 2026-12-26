@@ -41,8 +41,12 @@ function findZone({ zone, offsetMinutes }: Zoned): string {
   }
 }
 
-export function formatTime(atMs: number, night: Zoned): string {
-  return format(atMs, { timeStyle: "short", timeZone: findZone(night) });
+export function formatTime(
+  atMs: number,
+  night: Zoned,
+  timeStyle: "short" | "medium" = "short",
+): string {
+  return format(atMs, { timeStyle, timeZone: findZone(night) });
 }
 
 /** For example "India Standard Time". */

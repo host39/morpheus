@@ -1,13 +1,5 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useState } from "react";
-import {
-  condense,
-  findRuns,
-  isAsleep,
-  listMarks,
-  pickStep,
-  STEP_MS,
-  toBlocks,
-} from "#web/charts/spans.ts";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useState } from "react";
+import { condense, isAsleep, listMarks, pickStep, STEP_MS, toBlocks } from "#web/charts/spans.ts";
 import { useWidth } from "#web/charts/useWidth.ts";
 import {
   clockMinutes,
@@ -22,6 +14,7 @@ import type { NightEventKind } from "#web/generated/NightEventKind.ts";
 import type { NightReport } from "#web/generated/NightReport.ts";
 import type { SoundKind } from "#web/generated/SoundKind.ts";
 import type { Stage } from "#web/generated/Stage.ts";
+import { Table } from "#web/parts/Table.tsx";
 
 /** Keeps a dark or quiet night from filling its graph with noise. */
 const LOWEST_LUX_RANGE = 10;
@@ -53,6 +46,13 @@ export const EVENT_LABELS: Record<NightEventKind, string> = {
   watch_removed: "Watch Taken Off",
   watch_worn: "Watch Put On",
 };
+
+const READINGS_PER_PAGE = 60;
+const showMovement = (value: number, fromWrist: boolean) =>
+  `${Math.round(value * 100)}%, ${fromWrist ? "Watch" : "Phone"}`;
+const showHeartRate = (value: number) => `${Math.round(value)} Beats A Minute`;
+const showLight = (value: number) => `${value < 10 ? value.toFixed(1) : Math.round(value)} Lux`;
+const showNoise = (value: number) => `+${Math.round(value)} dB`;
 
 interface Scale {
   startMs: number;
@@ -133,7 +133,11 @@ export function NightCharts({ details, report }: { details: NightDetails; report
         }
         onPointerMove={point}
         onPointerDown={point}
-        onPointerLeave={() => setCursorMs(null)}
+        onPointerCancel={() => setCursorMs(null)}
+        onPointerLeave={(event) => {
+          // Lifting a finger ends the pointer even when the user tapped a reading.
+          if (event.pointerType !== "touch") setCursorMs(null);
+        }}
         onKeyDown={press}
         ref={area}
       >
@@ -165,10 +169,8 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       <ChartRow
         name="Movement"
         kind="Measured"
-        value={read(
-          activity,
-          (value) =>
-            `${Math.round(value * 100)}%, ${position !== null && fromWrist[position] ? "Watch" : "Phone"}`,
+        value={read(activity, (value) =>
+          showMovement(value, position !== null && (fromWrist[position] ?? false)),
         )}
         range="Share Of The Night's Highest"
         missing={findMissing(activity, without, "The phone reported no movement.")}
@@ -178,7 +180,7 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       <ChartRow
         name="Heart Rate"
         kind="Measured"
-        value={read(heartRates, (value) => `${Math.round(value)} Beats A Minute`)}
+        value={read(heartRates, showHeartRate)}
         range={
           average === null
             ? "Beats A Minute"
@@ -197,7 +199,7 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       <ChartRow
         name="Light"
         kind="Measured"
-        value={read(lux, (value) => `${value < 10 ? value.toFixed(1) : Math.round(value)} Lux`)}
+        value={read(lux, showLight)}
         range={`Up To ${Math.round(highestLux)} Lux`}
         missing={findMissing(lux, without, "The sensor was covered, or this phone has none.")}
       >
@@ -206,7 +208,7 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       <ChartRow
         name="Noise"
         kind="Measured"
-        value={read(noise, (value) => `+${Math.round(value)} dB`)}
+        value={read(noise, showNoise)}
         range={`Up To +${Math.round(highestNoise)} dB Over The Quietest`}
         missing={findMissing(noise, without, "The microphone was off.")}
       >
@@ -257,6 +259,120 @@ export function NightCharts({ details, report }: { details: NightDetails; report
         <li className="event">Phone, Charger Or Watch Moved</li>
         <li className="ring">Alarm Rang</li>
       </ul>
+    </div>
+  );
+}
+
+export function SensorReadings({
+  night,
+  report,
+}: {
+  night: NightDetails["night"];
+  report: NightReport;
+}) {
+  const { readings, estimate } = report;
+  const startMs = estimate.spans[0]?.interval.startMs ?? 0;
+  const [expanded, setExpanded] = useState(false);
+  const [sensor, setSensor] = useState("Movement");
+  const [page, setPage] = useState(0);
+  const id = useId();
+  const sensors = new Map([
+    [
+      "Movement",
+      {
+        values: readings.activity,
+        note: "Movement is a share of the night's highest reading.",
+        show: (value: number, index: number) =>
+          showMovement(value, readings.fromWrist[index] ?? false),
+      },
+    ],
+    [
+      "Heart Rate",
+      { values: readings.heartRates, show: showHeartRate, note: "Measured by the watch." },
+    ],
+    ["Light", { values: readings.lux, show: showLight }],
+    [
+      "Noise",
+      {
+        values: readings.noise,
+        show: showNoise,
+        note: "Decibels above the quietest part of the night.",
+      },
+    ],
+  ]);
+  const selected = sensors.get(sensor);
+  const total = selected?.values.length ?? 0;
+  const first = page * READINGS_PER_PAGE;
+  const last = Math.min(first + READINGS_PER_PAGE, total);
+
+  return (
+    <div className="sensor-readings">
+      <button
+        type="button"
+        className="link"
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? "Hide Sensor Readings" : "Show Sensor Readings As Text"}
+      </button>
+      <div className="sensor-reading-table" id={id} hidden={!expanded}>
+        {expanded && (
+          <>
+            <label>
+              Sensor Reading{" "}
+              <select
+                value={sensor}
+                onChange={(event) => {
+                  setSensor(event.currentTarget.value);
+                  setPage(0);
+                }}
+              >
+                {[...sensors.keys()].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            {selected?.values.some((value) => value !== null) ? (
+              <>
+                {selected.note && <p className="hint">{selected.note}</p>}
+                <div className="actions">
+                  <button type="button" disabled={first === 0} onClick={() => setPage(page - 1)}>
+                    Previous Readings
+                  </button>
+                  <button type="button" disabled={last === total} onClick={() => setPage(page + 1)}>
+                    Next Readings
+                  </button>
+                </div>
+                <span className="hint" role="status">
+                  Readings {first + 1}–{last} of {total}
+                </span>
+                <Table
+                  label={`${sensor} Readings`}
+                  columns={["Time", sensor]}
+                  rows={selected.values.slice(first, last).map((value, index) => {
+                    const reading = first + index;
+                    const at = night.startedAtMs + startMs + reading * STEP_MS;
+                    return {
+                      id: String(at),
+                      cells: [
+                        <time key={at} dateTime={new Date(at).toISOString()}>
+                          {formatTime(at, night, "medium")}
+                        </time>,
+                        value === null ? NO_DATA : selected.show(value, reading),
+                      ],
+                    };
+                  })}
+                />
+              </>
+            ) : (
+              <p className="hint" role="status">
+                {NO_DATA}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -359,36 +475,51 @@ function Series(props: {
   bars?: boolean;
 }) {
   const { scale, lowest = 0, highest, color, bars } = props;
-  const values = condense(props.values, Math.max(1, Math.floor(scale.width / (bars ? 4 : 2))));
-  const slot = scale.width / values.length;
+  const runs = condense(props.values, Math.max(1, Math.floor(scale.width / (bars ? 4 : 2))));
+  const x = (epoch: number) => scale.x(scale.startMs + epoch * STEP_MS);
   const y = (value: number) =>
     SERIES_HEIGHT - 1 - (Math.max(0, value - lowest) / (highest - lowest)) * (SERIES_HEIGHT - 6);
   return (
     <svg width={scale.width} height={SERIES_HEIGHT} aria-hidden="true">
       <line className="base" x1={0} x2={scale.width} y1={SERIES_HEIGHT} y2={SERIES_HEIGHT} />
       {bars
-        ? values.map((value, position) =>
-            value === null ? null : (
+        ? runs.flat().map(({ start, end, value }) => {
+            const width = x(end) - x(start);
+            return (
               <rect
-                // biome-ignore lint/suspicious/noArrayIndexKey: the position is the time
-                key={position}
+                key={start}
                 className={`${color} fill`}
-                x={position * slot}
+                x={x(start)}
                 y={y(value)}
-                width={Math.max(1, slot - 1)}
+                width={Math.min(width, Math.max(1, width - 1))}
                 height={SERIES_HEIGHT - y(value)}
               />
-            ),
-          )
-        : findRuns(values).map((run) => (
-            <polyline
-              key={run.start}
-              className={`${color} line`}
-              points={run.values
-                .map((value, offset) => `${(run.start + offset + 0.5) * slot},${y(value)}`)
-                .join(" ")}
-            />
-          ))}
+            );
+          })
+        : runs.map((run) => {
+            const first = run[0];
+            if (!first) return null;
+            if (run.length === 1) {
+              return (
+                <circle
+                  key={first.start}
+                  className={`${color} fill`}
+                  cx={x((first.start + first.end) / 2)}
+                  cy={y(first.value)}
+                  r={1.5}
+                />
+              );
+            }
+            return (
+              <polyline
+                key={first.start}
+                className={`${color} line`}
+                points={run
+                  .map(({ start, end, value }) => `${x((start + end) / 2)},${y(value)}`)
+                  .join(" ")}
+              />
+            );
+          })}
     </svg>
   );
 }

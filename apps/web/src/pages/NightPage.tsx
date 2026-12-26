@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError } from "#web/api/client.ts";
 import { useRequest } from "#web/api/useRequest.ts";
-import { EVENT_LABELS, NightCharts, SOUND_LABELS, StageShares } from "#web/charts/NightCharts.tsx";
+import {
+  EVENT_LABELS,
+  NightCharts,
+  SensorReadings,
+  SOUND_LABELS,
+  StageShares,
+} from "#web/charts/NightCharts.tsx";
 import {
   formatDuration,
   formatNight,
@@ -137,6 +143,7 @@ function Report({ details, report }: { details: NightDetails; report: NightRepor
       </div>
       <section className="panel deep" aria-label="Graphs">
         <NightCharts details={details} report={report} />
+        <SensorReadings key={details.id} night={night} report={report} />
       </section>
       <div className="columns">
         <ScorePanel report={report} />
