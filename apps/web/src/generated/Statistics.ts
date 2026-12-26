@@ -14,7 +14,7 @@ unknownSeconds: number, lightSeconds: number, deepSeconds: number, remSeconds: n
  */
 efficiency: number | null, 
 /**
- * Awake as a share of the time in bed with readings.
+ * Time awake divided by total time in bed, including gaps. Missing if all time is unknown.
  */
 awakeShare: number | null, 
 /**

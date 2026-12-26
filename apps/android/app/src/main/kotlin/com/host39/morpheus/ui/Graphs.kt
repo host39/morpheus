@@ -172,8 +172,9 @@ private fun explain(graph: Graph): String =
             "Estimated from movement only. Deep means lying very still for long, which is not the " +
                 "same as deep sleep in a sleep lab. REM is a guess from the usual order of stages."
         Graph.PHASES ->
-            "Light, Deep and REM are shares of the time asleep. Awake is a share of the time in " +
-                "bed with readings. All of them are estimates from movement."
+            "Light, Deep and REM are shares of sleep with a known stage. Awake is time awake " +
+                "divided by total time in bed. Gaps count only toward the total. " +
+                "All of them are estimates from movement."
         Graph.ACTIGRAPH ->
             "Movement compared with the rest of the same night. The watch measures it while it is " +
                 "worn, and the phone otherwise. A gap means that there were no readings."

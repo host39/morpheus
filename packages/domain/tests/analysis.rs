@@ -56,6 +56,21 @@ fn never_counts_a_gap_as_sleep() {
 }
 
 #[test]
+fn measures_awake_time_across_the_whole_session() {
+    // The short stretch before the gap is awake. Fourteen still minutes follow it.
+    let night = build_night(&[(2, Some((1, STILL))), (4, None), (14, Some((1, STILL)))]);
+    let statistics = analyze(&night).statistics;
+
+    assert_eq!(statistics.in_bed_seconds, 20 * 60);
+    assert_eq!(statistics.awake_seconds, 2 * 60);
+    assert_eq!(statistics.unknown_seconds, 4 * 60);
+    assert_eq!(statistics.asleep_seconds, 14 * 60);
+    assert_eq!(statistics.awake_share, Some(10.0));
+    assert_eq!(statistics.efficiency, Some(87.5));
+    assert_eq!(statistics.deep_share, Some(100.0));
+}
+
+#[test]
 fn finds_no_sleep_in_a_restless_or_empty_recording() {
     let restless = analyze(&build_night(&[
         (60, Some((1, RESTLESS))),
@@ -67,6 +82,10 @@ fn finds_no_sleep_in_a_restless_or_empty_recording() {
     let empty = analyze(&build_night(&[]));
     assert_eq!(empty.statistics.in_bed_seconds, 0);
     assert_eq!(empty.statistics.efficiency, None);
+    assert_eq!(empty.statistics.awake_share, None);
+
+    let missing = analyze(&build_night(&[(15, None)]));
+    assert_eq!(missing.statistics.awake_share, None);
 }
 
 #[test]
@@ -74,6 +93,7 @@ fn does_not_amplify_noise_in_a_night_without_movement() {
     let analysis = analyze(&build_night(&[(300, Some((7, STILL * 1.5)))]));
 
     assert_eq!(analysis.statistics.awake_seconds, 0);
+    assert_eq!(analysis.statistics.awake_share, Some(0.0));
     assert!(
         analysis
             .epochs

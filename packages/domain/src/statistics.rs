@@ -31,7 +31,7 @@ pub struct Statistics {
     pub rem_seconds: u32,
     /// Asleep as a share of the time in bed with readings.
     pub efficiency: Option<f64>,
-    /// Awake as a share of the time in bed with readings.
+    /// Time awake divided by total time in bed, including gaps. Missing if all time is unknown.
     pub awake_share: Option<f64>,
     /// Shares of the time asleep with a known stage.
     pub light_share: Option<f64>,
@@ -57,19 +57,25 @@ pub(crate) fn calculate_statistics(timeline: &Timeline) -> Statistics {
     let light_seconds = seconds(|stage| stage == Stage::Light);
     let deep_seconds = seconds(|stage| stage == Stage::Deep);
     let rem_seconds = seconds(|stage| stage == Stage::Rem);
+    let in_bed_seconds = seconds(|_| true);
+    let known_seconds = asleep_seconds + awake_seconds;
     let staged_seconds = light_seconds + deep_seconds + rem_seconds;
     let bounds = timeline.sleep_bounds();
 
     Statistics {
-        in_bed_seconds: seconds(|_| true),
+        in_bed_seconds,
         asleep_seconds,
         awake_seconds,
         unknown_seconds: seconds(|stage| stage == Stage::Unknown),
         light_seconds,
         deep_seconds,
         rem_seconds,
-        efficiency: share(asleep_seconds, asleep_seconds + awake_seconds),
-        awake_share: share(awake_seconds, asleep_seconds + awake_seconds),
+        efficiency: share(asleep_seconds, known_seconds),
+        awake_share: if known_seconds == 0 {
+            None
+        } else {
+            share(awake_seconds, in_bed_seconds)
+        },
         light_share: share(light_seconds, staged_seconds),
         deep_share: share(deep_seconds, staged_seconds),
         rem_share: share(rem_seconds, staged_seconds),

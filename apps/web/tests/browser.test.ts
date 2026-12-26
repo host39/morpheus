@@ -143,7 +143,7 @@ test("awake time is separate from the sleep stages and uses its own share", () =
     assert.equal(await panel.locator(".shares span").count(), 3);
     const text = await panel.innerText();
     assert.match(text, /sleep with a known stage/);
-    assert.match(text, /time in bed, excluding gaps/);
+    assert.match(text, /total time in bed\. Gaps count only toward the total/);
     assert.match(text, /low-confidence estimate/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
   }));
