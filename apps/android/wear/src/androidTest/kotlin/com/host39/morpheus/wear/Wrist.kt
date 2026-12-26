@@ -8,6 +8,7 @@ import com.host39.morpheus.wear.phone.Connection
 import com.host39.morpheus.wear.phone.ConnectionListener
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
@@ -24,6 +25,13 @@ object Wrist {
 
     fun allow(permissions: List<String>) = permissions.forEach {
         instrumentation.uiAutomation.grantRuntimePermission(app.packageName, it)
+    }
+
+    fun battery(command: String) {
+        instrumentation.uiAutomation.executeShellCommand("cmd battery $command").use {
+            val output = FileInputStream(it.fileDescriptor).bufferedReader().readText()
+            check(output.isBlank()) { output }
+        }
     }
 
     /** Gradle copies the pictures to the computer, so that a person can look at them. */
