@@ -136,7 +136,7 @@ class NightService : Service(), SensorListener {
             stopSelf()
             return
         }
-        val clock = running.clock.continueAfterRestart(this)
+        val clock = running.resumeClock(this)
         store.updateClock(running.id, clock)
         val reader = SensorReader(this, clock, handler, this)
         val recorder = NightRecorder(Place.BED, running.epochs.toUInt())

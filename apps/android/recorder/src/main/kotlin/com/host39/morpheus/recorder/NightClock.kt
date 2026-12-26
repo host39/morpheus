@@ -17,14 +17,29 @@ data class NightClock(val startedAtMs: Long, val startElapsedMs: Long, val bootC
     fun elapsedMs(monotonicMs: Long): Long = monotonicMs - startElapsedMs
 
     /**
-     * The clock to use now. A restart resets the monotonic clock, and only the wall clock then
-     * tells how long the phone was off.
+     * A restart resets the monotonic clock, so elapsed time is estimated from the wall clock.
+     * [minimumElapsedMs] prevents a wall clock rollback from moving before saved observations.
      */
-    fun continueAfterRestart(context: Context): NightClock {
-        val boot = readBootCount(context)
+    fun continueAfterRestart(
+        context: Context,
+        minimumElapsedMs: Long = Long.MIN_VALUE,
+    ): NightClock =
+        continueAfterRestart(
+            readBootCount(context),
+            System.currentTimeMillis(),
+            SystemClock.elapsedRealtime(),
+            minimumElapsedMs,
+        )
+
+    internal fun continueAfterRestart(
+        boot: Int,
+        wallMs: Long,
+        monotonicMs: Long,
+        minimumElapsedMs: Long,
+    ): NightClock {
         if (boot == bootCount) return this
-        val elapsedMs = System.currentTimeMillis() - startedAtMs
-        return copy(startElapsedMs = SystemClock.elapsedRealtime() - elapsedMs, bootCount = boot)
+        val elapsedMs = (wallMs - startedAtMs).coerceAtLeast(minimumElapsedMs)
+        return copy(startElapsedMs = monotonicMs - elapsedMs, bootCount = boot)
     }
 
     companion object {

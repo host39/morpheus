@@ -11,7 +11,7 @@ Everything here is an estimate for wellness and not a medical result. No constan
 
 ## Recording
 
-- A night is a series of 30 second epochs. Times are counted from the start with a clock that never jumps, so a clock change cannot stretch a night.
+- A night is a series of 30 second epochs. During the same boot, the phone counts elapsed time on a clock that never jumps. After a reboot, it uses the wall clock to estimate the gap. The recording resumes at or after the end of the last saved epoch and the last pause or resume event. If the wall clock moved backward, the time the phone spent powered off cannot be recovered.
 - **Movement** is measured in windows of one second. Each window gives the standard deviation of the three acceleration axes together. Gravity is constant within a second, so it drops out whatever way the phone lies. The epoch keeps the average and the highest window, in m/s².
 - An epoch with fewer than 15 usable seconds has unknown movement. It is never stored as zero.
 - **Light** is the average in lux weighted by time. The sensor reports changes only, so a reading holds until the next one. A covered sensor is unknown. The phone's light is also unknown when most usable motion windows show it face-down, even if too few windows are available to measure movement for the epoch.

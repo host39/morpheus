@@ -6,4 +6,8 @@ android {
     defaultConfig { minSdk = 28 }
 }
 
-dependencies { api(project(":rules")) }
+dependencies {
+    api(project(":rules"))
+
+    testImplementation(libs.junit)
+}
