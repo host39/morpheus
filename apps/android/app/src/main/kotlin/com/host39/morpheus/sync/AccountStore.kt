@@ -8,18 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The account on a server that a library belongs to. */
-data class Account(
-    /** Without a path, for example `https://sleep.example.com`. */
-    val server: String,
-    val userId: String,
-    val username: String,
-    /** Secret, or null once the user has signed out or the session has ended. */
-    val token: String?,
-    /** UTC, or null before the first sync. */
-    val lastSyncMs: Long? = null,
-)
-
 class AccountStore(context: Context, name: String) {
     private val saved = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val current = MutableStateFlow(load())

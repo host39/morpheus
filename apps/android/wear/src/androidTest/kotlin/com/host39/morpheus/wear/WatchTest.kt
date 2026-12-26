@@ -1,5 +1,6 @@
 package com.host39.morpheus.wear
 
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -9,6 +10,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.wear.protolayout.ActionBuilders.LaunchAction
+import androidx.wear.protolayout.LayoutElementBuilders.Box
+import androidx.wear.protolayout.LayoutElementBuilders.Column
 import com.host39.morpheus.link.AlarmAction
 import com.host39.morpheus.link.Answer
 import com.host39.morpheus.link.Hello
@@ -21,6 +25,7 @@ import com.host39.morpheus.link.Session
 import com.host39.morpheus.link.Upcoming
 import com.host39.morpheus.link.WatchRing
 import com.host39.morpheus.link.WatchStatus
+import com.host39.morpheus.wear.tile.SleepTile
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -58,6 +63,36 @@ class WatchTest {
     fun stop() {
         app.stopService(android.content.Intent(app, WatchService::class.java))
         waitFor { WatchService.state.value.tracking == null || !::phone.isInitialized }
+    }
+
+    @Test
+    fun tileOpensTheAppAndRecordingWaitsForATap() {
+        val layout = SleepTile.buildLayout(app, WatchState()) as Box
+        val column = layout.contents.single() as Column
+        val launch =
+            column.contents
+                .filterIsInstance<Box>()
+                .mapNotNull { it.modifiers?.clickable?.onClick as? LaunchAction }
+                .single()
+        val action = checkNotNull(launch.androidActivity)
+        assertTrue(action.keyToExtraMapping.isEmpty())
+
+        ActivityScenario.launch<MainActivity>(
+                Intent().setClassName(action.packageName, action.className),
+            )
+            .use {
+                waitFor { ::phone.isInitialized }
+                waitForText("Start Sleep")
+                assertNull(WatchService.state.value.tracking)
+                assertTrue(app.recordings.list().isEmpty())
+
+                press("Start Sleep")
+                waitForText("Pause")
+                assertNotNull(WatchService.state.value.tracking)
+
+                press("Stop")
+                waitForText("Start Sleep")
+            }
     }
 
     @Test

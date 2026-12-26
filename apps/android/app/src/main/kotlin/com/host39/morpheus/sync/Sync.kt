@@ -296,10 +296,7 @@ class Sync(private val context: Context, private val libraries: Libraries) {
         return libraries.find {
             it.server == server && it.username.equals(username, ignoreCase = true)
         }
-            // A moved server still has the same account name and id.
-            ?: libraries.find {
-                it.userId == session.userId && it.username.equals(username, ignoreCase = true)
-            }
+            ?: libraries.find { it.matchesMovedServer(username, session.userId) }
             ?: library.takeIf { it.account.state.value == null }
             ?: libraries.create()
     }
