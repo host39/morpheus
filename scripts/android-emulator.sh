@@ -49,6 +49,21 @@ if ! timeout 300 bash -c '
   cat "$log"
   exit 1
 fi
+
+if [[ "$kind" == watch ]]; then
+  # A battery reset during tests should restore an unplugged watch, without a charging overlay.
+  adb emu power ac off
+  if ! timeout 30 bash -c '
+    for source in ac usb wireless dock; do
+      until [[ "$(adb shell cmd battery get "$source" | tr -d "\r")" == false ]]; do sleep 1; done
+    done
+  '; then
+    echo 'The Wear emulator did not report an unplugged battery.' >&2
+    adb shell dumpsys battery >&2 || true
+    exit 1
+  fi
+fi
+
 # The server for the sync tests has the same address on the phone as here.
 adb reverse tcp:3000 tcp:3000
 adb shell settings put global window_animation_scale 0
