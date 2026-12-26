@@ -12,6 +12,7 @@ on:
       - "packages/records/**"
       - "Cargo.lock"
       - "scripts/android-emulator.sh"
+      - "scripts/check-apk-signers.sh"
       - "scripts/test-no-play-install.sh"
       - "scripts/show-failed-tests.py"
       - ".github/workflows/android.yml"
@@ -47,6 +48,16 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - name: Prepare the shared debug signing key
+        run: |
+          debug_keystore="$RUNNER_TEMP/morpheus-ci-debug.keystore"
+          keytool -genkeypair -keystore "$debug_keystore" -storetype JKS \
+            -alias androiddebugkey -storepass android -keypass android -keyalg RSA \
+            -keysize 2048 -validity 365 -dname 'CN=Android Debug,O=Android,C=US'
+          keytool -exportcert -keystore "$debug_keystore" -storepass android \
+            -alias androiddebugkey -file "$RUNNER_TEMP/morpheus-ci-debug.cer"
+          echo "MORPHEUS_CI_DEBUG_KEYSTORE=$debug_keystore" >> "$GITHUB_ENV"
+
       - name: Setup Rust
         run: rustup toolchain install stable --profile minimal --no-self-update --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
@@ -61,13 +72,41 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           ./gradlew --continue ktfmtCheck lintDebug testDebugUnitTest assembleDebug assembleDebugAndroidTest
 
+      - name: Stage the original debug APKs
+        run: |
+          mkdir -p "$RUNNER_TEMP/morpheus-baseline"
+          cp --parents apps/android/*/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/morpheus-baseline"
+
+      - name: Build a higher-version test APK with the same debug key
+        working-directory: apps/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./gradlew :app:assembleDebug -PplayFreeUpgradeTest
+
+      - name: Check APK signatures before upload
+        run: |
+          baseline="$RUNNER_TEMP/morpheus-baseline/apps/android/app/build/outputs/apk/debug/app-debug.apk"
+          certificate="$RUNNER_TEMP/morpheus-ci-debug.cer"
+          bash scripts/check-apk-signers.sh "$baseline" \
+            apps/android/app/build/outputs/apk/debug/app-debug.apk "$certificate"
+          bash scripts/check-apk-signers.sh "$baseline" \
+            apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$certificate"
+
       - name: Keep the apps
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: morpheus-android
-          path: apps/android/*/build/outputs/apk/debug/*.apk
+          path: ${{ runner.temp }}/morpheus-baseline/apps/android/*/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Keep the upgrade APK for the AOSP check
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: morpheus-upgrade-test-apk
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Start the emulator
         run: scripts/android-emulator.sh phone
@@ -119,11 +158,19 @@ jobs:
           name: morpheus-android
           path: ${{ runner.temp }}/morpheus-apks
 
+      - name: Download the higher-version test APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: morpheus-upgrade-test-apk
+          path: ${{ runner.temp }}/morpheus-upgrade
+
       - name: Start an AOSP phone emulator
         run: scripts/android-emulator.sh phone-no-play
 
-      - name: Install, open and reinstall the phone app without Play
-        run: bash scripts/test-no-play-install.sh "$RUNNER_TEMP/morpheus-apks"
+      - name: Verify install, reinstall, upgrade and saved data without Play
+        run: |
+          bash scripts/test-no-play-install.sh \
+            "$RUNNER_TEMP/morpheus-apks" "$RUNNER_TEMP/morpheus-upgrade/app-debug.apk"
 
   watch:
     name: Watch
