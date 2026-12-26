@@ -29,6 +29,9 @@ Do this on at least two phone brands, one of them Samsung. Nights 1 and 2 show w
 - **Longest Gap** and **Gaps**: a good night has none over ten seconds.
 - **Stopped By The System**: more than zero means that the phone kills apps at night.
 - `cargo run -p morpheus-replay -- sensor-test.csv.gz` shows what the sleep rules make of the night.
+- Add a reference CSV as the second argument to compare sleep and wake intervals. Write each row as `start_seconds,end_seconds,stage`, aligned to 30-second epochs measured from the start of the recording. Use `awake` or `asleep` if you did not label specific sleep stages.
+
+The `sleep_wake` result shows how much time could be compared on both sides, the sleep time on each side, and the shares of annotated sleep and wake that the estimate matched. It excludes a period if either side is unknown. A synthetic annotation tests how the algorithm handles its inputs. To measure accuracy on real nights, use independent labels, since a motion sensor can confuse quiet wakefulness with sleep.
 
 The readings hold movement, light and phone use, and no sound. Do not attach them to a public issue, because they show when someone slept.
 
