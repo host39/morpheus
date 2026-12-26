@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val ciDebugKeystore = providers.environmentVariable("MORPHEUS_CI_DEBUG_KEYSTORE")
+
 android {
     namespace = "com.host39.morpheus"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -16,9 +18,27 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    if (ciDebugKeystore.isPresent) {
+        val ciSigning =
+            signingConfigs.getByName("debug").apply {
+                storeFile = file(ciDebugKeystore.get())
+                storeType = "JKS"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        buildTypes.getByName("debug") { signingConfig = ciSigning }
+    }
     buildFeatures { compose = true }
     // Fonts and icons that the watch shows too.
     sourceSets { named("main") { res.directories.add("../brand") } }
+}
+
+// CI builds this only after the regular debug APK, with the same signing key.
+if (providers.gradleProperty("playFreeUpgradeTest").isPresent) {
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+        variant.outputs.forEach { output -> output.versionCode.set(output.versionCode.get() + 1) }
+    }
 }
 
 dependencies {
