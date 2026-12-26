@@ -3,7 +3,6 @@ package com.host39.morpheus.wear.tile
 import android.content.Context
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders.AndroidActivity
-import androidx.wear.protolayout.ActionBuilders.AndroidBooleanExtra
 import androidx.wear.protolayout.ActionBuilders.LaunchAction
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DimensionBuilders.dp
@@ -42,7 +41,7 @@ import com.host39.morpheus.wear.ui.formatPlan
 import com.host39.morpheus.wear.ui.takeIfSoon
 import java.util.concurrent.TimeUnit.MINUTES
 
-/** The next alarm and a button that starts the night, one swipe away from the watch face. */
+/** The next alarm and a button that opens Morpheus, one swipe away from the watch face. */
 class SleepTile : TileService() {
     override fun onTileRequest(request: TileRequest): ListenableFuture<Tile> = answer {
         val layout = Layout.Builder().setRoot(buildLayout(this, WatchService.state.value)).build()
@@ -108,7 +107,7 @@ class SleepTile : TileService() {
             val isTracking = state.tracking != null
             column
                 .addContent(gap(7f))
-                .addContent(button(context, if (isTracking) "Open" else "Start Sleep", !isTracking))
+                .addContent(button(context, if (isTracking) "Open" else "Open To Start"))
                 .addContent(gap(7f))
                 .addContent(
                     if (state.connected) text("\u2022 Phone Connected", 12f, CONNECTED)
@@ -135,16 +134,12 @@ class SleepTile : TileService() {
                 )
                 .build()
 
-        /** Opens the app, because Android gives the sensors only to what the wearer opened. */
-        private fun button(context: Context, label: String, starts: Boolean): LayoutElement {
+        /** The tile opens the app. A tap inside the app is required to begin a recording. */
+        private fun button(context: Context, label: String): LayoutElement {
             val activity =
                 AndroidActivity.Builder()
                     .setPackageName(context.packageName)
                     .setClassName(MainActivity::class.java.name)
-                    .addKeyToExtraMapping(
-                        MainActivity.START,
-                        AndroidBooleanExtra.Builder().setValue(starts).build(),
-                    )
                     .build()
             val modifiers =
                 Modifiers.Builder()

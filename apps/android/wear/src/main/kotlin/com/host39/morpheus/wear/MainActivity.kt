@@ -1,6 +1,5 @@
 package com.host39.morpheus.wear
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,7 +33,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) startIfAsked(intent)
         setContent {
             val state by WatchService.state.collectAsStateWithLifecycle()
             MorpheusTheme {
@@ -75,21 +73,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        startIfAsked(intent)
-    }
-
     override fun onResume() {
         super.onResume()
         readSettings()
         // Looks for the phone, and continues a night after the system stopped the service.
         if (Permissions.hasBluetooth(this) || memory.hasAsked) send()
-    }
-
-    /** The button of the tile. */
-    private fun startIfAsked(intent: Intent) {
-        if (intent.getBooleanExtra(START, false)) start(nap = false)
     }
 
     /** Asks once. Whatever the wearer answers, the night starts with what is allowed. */
@@ -122,9 +110,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Extra that starts a night at once. */
-        const val START = "start"
-
         private val ACTIONS =
             mapOf(
                 Answer.SNOOZE to WatchService.SNOOZE,
