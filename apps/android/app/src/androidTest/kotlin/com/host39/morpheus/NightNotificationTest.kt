@@ -20,6 +20,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private const val WAIT_MS = 10_000L
+
 @RunWith(AndroidJUnit4::class)
 class NightNotificationTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -37,27 +39,27 @@ class NightNotificationTest {
         app.settings.save(Preferences())
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(10_000) {
+                compose.waitUntil(WAIT_MS) {
                     compose.onAllNodesWithText("Start Sleep").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithText("Start Sleep").performClick()
-                compose.waitUntil(10_000) { NightService.state.value != null }
+                compose.waitUntil(WAIT_MS) { NightService.state.value != null }
                 id = checkNotNull(app.nights.findRunning()).id
                 assertFalse(checkNotNull(NightService.state.value).listens)
 
                 try {
                     Phone.turnScreenOff()
-                    compose.waitUntil(10_000) { !power.isInteractive }
+                    compose.waitUntil(WAIT_MS) { !power.isInteractive }
                     // This leaves a complete 30-second epoch plus time for display shutdown.
                     SystemClock.sleep(40_000)
                     assertFalse(power.isInteractive)
 
                     action("Pause").send()
-                    compose.waitUntil(10_000) { NightService.state.value?.paused == true }
+                    compose.waitUntil(WAIT_MS) { NightService.state.value?.paused == true }
                     action("Resume").send()
-                    compose.waitUntil(10_000) { NightService.state.value?.paused == false }
+                    compose.waitUntil(WAIT_MS) { NightService.state.value?.paused == false }
                     action("Stop").send()
-                    compose.waitUntil(10_000) {
+                    compose.waitUntil(WAIT_MS) {
                         NightService.state.value == null && app.nights.findRunning() == null
                     }
                     val night = app.nights.listNights().single { it.id == id }
@@ -75,7 +77,7 @@ class NightNotificationTest {
                     Phone.unlock()
                     if (app.nights.findRunning()?.id == id && id != null) {
                         scenario.onActivity { NightService.send(it, NightService.STOP) }
-                        compose.waitUntil(10_000) { app.nights.findRunning() == null }
+                        compose.waitUntil(WAIT_MS) { app.nights.findRunning() == null }
                     }
                 }
             }
@@ -87,13 +89,13 @@ class NightNotificationTest {
 
     private fun action(title: String): PendingIntent {
         var selected: PendingIntent? = null
-        compose.waitUntil(10_000) {
+        compose.waitUntil(WAIT_MS) {
             selected =
                 notifications.activeNotifications
                     .singleOrNull { it.notification.channelId == "tracking" }
                     ?.notification
                     ?.actions
-                    ?.singleOrNull { it.title == title }
+                    ?.singleOrNull { it.title.toString() == title }
                     ?.actionIntent
             selected != null
         }
