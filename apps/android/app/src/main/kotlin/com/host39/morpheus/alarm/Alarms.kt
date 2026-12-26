@@ -182,7 +182,8 @@ class Alarms(
 
     @Synchronized
     private fun change(ring: Ring, step: (Ring, Alarm) -> Ring) {
-        val active = load().rings.find { it.ring.id == ring.id } ?: return
+        // A phone action belongs to the displayed step, even if the same alarm is ringing again.
+        val active = load().rings.find { it.ring == ring } ?: return
         store.saveRing(step(active.ring, active.alarm))
         plan()
     }

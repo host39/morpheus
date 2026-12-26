@@ -92,6 +92,34 @@ class AlarmsTest {
     }
 
     @Test
+    fun ignoresActionsFromBeforeTheAlarmSnoozed() {
+        alarms.save(daily)
+        nowMs = sevenMs
+        alarms.wake()
+        val firstRing = checkNotNull(alarms.state.value.current).ring
+        alarms.snooze(firstRing)
+        val snoozed = alarms.state.value.rings.single().ring
+
+        val restored = open()
+        nowMs = snoozed.dueAtMs
+        restored.wake()
+        val currentRing = checkNotNull(restored.state.value.current).ring
+        assertEquals(firstRing.id, currentRing.id)
+        assertEquals(1, currentRing.snoozes)
+
+        restored.snooze(firstRing)
+        assertEquals(currentRing, restored.state.value.current?.ring)
+        restored.dismiss(firstRing)
+        assertEquals(currentRing, restored.state.value.current?.ring)
+        restored.stop(firstRing)
+        assertEquals(currentRing, restored.state.value.current?.ring)
+
+        restored.dismiss(currentRing)
+        assertNull(restored.state.value.current)
+        assertEquals(Outcome.DISMISSED, restored.listRings(sevenMs, nowMs).single().outcome)
+    }
+
+    @Test
     fun doesNotRingTwiceAfterAnEarlyRing() {
         alarms.save(daily)
         assertNull(alarms.findSmartAlarm())
