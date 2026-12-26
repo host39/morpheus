@@ -32,6 +32,38 @@ The [script](../scripts/check-sounds.py) downloads only the selected WAVs, check
 2. Remove each window's mean, measure its level and scale its peak to 0.5 as in [SoundModel](../apps/android/app/src/main/kotlin/com/host39/morpheus/recording/SoundModel.kt). Run the Android app's bundled YAMNet with LiteRT 2.2.0 on the CPU. The run above used Linux x86-64 and model SHA-256 `4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf`.
 3. Send the 521 scores and original level for each window to the [replay example](../packages/replay/examples/sound_clips.rs). It uses the same Rust `Recorder` and `summarize_sounds` as the phone. Count the resulting [sound events](sleep-rules.md#sounds) under sound version 1. Count each clip with at least one unexpected event once in the percentage.
 
+## Checking local nights
+
+Use one uninterrupted room recording per night, with permission from everyone recorded. Keep the files private. A sequence of selected clips cannot measure false alarms per night. No overnight recordings were used for the clip results above.
+
+Prepare the dependencies before going offline. The help command installs the pinned Python dependencies without downloading clips.
+
+```sh
+cargo build --locked -p morpheus-replay --example sound_clips
+uv run --python 3.12 scripts/check-sounds.py --help
+python3 scripts/test_sound_nights.py
+```
+
+Supply a mono 16 kHz, 16-bit PCM WAV up to 16 hours long and its annotation CSV. Repeat `--night` for each additional night.
+
+```sh
+uv run --offline --python 3.12 scripts/check-sounds.py --night room.wav labels.csv
+```
+
+Each `reviewed` interval must have been checked for **all three** kinds. Mark every `snoring`, `coughing` and `talking` event within it. Times are milliseconds from the start, excluding the end. Intervals of the same kind cannot overlap. In this example the first minute was reviewed and only one cough was labelled.
+
+```csv
+kind,start_ms,end_ms
+reviewed,0,60000
+coughing,32000,33100
+```
+
+The check uses one continuous background and event history per WAV. The JSON report lists nights in input order without names, timestamps or audio.
+
+- `duration_ms` is the WAV length. `complete_window_ms` excludes the short tail after the last 975 ms window. `usable_ms` also excludes all-zero windows. `reviewed_usable_ms` counts usable windows wholly within a reviewed interval.
+- `excluded_events` counts detections that touch a gap or extend beyond reviewed usable windows. General noise is outside this comparison. Each remaining detection matches the first unused label of the same kind with positive time overlap. The report counts `matched_events` and unmatched `false_events` by kind. A room event can come from someone else.
+- `complete_nights` counts recordings where every complete window was usable and reviewed. `false_events_per_night` divides each kind's total false events in those recordings by that count. It is `null` if none qualify. Partial results are never extrapolated. The tool cannot tell whether an input covers an entire night or whether the labels are complete.
+
 ## Sources and permission
 
 Karol J. Piczak's [ESC-10 subset](https://github.com/karolpiczak/ESC-50/blob/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6/LICENSE#L6-L13) is available under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The larger ESC-50 dataset has a separate noncommercial license. The [manifest](../scripts/sound-clips.csv) credits each Freesound creator and gives the original title, source link, clip label and digest. All 40 source recordings are listed as CC0. Resampling and scaling happen only during evaluation.
