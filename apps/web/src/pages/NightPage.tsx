@@ -147,12 +147,8 @@ function Report({ details, report }: { details: NightDetails; report: NightRepor
       </section>
       <div className="columns">
         <ScorePanel report={report} />
-        <Panel title="Stages" aside="Share Of The Time Asleep, Estimate">
+        <Panel title="Stages" aside="Estimates">
           <StageShares report={report} />
-          <p className="hint">
-            Estimated from movement. Deep means lying very still for long, and REM is a guess from
-            the usual order of stages. Neither is a sleep lab.
-          </p>
         </Panel>
         <SoundPanel details={details} report={report} />
       </div>
