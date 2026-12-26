@@ -1,4 +1,4 @@
-/* Colors after docs/brand/colors/palette.css. Graph colors are those of the Android app. */
+/* Brand colors from docs/brand/colors/palette.css. Sleep and wake follow the UI guide. */
 :root {
   color-scheme: light dark;
   --canvas: light-dark(#f4f3f8, #0f1220);
@@ -14,7 +14,7 @@
   --ok: light-dark(#3f7350, #8cc0a3);
   --bad: light-dark(#a8402f, #f5b3a6);
 
-  --awake: light-dark(#d9705f, #e27d6b);
+  --awake: light-dark(#d9705f, #f29e8e);
   --rem: light-dark(#8e4fb0, #a04fb8);
   --light: light-dark(#5c9bd8, #5fa3e0);
   --deep-sleep: light-dark(#2f48a8, #4660c8);
