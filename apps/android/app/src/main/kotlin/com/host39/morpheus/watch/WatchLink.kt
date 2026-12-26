@@ -24,21 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-
-/** What the phone knows about the watch. */
-data class LinkState(
-    val connected: Boolean = false,
-    /** Stays after the watch is gone. */
-    val hello: Hello? = null,
-    /** Null while the watch is not connected. */
-    val status: WatchStatus? = null,
-    val oldVersion: Boolean = false,
-)
 
 /** Talks to the watch over whatever [serve] gets, which is Bluetooth outside of tests. */
 class WatchLink(
@@ -114,12 +102,7 @@ class WatchLink(
         val delay = Delay(moment, System.currentTimeMillis() + HEAD_START_MS)
         soundDelay.value = delay
         try {
-            withTimeoutOrNull(LONGEST_ANSWER_MS) {
-                state.first { it.status?.vibratesFor == moment }
-            } ?: return
-            withTimeoutOrNull(HEAD_START_MS) {
-                state.first { it.status?.vibratesFor != moment }
-            }
+            state.awaitPhoneFallback(moment, HEAD_START_MS, LONGEST_ANSWER_MS)
         } finally {
             // The next ring may have begun to wait already.
             soundDelay.compareAndSet(delay, null)
