@@ -1,7 +1,9 @@
 mod support;
 
-use morpheus_domain::{SleepPeriod, TrendPoint, build_trend_point, summarize_trend};
-use support::{analyze, build_night, build_normal_night};
+use morpheus_domain::{
+    SleepPeriod, TrendPoint, build_trend_point, calculate_regularity, night_day, summarize_trend,
+};
+use support::{STILL, analyze, build_night, build_normal_night};
 
 const GOAL: u32 = 8 * 3600;
 const HOUR_MS: i64 = 3_600_000;
@@ -76,4 +78,64 @@ fn has_no_averages_without_nights() {
         analysis: analyze(&build_night(&[])),
     });
     assert_eq!(sleepless.woke_up_minutes, None);
+}
+
+fn sleep(started_at_ms: i64, hours: usize, offset_minutes: i32) -> SleepPeriod {
+    SleepPeriod {
+        started_at_ms,
+        offset_minutes,
+        nap: false,
+        analysis: analyze(&build_night(&[(hours * 60, Some((6, STILL)))])),
+    }
+}
+
+#[test]
+fn a_split_night_uses_the_first_sleep_and_last_waking_in_either_order() {
+    let day = |day: i64| BEDTIME + day * 24 * HOUR_MS;
+    let last = night_day(BEDTIME, 0, false) + 4;
+    let mut periods: Vec<_> = (0..5).map(|index| sleep(day(index), 8, 0)).collect();
+    // The usual midpoint is 03:00. On night three it moves to 04:00 and back.
+    periods[2] = sleep(day(2) + HOUR_MS, 8, 0);
+    let shift = |nights: &[SleepPeriod]| calculate_regularity(nights, last).midpoint_shift_seconds;
+    assert_eq!(shift(&periods), Some(1800));
+
+    // Split midnight to 08:00 at 02:00, resuming at 03:00. A nap is separate.
+    periods[2] = sleep(day(2) + HOUR_MS, 2, 0);
+    periods.push(sleep(day(2) + 4 * HOUR_MS, 5, 0));
+    periods.push(SleepPeriod {
+        nap: true,
+        ..sleep(day(2) - 8 * HOUR_MS, 1, 0)
+    });
+    assert_eq!(shift(&periods), Some(1800));
+    periods.reverse();
+    assert_eq!(shift(&periods), Some(1800));
+}
+
+#[test]
+fn split_and_whole_nights_use_the_same_morning_clock() {
+    let last = night_day(BEDTIME, 0, false) + 4;
+    let start = BEDTIME + 2 * 24 * HOUR_MS;
+    for change in [-1, 1] {
+        let offset = change * 60;
+        let mut periods: Vec<_> = (0..5)
+            .map(|day| {
+                let bedtime = BEDTIME + day * 24 * HOUR_MS;
+                if day < 2 {
+                    sleep(bedtime, 8, 0)
+                } else {
+                    sleep(bedtime - i64::from(change) * HOUR_MS, 8, offset)
+                }
+            })
+            .collect();
+        // On the transition night the clock changes after the first recording ends.
+        periods[2] = sleep(start, 8, offset);
+        let shift =
+            |nights: &[SleepPeriod]| calculate_regularity(nights, last).midpoint_shift_seconds;
+        assert_eq!(shift(&periods), Some(1800));
+        periods[2] = sleep(start, 2, 0);
+        periods.push(sleep(start + 4 * HOUR_MS, 4, offset));
+        assert_eq!(shift(&periods), Some(1800));
+        periods.reverse();
+        assert_eq!(shift(&periods), Some(1800));
+    }
 }

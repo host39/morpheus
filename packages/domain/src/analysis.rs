@@ -11,7 +11,7 @@ use crate::{
 
 /// Version of every rule behind [`NightAnalysis`]. Raise it when the same recording would give a
 /// different result, so that stored results are calculated again.
-pub const ANALYSIS_VERSION: u32 = 2;
+pub const ANALYSIS_VERSION: u32 = 3;
 
 /// The estimate for one night, after the user's corrections.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

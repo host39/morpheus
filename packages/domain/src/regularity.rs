@@ -53,14 +53,7 @@ pub fn calculate_regularity(periods: &[SleepPeriod], last_day: i64) -> Regularit
         .filter(|period| (last_day - REGULARITY_DAYS + 1..=last_day).contains(&owning_day(period)))
         .collect();
     let days = fill_days(&recent);
-    let midpoints: BTreeMap<i64, i64> = recent
-        .iter()
-        .filter(|period| !period.nap)
-        .filter_map(|period| {
-            let day = owning_day(period);
-            Some((day, find_midpoint(period)? - day * DAY_MS))
-        })
-        .collect();
+    let midpoints = find_midpoints(&recent);
 
     let mut pairs = 0;
     let mut same = 0_u32;
@@ -124,11 +117,42 @@ fn fill_days(periods: &[&SleepPeriod]) -> BTreeMap<i64, Day> {
     days
 }
 
-fn find_midpoint(period: &SleepPeriod) -> Option<i64> {
-    let statistics = &period.analysis.statistics;
-    let middle = (statistics.fell_asleep_ms? + statistics.woke_up_ms?) / 2;
-    Some(local_time(
-        period.started_at_ms + middle,
-        period.offset_minutes,
-    ))
+/// A split night has the same midpoint as one recording with an awakening in between.
+/// Combine elapsed times first, then compare the nights by the clock at final waking.
+fn find_midpoints(periods: &[&SleepPeriod]) -> BTreeMap<i64, i64> {
+    struct SleepBounds {
+        onset_ms: i64,
+        wake_ms: i64,
+        offset_minutes: i32,
+    }
+
+    let mut nights = BTreeMap::new();
+    for period in periods.iter().filter(|period| !period.nap) {
+        let statistics = &period.analysis.statistics;
+        let (Some(onset), Some(wake)) = (statistics.fell_asleep_ms, statistics.woke_up_ms) else {
+            continue;
+        };
+        let onset_ms = period.started_at_ms + onset;
+        let wake_ms = period.started_at_ms + wake;
+        let bounds = nights.entry(owning_day(period)).or_insert(SleepBounds {
+            onset_ms,
+            wake_ms,
+            offset_minutes: period.offset_minutes,
+        });
+        bounds.onset_ms = bounds.onset_ms.min(onset_ms);
+        if wake_ms > bounds.wake_ms {
+            bounds.wake_ms = wake_ms;
+            bounds.offset_minutes = period.offset_minutes;
+        }
+    }
+    nights
+        .into_iter()
+        .map(|(day, bounds)| {
+            let middle = bounds.onset_ms.midpoint(bounds.wake_ms);
+            (
+                day,
+                local_time(middle, bounds.offset_minutes) - day * DAY_MS,
+            )
+        })
+        .collect()
 }
