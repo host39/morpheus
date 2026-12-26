@@ -34,4 +34,8 @@ data class Playback(val lullaby: Lullaby, val endMs: Long)
 
 /** From 1 to 0 while a sound fades out until [endMs]. */
 fun findFade(nowMs: Long, endMs: Long, fadeMs: Long): Float =
-    ((endMs - nowMs).toFloat() / fadeMs).coerceIn(0f, 1f)
+    when {
+        nowMs >= endMs -> 0f
+        fadeMs <= 0L -> 1f
+        else -> ((endMs - nowMs).toFloat() / fadeMs).coerceAtMost(1f)
+    }
