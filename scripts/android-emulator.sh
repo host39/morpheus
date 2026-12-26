@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts an Android emulator on a CI runner and returns once it has booted.
-# Usage: android-emulator.sh [phone|watch]
+# Usage: android-emulator.sh [phone|phone-no-play|watch]
 set -euo pipefail
 
 sdk="${ANDROID_HOME:?The Android SDK is needed}"
@@ -8,6 +8,10 @@ kind="${1:-phone}"
 case "$kind" in
   phone)
     image="system-images;android-36;google_apis;x86_64"
+    device=pixel_6
+    ;;
+  phone-no-play)
+    image="system-images;android-36;default;x86_64"
     device=pixel_6
     ;;
   watch)
