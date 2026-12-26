@@ -147,6 +147,24 @@ cargo run -p morpheus-replay -- night.csv.gz reference.csv
 
 The first file comes from the sensor test app. The optional second one is a hypnogram with `start_seconds,end_seconds,stage` on each line, counted from the start of the recording. The report has the series, the analysis, and the accuracy, Cohen's kappa, sensitivity and precision of each stage. Another app is a comparison and not the truth.
 
+### Comparing Stages by Room Sound
+
+To compare one saved recording against the same kind of reference, try the [synthetic example](../packages/replay/tests/fixtures/room.json).
+
+```bash
+cargo run -p morpheus-replay -- --recording packages/replay/tests/fixtures/room.json packages/replay/tests/fixtures/reference.csv
+```
+
+For your own comparison, supply a local `Recording` JSON object with `source` set to `recorded`, `epochs`, `events` and `sounds`. This is the `readings` object of a plaintext `VersionedRecording`. The command accepts up to 8 MiB after decompression. It cannot open an encrypted account export. Keep the files private. No audio is needed. Sensor Test CSV files contain no sound observations.
+
+The command prints aggregate agreement overall and for three groups of 30-second epochs.
+
+- **Monitored with snoring** has a noise level and overlaps a grouped snoring event for any length of time.
+- **Monitored without snoring** has a noise level and no such overlap. Other sounds can occur.
+- **Unmonitored** has no usable noise level, even if a sound was detected.
+
+It runs the usual stage estimate once without corrections. Missing movement or reference labels stay out of all comparisons. A reference label of `asleep` counts only for sleep versus wake. Check the sample counts before comparing groups. The microphone cannot tell who made a sound. Differences between groups alone cannot show whether using sound would improve the estimate.
+
 ## Sources
 
 - Cole et al., [Automatic sleep/wake identification from wrist activity](https://doi.org/10.1093/sleep/15.5.461), 1992, for the weights and the rescoring. The values were taken from later descriptions, such as [this comparison of scoring methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC8472753/).

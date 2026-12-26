@@ -1,0 +1,24 @@
+{
+  "source": "recorded",
+  "epochs": [
+    {"movement": {"mean": 0, "peak": 0}, "noise": {"mean": -42, "peak": -32}},
+    {"wrist": {"mean": 0, "peak": 0}, "noise": {"mean": -42, "peak": -32}},
+    {"movement": {"mean": 0, "peak": 0}},
+    {"noise": {"mean": -42, "peak": -32}},
+    {"movement": {"mean": 0, "peak": 0}, "noise": {"mean": -42, "peak": -32}},
+    {"movement": {"mean": 0, "peak": 0}, "noise": {"mean": -42, "peak": -32}},
+    {"movement": {"mean": 0, "peak": 0}}
+  ],
+  "events": [{"atMs": 0, "kind": "unlocked"}],
+  "sounds": [
+    {"atMs": 29025, "kind": "snoring", "confidence": 72},
+    {"atMs": 30000, "kind": "snoring", "confidence": 72},
+    {"atMs": 30975, "kind": "snoring", "confidence": 72},
+    {"atMs": 60000, "kind": "snoring", "confidence": 75},
+    {"atMs": 60975, "kind": "snoring", "confidence": 75},
+    {"atMs": 61950, "kind": "snoring", "confidence": 75},
+    {"atMs": 120000, "kind": "talking", "confidence": 88},
+    {"atMs": 120975, "kind": "talking", "confidence": 88},
+    {"atMs": 125000, "kind": "snoring", "confidence": 95}
+  ]
+}
