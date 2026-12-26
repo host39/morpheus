@@ -35,6 +35,7 @@ A newer version installs over the old one with `adb install -r`, as long as both
 | Permissions for heart rate | No. They belong to Android |
 
 The build fails when a dependency brings Google Play services, Play Core or Firebase into an app.
+The Android workflow also checks that the phone APK installs, opens and reinstalls on an AOSP emulator with both Play Store and Play services absent. Upgrading between versions and pairing a physical watch still need device tests ([#4](https://github.com/host39/morpheus/issues/4)).
 
 | Not supported | Why |
 | --- | --- |
