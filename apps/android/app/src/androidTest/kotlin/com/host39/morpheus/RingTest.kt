@@ -1,5 +1,7 @@
 package com.host39.morpheus
 
+import android.media.AudioAttributes
+import android.media.AudioManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -16,6 +18,7 @@ import com.host39.morpheus.alarm.Outcome
 import com.host39.morpheus.alarm.PROBLEM_COUNT
 import com.host39.morpheus.alarm.Phase
 import com.host39.morpheus.alarm.Ring
+import com.host39.morpheus.lullaby.LullabyService
 import java.time.DayOfWeek
 import java.time.LocalTime
 import org.junit.After
@@ -178,6 +181,36 @@ class RingTest {
         compose.waitUntil(WAIT_MS) { currentPhase() == null }
 
         assertEquals(Outcome.DISMISSED, lastRing().outcome)
+    }
+
+    @Test
+    fun anAlarmStopsTheLullabyAndKeepsItsOwnVolume() {
+        val audio = Phone.app.getSystemService(AudioManager::class.java)
+        val alarmVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+        val alarm = Alarm(time = LocalTime.of(3, 0), enabled = false, riseSeconds = 0)
+        fun plays(usage: Int) =
+            audio.activePlaybackConfigurations.any {
+                it.audioAttributes.usage == usage
+            }
+        alarms.save(alarm)
+
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { LullabyService.play(it) }
+                compose.waitUntil(WAIT_MS) {
+                    LullabyService.state.value != null && plays(AudioAttributes.USAGE_MEDIA)
+                }
+
+                alarms.test(alarm)
+                compose.waitUntil(WAIT_MS) {
+                    currentPhase() == Phase.RINGING && LullabyService.state.value == null
+                }
+                compose.waitUntil(WAIT_MS) { plays(AudioAttributes.USAGE_ALARM) }
+                assertEquals(alarmVolume, audio.getStreamVolume(AudioManager.STREAM_ALARM))
+            }
+        } finally {
+            LullabyService.stop(Phone.app)
+        }
     }
 
     @Test
