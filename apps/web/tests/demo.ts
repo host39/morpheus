@@ -172,7 +172,10 @@ function createReadings(random: () => number, epochs: number) {
   // A watch that was put on late, on three nights of four.
   const wornFrom = random() < 0.75 ? 40 : epochs;
   const snoring = Math.floor(epochs * 0.2);
-  const sounds = [];
+  const sounds = [
+    { atMs: 2 * EPOCH_MS, kind: "coughing", confidence: 83 },
+    { atMs: 3 * EPOCH_MS, kind: "noise", confidence: 0 },
+  ];
   for (let second = 0; second < 900; second += 3) {
     sounds.push({ atMs: snoring * EPOCH_MS + second * 1000, kind: "snoring", confidence: 71 });
   }

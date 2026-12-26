@@ -273,29 +273,38 @@ function describePart(part: ScorePart, pairs: number) {
   }
 }
 
+function formatSoundDuration(seconds: number): string {
+  return seconds > 0 && seconds < 60
+    ? `${Math.max(1, Math.round(seconds))}s`
+    : formatDuration(seconds);
+}
+
 function SoundPanel({ details, report }: { details: NightDetails; report: NightReport }) {
   const { night } = details;
+  const { listenedSeconds, snoringSeconds } = report;
   const heard = [
     ...report.sounds.map((sound) => ({
       id: `${sound.kind} ${sound.interval.startMs}`,
       atMs: sound.interval.startMs,
       text: SOUND_LABELS[sound.kind],
-      length: formatDuration((sound.interval.endMs - sound.interval.startMs) / 1000),
+      length: formatSoundDuration((sound.interval.endMs - sound.interval.startMs) / 1000),
+      match: sound.kind === "noise" ? "" : formatShare(sound.confidence),
     })),
     ...report.events.map((event) => ({
       id: `${event.kind} ${event.atMs}`,
       atMs: event.atMs,
       text: EVENT_LABELS[event.kind],
       length: "",
+      match: "",
     })),
   ].sort((first, second) => first.atMs - second.atMs);
   return (
     <Panel
       title="Sounds And Events"
       aside={
-        report.listenedSeconds === 0
+        listenedSeconds === 0
           ? "Microphone Off"
-          : `Snoring ${formatDuration(report.snoringSeconds)}`
+          : `Snoring ${formatSoundDuration(snoringSeconds)} · ${formatShare((snoringSeconds / listenedSeconds) * 100)} of monitored time`
       }
     >
       {heard.length === 0 ? (
@@ -304,10 +313,10 @@ function SoundPanel({ details, report }: { details: NightDetails; report: NightR
         <div className="scroll">
           <Table
             label="Sounds And Events"
-            columns={["Time", "What", "Length"]}
-            rows={heard.map(({ id, atMs, text, length }) => ({
+            columns={["Time", "What", "Length", "Model Match"]}
+            rows={heard.map(({ id, atMs, text, length, match }) => ({
               id,
-              cells: [formatTime(night.startedAtMs + atMs, night), text, length],
+              cells: [formatTime(night.startedAtMs + atMs, night), text, length, match],
             }))}
           />
         </div>
