@@ -225,6 +225,7 @@ function createReadings(random: () => number, epochs: number) {
 interface Demo {
   /** The night with a correction, a rating, tags, a note and an alarm. */
   newest: string;
+  manualNap: string;
   days: number;
 }
 
@@ -343,10 +344,11 @@ export async function uploadNights(server: string, token: string, days = 45): Pr
       );
     }
   }
+  const manualNap = crypto.randomUUID();
   changes.push(
     change(
       "night",
-      crypto.randomUUID(),
+      manualNap,
       night(lastDay - 4 * DAY_MS + 9 * HOUR_MS, 42 * 60_000, {
         nap: true,
         source: "manual",
@@ -362,7 +364,7 @@ export async function uploadNights(server: string, token: string, days = 45): Pr
       token,
     );
   }
-  return { newest, days };
+  return { newest, manualNap, days };
 }
 
 if (import.meta.main) {

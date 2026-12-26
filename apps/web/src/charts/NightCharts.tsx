@@ -1,11 +1,12 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useState } from "react";
 import { MilestonePlot, MilestoneText, nightMilestones } from "#web/charts/NightMilestones.tsx";
-import { condense, isAsleep, listMarks, pickStep, STEP_MS, toBlocks } from "#web/charts/spans.ts";
+import { condense, listMarks, pickStep, STEP_MS, toBlocks } from "#web/charts/spans.ts";
 import { useWidth } from "#web/charts/useWidth.ts";
 import {
   clockMinutes,
   formatDuration,
   formatHour,
+  formatShare,
   formatTime,
   NO_DATA,
   STAGE_LABELS,
@@ -535,33 +536,64 @@ function Series(props: {
   );
 }
 
-/** Shares of the time asleep, which add up to the whole. */
+/** Awake has its own denominator, so only sleep stages belong in the stacked bar. */
 export function StageShares({ report }: { report: NightReport }) {
-  const { lightShare, deepShare, remShare, lightSeconds, deepSeconds, remSeconds } =
-    report.estimate.statistics;
-  const known = report.estimate.spans.some(({ stage }) => isAsleep(stage) && stage !== "asleep");
-  if (!known) return <p className="hint">Stages need readings of the phone.</p>;
-  const parts = [
-    { stage: "light", share: lightShare ?? 0, seconds: lightSeconds },
-    { stage: "deep", share: deepShare ?? 0, seconds: deepSeconds },
-    { stage: "rem", share: remShare ?? 0, seconds: remSeconds },
-  ] as const;
+  const {
+    awakeShare,
+    awakeSeconds,
+    lightShare,
+    deepShare,
+    remShare,
+    lightSeconds,
+    deepSeconds,
+    remSeconds,
+  } = report.estimate.statistics;
+  const sleep =
+    lightShare === null || deepShare === null || remShare === null
+      ? []
+      : ([
+          { stage: "light", share: lightShare, seconds: lightSeconds },
+          { stage: "deep", share: deepShare, seconds: deepSeconds },
+          { stage: "rem", share: remShare, seconds: remSeconds },
+        ] as const);
+  if (sleep.length === 0 && awakeSeconds === 0) {
+    return <p className="hint">No stage estimates are available.</p>;
+  }
   return (
     <>
-      <div className="shares" aria-hidden="true">
-        {parts.map((part) => (
-          <span key={part.stage} className={part.stage} style={{ flexGrow: part.share }} />
-        ))}
-      </div>
+      {sleep.length > 0 && (
+        <div className="shares" aria-hidden="true">
+          {sleep.map((part) => (
+            <span key={part.stage} className={part.stage} style={{ flexGrow: part.share }} />
+          ))}
+        </div>
+      )}
       <ul className="legend values">
-        {parts.map((part) => (
+        {sleep.map((part) => (
           <li key={part.stage} className={part.stage}>
             {STAGE_LABELS[part.stage]}
-            <b>{Math.round(part.share)}%</b>
+            <b>{formatShare(part.share)}</b>
             <span>{formatDuration(part.seconds)}</span>
           </li>
         ))}
+        {awakeShare !== null && (
+          <li className="awake">
+            {STAGE_LABELS.awake}
+            <b>{formatShare(awakeShare)}</b>
+            <span>{formatDuration(awakeSeconds)}</span>
+          </li>
+        )}
       </ul>
+      <p className="hint">
+        Light, Deep and REM are shares of sleep with a known stage. Awake is a share of time in bed,
+        excluding gaps.
+      </p>
+      {sleep.length > 0 && (
+        <p className="hint">
+          Deep means long stretches of stillness and can exceed what a sleep lab measures. REM is a
+          low-confidence estimate based on the usual order of stages.
+        </p>
+      )}
     </>
   );
 }

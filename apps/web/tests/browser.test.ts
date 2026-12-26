@@ -14,12 +14,13 @@ const username = `web_${Date.now()}`;
 let browser: Browser;
 let token: string;
 let newest: string;
+let manualNap: string;
 /** What the browser stores after signing in, so that not every test does it again. */
 let signedIn: Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 before(async () => {
   token = await signUp(SERVER, username);
-  ({ newest } = await uploadNights(SERVER, token, 20));
+  ({ newest, manualNap } = await uploadNights(SERVER, token, 20));
   browser = await launch();
   const page = await browser.newPage({ baseURL: SERVER });
   await signIn(page, username);
@@ -119,6 +120,40 @@ test("the browser calculates a night by the clock of the bedroom", () =>
     ]) {
       assert.ok(text.includes(expected), `${expected} is missing in: ${text}`);
     }
+  }));
+
+test("awake time is separate from the sleep stages and uses its own share", () =>
+  open(`/nights/${newest}`, 360, async (page) => {
+    const panel = page.getByRole("region", { name: "Stages", exact: true });
+    await panel.waitFor();
+    const { report } = await fixtureNight(SERVER, token, newest);
+    assert.ok(report);
+    const { awakeShare, lightShare, deepShare, remShare } = report.estimate.statistics;
+    for (const [label, share] of Object.entries({
+      Awake: awakeShare,
+      Light: lightShare,
+      Deep: deepShare,
+      REM: remShare,
+    })) {
+      assert.ok(share !== null);
+      const item = panel.getByRole("listitem").filter({ hasText: label });
+      assert.equal(await item.count(), 1, label);
+      assert.equal(await item.locator("b").innerText(), `${Math.round(share)}%`);
+    }
+    assert.equal(await panel.locator(".shares span").count(), 3);
+    const text = await panel.innerText();
+    assert.match(text, /sleep with a known stage/);
+    assert.match(text, /time in bed, excluding gaps/);
+    assert.match(text, /low-confidence estimate/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  }));
+
+test("a manual nap has no stage percentages", () =>
+  open(`/nights/${manualNap}`, 360, async (page) => {
+    const panel = page.getByRole("region", { name: "Stages", exact: true });
+    await panel.waitFor();
+    assert.equal(await panel.getByRole("listitem").count(), 0);
+    assert.doesNotMatch(await panel.innerText(), /%/);
   }));
 
 test("the shared cursor stays on a tapped reading after the finger lifts", () =>
