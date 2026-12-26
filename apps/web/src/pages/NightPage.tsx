@@ -20,7 +20,6 @@ import {
 } from "#web/format.ts";
 import type { NightDetails } from "#web/generated/NightDetails.ts";
 import type { NightReport } from "#web/generated/NightReport.ts";
-import type { ScorePart } from "#web/generated/ScorePart.ts";
 import type { StageSpan } from "#web/generated/StageSpan.ts";
 import { describeRing, listCorrections, SOURCE_LABELS } from "#web/night.ts";
 import { Figure } from "#web/parts/Figure.tsx";
@@ -30,6 +29,7 @@ import { Facts, Panel } from "#web/parts/Panel.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
 import { Rating, Tags } from "#web/parts/Rating.tsx";
 import { Table } from "#web/parts/Table.tsx";
+import { describePart } from "#web/score.ts";
 
 export function NightPage() {
   const { id } = useParams();
@@ -202,7 +202,7 @@ function ScorePanel({ report }: { report: NightReport }) {
       ) : (
         <ul className="score">
           {score.parts.map((part) => {
-            const { name, value, target } = describePart(part, regularity.pairs);
+            const { name, value, target } = describePart(part, regularity);
             return (
               <li key={part.kind}>
                 <span>
@@ -221,56 +221,6 @@ function ScorePanel({ report }: { report: NightReport }) {
       )}
     </Panel>
   );
-}
-
-function describePart(part: ScorePart, pairs: number) {
-  const count = (value: number) => String(Math.round(value));
-  switch (part.kind) {
-    case "duration":
-      return {
-        name: "Duration",
-        value: orNoData(part.value, formatDuration),
-        target: `Goal ${formatDuration(part.target)}`,
-      };
-    case "efficiency":
-      return {
-        name: "Efficiency",
-        value: orNoData(part.value, formatShare),
-        target: `Target ${formatShare(part.target)}`,
-      };
-    case "awakenings":
-      return {
-        name: "Awakenings",
-        value: orNoData(part.value, count),
-        target: `Target ${count(part.target)} Or Fewer`,
-      };
-    case "regularity":
-      return {
-        name: "Regularity",
-        value: part.value === null ? "Not Yet" : `${count(part.value)} Of 100`,
-        target:
-          part.value === null
-            ? `After 5 Nights In A Row, ${pairs} Of 4 Pairs So Far`
-            : `Target ${count(part.target)}`,
-      };
-    case "deep":
-      return {
-        name: "Deep Sleep, Estimated",
-        value: orNoData(part.value, formatShare),
-        target: `Target ${formatShare(part.target)}`,
-      };
-    case "snoring":
-      return {
-        name: "Snoring, Estimated",
-        value: orNoData(part.value, (share) =>
-          share > 0 && share < 1 ? "<1%" : formatShare(share),
-        ),
-        target:
-          part.value === null
-            ? "Too Little Microphone Coverage"
-            : `Target ${formatShare(part.target)} Of Monitored Sleep`,
-      };
-  }
 }
 
 function formatSoundDuration(seconds: number): string {

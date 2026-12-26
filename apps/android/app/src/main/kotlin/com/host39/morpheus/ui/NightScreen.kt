@@ -293,21 +293,26 @@ private fun describePart(part: ScorePart, report: NightReport): Triple<String, S
         ScorePartKind.DURATION ->
             Triple(
                 "Duration",
-                formatDuration((value ?: 0.0).toInt()),
+                value?.let { formatDuration(it.toInt()) } ?: "No Data",
                 "Goal ${formatDuration(part.target.toInt())}" +
-                    formatDifference(difference) { formatDuration(it.toInt()) },
+                    formatDifference(difference) {
+                        if (it < 60) "Less Than 1 Min"
+                        else formatDuration((it / 60).roundToInt() * 60)
+                    },
             )
         ScorePartKind.EFFICIENCY ->
             Triple(
                 "Efficiency",
                 formatShare(value),
-                "Target ${formatShare(part.target)}" + formatDifference(difference, ::formatShare),
+                "Target ${formatShare(part.target)}" +
+                    formatDifference(difference, ::percentagePoints),
             )
         ScorePartKind.AWAKENINGS ->
             Triple(
                 "Awakenings",
-                "${(value ?: 0.0).roundToInt()}",
-                "Target ${part.target.roundToInt()} or fewer",
+                value?.roundToInt()?.toString() ?: "No Data",
+                "Target ${part.target.roundToInt()} or fewer" +
+                    formatDifference(difference) { units(it, "Awakening") },
             )
         ScorePartKind.REGULARITY ->
             Triple(
@@ -316,22 +321,28 @@ private fun describePart(part: ScorePart, report: NightReport): Triple<String, S
                 if (value == null) {
                     "Appears after 5 nights in a row. ${report.regularity.pairs} of 4 pairs so far."
                 } else {
-                    val shift = report.regularity.midpointShiftSeconds?.toInt() ?: 0
-                    "Target ${part.target.roundToInt()} · Middle Of Sleep Moved ${formatDuration(shift)}"
+                    val shift =
+                        report.regularity.midpointShiftSeconds?.toInt()?.let(::formatDuration)
+                    "Target ${part.target.roundToInt()}" +
+                        formatDifference(difference) { units(it, "Point") } +
+                        (shift?.let { " · Middle Of Sleep Moved $it" } ?: "")
                 },
             )
         ScorePartKind.DEEP ->
             Triple(
                 "Deep Sleep, Estimated",
                 formatShare(value),
-                "Target ${formatShare(part.target)}" + formatDifference(difference, ::formatShare),
+                "Target ${formatShare(part.target)}" +
+                    formatDifference(difference, ::percentagePoints),
             )
         ScorePartKind.SNORING ->
             Triple(
                 "Snoring, Estimated",
                 if (value != null && value > 0 && value < 1) "<1%" else formatShare(value),
                 if (value == null) "Too little microphone coverage."
-                else "Target ${formatShare(part.target)} of monitored sleep",
+                else
+                    "Target ${formatShare(part.target)} of monitored sleep" +
+                        formatDifference(difference, ::percentagePoints),
             )
     }
 }
@@ -339,9 +350,19 @@ private fun describePart(part: ScorePart, report: NightReport): Triple<String, S
 private fun formatDifference(difference: Double?, format: (Double) -> String): String =
     when {
         difference == null -> ""
-        difference < 0 -> " · ${format(abs(difference))} Under"
-        else -> " · Reached"
+        difference == 0.0 -> " · At Target"
+        difference < 0 -> " · ${format(abs(difference))} Below Target"
+        else -> " · ${format(difference)} Above Target"
     }
+
+private fun percentagePoints(value: Double): String = units(value, "Percentage Point")
+
+private fun units(value: Double, unit: String): String {
+    val tenths = (value * 10).roundToInt()
+    if (tenths == 0) return "Less Than 0.1 $unit"
+    val number = if (tenths % 10 == 0) (tenths / 10).toString() else (tenths / 10.0).toString()
+    return "$number $unit${if (tenths == 10) "" else "s"}"
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
