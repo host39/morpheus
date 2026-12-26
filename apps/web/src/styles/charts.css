@@ -249,8 +249,38 @@ button.timeline-row:hover {
   padding-top: 28px;
 }
 
-.sensor-readings {
+.sensor-readings,
+.milestone-text {
   margin-top: 12px;
+}
+
+.milestone-text summary {
+  color: var(--accent-text);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.milestone-plot {
+  overflow: visible;
+}
+
+.milestone-plot path,
+.milestone-legend path {
+  fill: var(--text);
+}
+
+.milestone-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--soft);
+  font-size: 0.8125rem;
+}
+
+.milestone-legend li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .sensor-reading-table:not([hidden]) {

@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useState } from "react";
+import { MilestonePlot, MilestoneText, nightMilestones } from "#web/charts/NightMilestones.tsx";
 import { condense, isAsleep, listMarks, pickStep, STEP_MS, toBlocks } from "#web/charts/spans.ts";
 import { useWidth } from "#web/charts/useWidth.ts";
 import {
@@ -64,7 +65,7 @@ interface Scale {
 /** Everything the phone measured in one night, on one time axis with one cursor. */
 export function NightCharts({ details, report }: { details: NightDetails; report: NightReport }) {
   const { night, day, rings } = details;
-  const { spans } = report.estimate;
+  const { spans, statistics } = report.estimate;
   const { activity, lux, noise, heartRates, fromWrist } = report.readings;
   const [area, width] = useWidth<HTMLDivElement>();
   const [cursorMs, setCursorMs] = useState<number | null>(null);
@@ -115,8 +116,9 @@ export function NightCharts({ details, report }: { details: NightDetails; report
   const highestRate = Math.max(HIGHEST_HEART_RATE, ...heartRates.map((value) => value ?? 0));
   const { average, lowest } = report.heart;
   const without = night.source === "recorded" ? null : "Entered without sensors.";
+  const milestones = nightMilestones(startMs, statistics);
 
-  return (
+  const charts = (
     <div className="night-charts">
       <div
         className="cursor-area"
@@ -214,6 +216,9 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       >
         <Series scale={scale} values={noise} highest={highestNoise} color="noise" />
       </ChartRow>
+      <ChartRow name="Night Milestones" missing={null}>
+        <MilestonePlot milestones={milestones} width={width} x={scale.x} />
+      </ChartRow>
       <ChartRow name="Events" kind="Measured" missing={null}>
         <svg width={width} height={34} role="img" aria-label="Events, listed below">
           {report.sounds.map((sound) => (
@@ -260,6 +265,12 @@ export function NightCharts({ details, report }: { details: NightDetails; report
         <li className="ring">Alarm Rang</li>
       </ul>
     </div>
+  );
+  return (
+    <>
+      {charts}
+      <MilestoneText night={night} milestones={milestones} />
+    </>
   );
 }
 
@@ -387,7 +398,7 @@ function findMissing(
 
 function ChartRow(props: {
   name: string;
-  kind: "Estimate" | "Measured";
+  kind?: "Estimate" | "Measured";
   value?: string;
   range?: string;
   missing: string | null;
@@ -397,7 +408,7 @@ function ChartRow(props: {
     <figure className="chart-row">
       <figcaption>
         <b>{props.name}</b>
-        <span>{props.kind}</span>
+        {props.kind && <span>{props.kind}</span>}
         {props.missing === null && <output>{props.value || props.range}</output>}
       </figcaption>
       {props.missing === null ? props.children : <p className="hint">{props.missing}</p>}
