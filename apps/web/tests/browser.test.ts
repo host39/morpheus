@@ -168,6 +168,47 @@ test("the shared cursor stays on a tapped reading after the finger lifts", () =>
     assert.match(await light.locator("output").innerText(), / Lux$/);
   }));
 
+test("night graphs keep their order and visibility on reload while readings stay accessible", () =>
+  open(`/nights/${newest}`, 360, async (page) => {
+    const labels = page.locator(".night-charts .chart-row figcaption b");
+    const arrange = page.getByText("Arrange Graphs", { exact: true });
+    const events = page.locator(".chart-row", {
+      has: page.getByRole("img", { name: "Events, listed below" }),
+    });
+    await events.waitFor();
+    assert.equal(await events.locator("figcaption").innerText(), "Events");
+    await arrange.press("Enter");
+    await page.getByRole("button", { name: "Move Movement Up" }).click();
+    assert.deepEqual((await labels.allTextContents()).slice(0, 2), ["Movement", "Sleep Stages"]);
+    await page.getByRole("checkbox", { name: "Movement", exact: true }).uncheck();
+    assert.ok(!(await labels.allTextContents()).includes("Movement"));
+    await page.reload();
+    await arrange.press("Enter");
+    const movement = page.getByRole("checkbox", { name: "Movement", exact: true });
+    assert.equal(await movement.isChecked(), false);
+    await movement.check();
+    assert.deepEqual((await labels.allTextContents()).slice(0, 2), ["Movement", "Sleep Stages"]);
+    for (const option of await page.locator(".graph-arrangement").getByRole("checkbox").all()) {
+      await option.uncheck();
+    }
+    await page.getByText("All graphs are hidden.").waitFor();
+    await page.getByRole("button", { name: "Show Sensor Readings As Text" }).click();
+    await page.getByRole("table", { name: "Movement Readings" }).waitFor();
+    await page.getByText("About The Graphs", { exact: true }).click();
+    await page.getByText("Sleep stages are estimated from movement", { exact: false }).waitFor();
+    await page
+      .getByText(/recorded alarm and device events alongside estimated sound classifications/)
+      .waitFor();
+    await movement.check();
+    const slider = page.getByRole("slider", { name: "Time Of The Night" });
+    await slider.tap();
+    assert.match(
+      await page.locator(".chart-row output").first().innerText(),
+      /^\d+%, (Phone|Watch)$/,
+    );
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  }));
+
 test("sensor readings have a paged table with bedroom times, sources, and gaps", () =>
   open(`/nights/${newest}`, 360, async (page) => {
     const toggle = page.getByRole("button", { name: "Show Sensor Readings As Text" });
