@@ -44,7 +44,7 @@ class Alarms(
     fun wake() {
         val nowMs = readClock()
         store.listAlarms().forEach { stored ->
-            val dueAtMs = stored.nextAtMs?.takeIf { it <= nowMs } ?: return@forEach
+            val dueAtMs = stored.nextInCurrentZone()?.takeIf { it <= nowMs } ?: return@forEach
             if (nowMs - dueAtMs <= Ring.LATEST_MS) start(stored, dueAtMs, nowMs)
             else settle(stored, dueAtMs)
         }
@@ -141,7 +141,7 @@ class Alarms(
     fun findSmartAlarm(): StoredAlarm? {
         val nowMs = readClock()
         return state.value.alarms.firstOrNull { stored ->
-            val nextAtMs = stored.nextAtMs ?: return@firstOrNull false
+            val nextAtMs = stored.nextInCurrentZone() ?: return@firstOrNull false
             stored.alarm.smartMinutes > 0 &&
                 nowMs in nextAtMs - stored.alarm.smartMinutes * MINUTE_MS..<nextAtMs
         }
@@ -151,7 +151,7 @@ class Alarms(
     @Synchronized
     fun startEarly(alarmId: String) {
         val stored = store.listAlarms().find { it.alarm.id == alarmId } ?: return
-        start(stored, stored.nextAtMs ?: return, readClock())
+        start(stored, stored.nextInCurrentZone() ?: return, readClock())
         // The phone lets an app make a sound from the background only when an alarm wakes it.
         plan()
     }
@@ -212,7 +212,7 @@ class Alarms(
         val nowMs = readClock()
         store.listAlarms().forEach { stored ->
             val after = maxOf(nowMs, stored.handledUntilMs)
-            val nextAtMs = stored.alarm.findNext(toLocal(after))?.toInstant()?.toEpochMilli()
+            val nextAtMs = stored.alarm.nextAfter(after)
             if (nextAtMs != stored.nextAtMs) store.saveAlarm(stored.copy(nextAtMs = nextAtMs))
         }
         val state = load()
@@ -232,6 +232,14 @@ class Alarms(
             },
         )
     }
+
+    /** A callback can arrive from the old schedule before the time-zone broadcast. */
+    private fun StoredAlarm.nextInCurrentZone(): Long? = nextAtMs?.takeIf {
+        alarm.nextAfter(it - 1) == it
+    }
+
+    private fun Alarm.nextAfter(atMs: Long): Long? =
+        findNext(toLocal(atMs))?.toInstant()?.toEpochMilli()
 
     private fun toLocal(atMs: Long) = Instant.ofEpochMilli(atMs).atZone(ZoneId.systemDefault())
 
