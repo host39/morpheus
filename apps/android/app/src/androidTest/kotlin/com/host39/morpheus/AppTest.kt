@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.link.WatchStatus
 import com.host39.morpheus.lullaby.LullabyService
 import com.host39.morpheus.night.Accent
@@ -34,6 +35,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -79,6 +81,25 @@ class AppTest {
             assertEquals(null, NightService.state.value)
             val recording = store.readRecording(store.listNights().single())
             assertNotNull(recording.epochs.first().movement)
+        }
+    }
+
+    @Test
+    fun recordsANapFromThePhone() {
+        launch {
+            press("Nap")
+            waitFor("Pause")
+            assertEquals(true, NightService.state.value?.nap)
+
+            press("Stop")
+            waitFor("Review And Correct")
+
+            val nap = store.listNights().single()
+            assertTrue(nap.nap)
+            assertEquals(NightSource.RECORDED, nap.source)
+            assertEquals(nap.localTime(0).toLocalDate(), nap.day)
+            assertNotNull(nap.endedAtMs)
+            assertNull(NightService.state.value)
         }
     }
 
