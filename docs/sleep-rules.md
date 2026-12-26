@@ -1,6 +1,11 @@
 # Sleep Rules
 
-How Morpheus turns a recording into stages, totals and a score. The code is [`packages/domain`](../packages/domain), and this page describes analysis version 1, movement version 2, sound version 1 and score version 1.
+Morpheus turns a recording into stages, totals and a score. The rules in [`packages/domain`](../packages/domain) have separate versions.
+
+- Analysis version 2
+- Movement version 2
+- Sound version 1
+- Score version 1
 
 Everything here is an estimate for wellness and not a medical result. No constant has been checked against a sleep lab yet. The [replay tool](#comparing-with-a-reference) exists to do that.
 
@@ -26,7 +31,7 @@ With a watch, the movement of the wrist counts, and the phone only fills the tim
 3. Webster's rules follow. After 4, 10 or 15 minutes awake, the next 1, 3 or 4 minutes are awake too. Up to 6 minutes of sleep between two awake periods of 10 minutes are awake, and up to 10 minutes between two of 20.
 4. Sleep starts with the first 10 minutes asleep in a row.
 
-A gap is unknown. It is not sleep, not waking and not an awakening.
+Analysis version 2 applies each minute's decision only to the 30-second epochs with movement readings. If either half is missing, it stays unknown even during an unlock. A gap breaks continuous stretches of sleep or waking, so sleep onset requires 20 consecutive observed epochs. A watch reading that arrives later can fill the gap when the night is recalculated.
 
 Lying still while awake looks like sleep to every method based on movement, so time asleep is more likely too long than too short.
 
@@ -109,7 +114,7 @@ How often it is wrong in a night at home is not known yet.
 
 ## Regularity
 
-The Sleep Regularity Index compares every minute with the same minute one day later. 100 is the same schedule every day and 0 is no pattern. It looks at the last 14 days and needs 4 pairs of recorded days in a row, for example 5 nights without a break. Days without a recording are unknown. The middle-of-sleep shift is the average change from one night to the next.
+The Sleep Regularity Index compares every minute with the same minute one day later. 100 is the same schedule every day and 0 is no pattern. It looks at the last 14 days and needs 4 pairs of recorded days in a row, for example 5 nights without a break. Days without a recording are unknown. A minute with a gap in either half is left out of the comparison. The middle-of-sleep shift is the average change from one night to the next.
 
 ## Score
 

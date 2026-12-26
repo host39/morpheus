@@ -220,6 +220,9 @@ class SyncTest {
         val username = createUsername()
         library.nights.addSampleNight(daysAgo = 1)
         assertNull(create(username))
+        // Sign-in schedules the first sync, which creates the vault we are about to rotate.
+        assertTrue(sync.synchronize())
+        assertEquals(Encryption.SERVER, sync.state.value.status?.encryption)
         val recoveryKey = createRecoveryKey()
         val ways = NewWays(recoveryKey, passphrase = null, withPassword = false)
         assertNull(sync.rotateKey(PASSWORD, ways, closeToServer = true))

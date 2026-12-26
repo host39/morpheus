@@ -38,18 +38,27 @@ const ONSET_MINUTES: usize = 10;
 /// Decides for every epoch whether the person was asleep.
 pub(crate) fn classify_epochs(activity: &[Option<f64>], events: &[NightEvent]) -> Vec<SleepState> {
     let minutes: Vec<Option<f64>> = activity.chunks(MINUTE_EPOCHS).map(average).collect();
-    let mut states: Vec<SleepState> = (0..minutes.len())
+    let mut decisions: Vec<SleepState> = (0..minutes.len())
         .map(|minute| classify_minute(&minutes, minute))
         .collect();
-    mark_events(&mut states, &minutes, events);
+    mark_events(&mut decisions, &minutes, events);
+
+    // A minute may have only one reading. Restore gaps before measuring any continuous run.
+    let mut states: Vec<SleepState> = activity
+        .iter()
+        .enumerate()
+        .map(|(index, level)| {
+            if level.is_some() {
+                decisions[index / MINUTE_EPOCHS]
+            } else {
+                SleepState::Unknown
+            }
+        })
+        .collect();
     rescore_settling(&mut states);
     rescore_surrounded(&mut states);
     mark_edges(&mut states);
     states
-        .into_iter()
-        .flat_map(|state| [state; MINUTE_EPOCHS])
-        .take(activity.len())
-        .collect()
 }
 
 fn average(epochs: &[Option<f64>]) -> Option<f64> {
@@ -103,13 +112,13 @@ fn rescore_settling(states: &mut [SleepState]) {
     for (start, end) in find_runs(&original, |state| state.is_awake()) {
         let settling = SETTLING_MINUTES
             .iter()
-            .filter(|(awake, _)| end - start >= *awake)
+            .filter(|(awake, _)| end - start >= awake * MINUTE_EPOCHS)
             .map(|(_, settling)| *settling)
             .max()
             .unwrap_or_default();
         states[end..]
             .iter_mut()
-            .take(settling)
+            .take(settling * MINUTE_EPOCHS)
             .take_while(|state| **state == SleepState::Asleep)
             .for_each(|state| *state = SleepState::Awake);
     }
@@ -122,9 +131,9 @@ fn rescore_surrounded(states: &mut [SleepState]) {
         let (before, after) = (pair[0], pair[1]);
         let between = before.1..after.0;
         let shortest = (before.1 - before.0).min(after.1 - after.0);
-        let surrounded = SURROUNDED_MINUTES
-            .iter()
-            .any(|(asleep, awake)| between.len() <= *asleep && shortest >= *awake);
+        let surrounded = SURROUNDED_MINUTES.iter().any(|(asleep, awake)| {
+            between.len() <= asleep * MINUTE_EPOCHS && shortest >= awake * MINUTE_EPOCHS
+        });
         if surrounded && !original[between.clone()].contains(&SleepState::Unknown) {
             states[between].fill(SleepState::Awake);
         }
@@ -135,7 +144,7 @@ fn rescore_surrounded(states: &mut [SleepState]) {
 fn mark_edges(states: &mut [SleepState]) {
     let onset = find_runs(states, |state| state == SleepState::Asleep)
         .into_iter()
-        .find(|(start, end)| end - start >= ONSET_MINUTES)
+        .find(|(start, end)| end - start >= ONSET_MINUTES * MINUTE_EPOCHS)
         .map_or(states.len(), |(start, _)| start);
     states[..onset]
         .iter_mut()
