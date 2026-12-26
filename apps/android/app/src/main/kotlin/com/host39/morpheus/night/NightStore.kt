@@ -1,6 +1,7 @@
 package com.host39.morpheus.night
 
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.core.database.sqlite.transaction
@@ -531,6 +532,9 @@ data class RunningNight(
 ) {
     val paused: Boolean
         get() = lastPause?.kind == NightEventKind.PAUSED
+
+    fun resumeClock(context: Context): NightClock =
+        clock.continueAfterRestart(context, maxOf(epochs * EPOCH_MS, lastPause?.atMs ?: 0L))
 }
 
 private fun Cursor.movementOrNull(): Movement? {

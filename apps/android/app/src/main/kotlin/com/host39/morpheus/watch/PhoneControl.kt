@@ -25,8 +25,7 @@ class PhoneControl(
         return id
     }
 
-    override fun elapsedMs(night: RunningNight): Long =
-        night.clock.continueAfterRestart(context).elapsedMs()
+    override fun elapsedMs(night: RunningNight): Long = night.resumeClock(context).elapsedMs()
 
     override fun setPaused(paused: Boolean) {
         startService {

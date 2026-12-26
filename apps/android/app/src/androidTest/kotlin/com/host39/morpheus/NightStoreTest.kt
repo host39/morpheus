@@ -3,7 +3,12 @@ package com.host39.morpheus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.host39.morpheus.domain.AwakeEdit
 import com.host39.morpheus.domain.Correction
+import com.host39.morpheus.domain.Epoch
+import com.host39.morpheus.domain.FinishedEpochs
 import com.host39.morpheus.domain.Interval
+import com.host39.morpheus.domain.Movement
+import com.host39.morpheus.domain.NightEvent
+import com.host39.morpheus.domain.NightEventKind
 import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.domain.QuietPeriod
 import com.host39.morpheus.domain.ScoreStatus
@@ -16,6 +21,7 @@ import com.host39.morpheus.night.Tag
 import com.host39.morpheus.night.WatchStore
 import com.host39.morpheus.night.toCorrection
 import com.host39.morpheus.recorder.NightClock
+import com.host39.morpheus.report.EPOCH_MS
 import com.host39.morpheus.report.ReportCalculator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,6 +98,32 @@ class NightStoreTest {
         assertNull(store.findRunning())
         store.deleteNight(id)
         assertEquals(emptyList<Any>(), store.listNights())
+    }
+
+    @Test
+    fun keepsSavedEpochsAndThePauseAfterClockRollback() {
+        val now = NightClock.startNow(Phone.app)
+        val previousBoot =
+            now.copy(
+                startedAtMs = now.startedAtMs + 24 * 60 * MINUTE_MS,
+                bootCount = now.bootCount - 1,
+            )
+        val epochs = List(2) { Epoch(Movement(0.1f, 0.2f), null, null, null, null) }
+        val pause = NightEvent(2 * EPOCH_MS + 5_000, NightEventKind.PAUSED)
+        for (events in listOf(emptyList(), listOf(pause))) {
+            val id = store.startNight(previousBoot, nap = false)
+            store.appendEpochs(id, 0, FinishedEpochs(epochs, events, emptyList()))
+            val running = checkNotNull(store.findRunning())
+            val resumed = running.resumeClock(Phone.app)
+            assertEquals(now.bootCount, resumed.bootCount)
+            store.updateClock(id, resumed)
+            assertEquals(resumed, store.findRunning()?.clock)
+
+            store.finishNight(id, resumed.elapsedMs())
+            val recording = store.readRecording(id, NightSource.RECORDED)
+            assertEquals(epochs, recording.epochs)
+            assertEquals(events, recording.events)
+        }
     }
 
     @Test
