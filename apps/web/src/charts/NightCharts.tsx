@@ -1,4 +1,17 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useId,
+  useState,
+} from "react";
+import {
+  GraphArrangement,
+  graphNames,
+  readGraphArrangement,
+  saveGraphArrangement,
+} from "#web/charts/GraphArrangement.tsx";
 import { MilestonePlot, MilestoneText, nightMilestones } from "#web/charts/NightMilestones.tsx";
 import { condense, listMarks, pickStep, STEP_MS, toBlocks } from "#web/charts/spans.ts";
 import { useWidth } from "#web/charts/useWidth.ts";
@@ -70,6 +83,7 @@ export function NightCharts({ details, report }: { details: NightDetails; report
   const { activity, lux, noise, heartRates, fromWrist } = report.readings;
   const [area, width] = useWidth<HTMLDivElement>();
   const [cursorMs, setCursorMs] = useState<number | null>(null);
+  const [arrangement, setArrangement] = useState(readGraphArrangement);
   const startMs = spans[0]?.interval.startMs ?? 0;
   const endMs = spans.at(-1)?.interval.endMs ?? 0;
   const length = endMs - startMs;
@@ -119,47 +133,10 @@ export function NightCharts({ details, report }: { details: NightDetails; report
   const without = night.source === "recorded" ? null : "Entered without sensors.";
   const milestones = nightMilestones(startMs, statistics);
 
-  const charts = (
-    <div className="night-charts">
-      <div
-        className="cursor-area"
-        role="slider"
-        tabIndex={0}
-        aria-label="Time Of The Night"
-        aria-valuemin={0}
-        aria-valuemax={length / STEP_MS}
-        aria-valuenow={position ?? 0}
-        aria-valuetext={
-          cursorMs === null
-            ? "No Time Picked"
-            : `${formatTime(night.startedAtMs + cursorMs, night)}, ${span ? STAGE_LABELS[span.stage] : NO_DATA}`
-        }
-        onPointerMove={point}
-        onPointerDown={point}
-        onPointerCancel={() => setCursorMs(null)}
-        onPointerLeave={(event) => {
-          // Lifting a finger ends the pointer even when the user tapped a reading.
-          if (event.pointerType !== "touch") setCursorMs(null);
-        }}
-        onKeyDown={press}
-        ref={area}
-      >
-        <div className="hours">
-          {marks.map((mark) => (
-            <span key={mark.minutes} style={{ left: scale.x(mark.atMs) }}>
-              {formatHour(mark.minutes)}
-            </span>
-          ))}
-        </div>
-        {cursorMs !== null && (
-          <span className="cursor" style={{ left: scale.x(cursorMs) }}>
-            <b>{formatTime(night.startedAtMs + cursorMs, night)}</b>
-          </span>
-        )}
-      </div>
-
+  const rows = {
+    stages: (
       <ChartRow
-        name="Sleep Stages"
+        name={graphNames.stages}
         kind="Estimate"
         value={
           span &&
@@ -169,8 +146,10 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       >
         <Hypnogram scale={scale} report={report} />
       </ChartRow>
+    ),
+    movement: (
       <ChartRow
-        name="Movement"
+        name={graphNames.movement}
         kind="Measured"
         value={read(activity, (value) =>
           showMovement(value, position !== null && (fromWrist[position] ?? false)),
@@ -180,8 +159,10 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       >
         <Series scale={scale} values={activity} highest={1} color="movement" bars />
       </ChartRow>
+    ),
+    heart: (
       <ChartRow
-        name="Heart Rate"
+        name={graphNames.heart}
         kind="Measured"
         value={read(heartRates, showHeartRate)}
         range={
@@ -199,8 +180,10 @@ export function NightCharts({ details, report }: { details: NightDetails; report
           color="heart"
         />
       </ChartRow>
+    ),
+    light: (
       <ChartRow
-        name="Light"
+        name={graphNames.light}
         kind="Measured"
         value={read(lux, showLight)}
         range={`Up To ${Math.round(highestLux)} Lux`}
@@ -208,8 +191,10 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       >
         <Series scale={scale} values={lux} highest={highestLux} color="lux" />
       </ChartRow>
+    ),
+    noise: (
       <ChartRow
-        name="Noise"
+        name={graphNames.noise}
         kind="Measured"
         value={read(noise, showNoise)}
         range={`Up To +${Math.round(highestNoise)} dB Over The Quietest`}
@@ -217,10 +202,14 @@ export function NightCharts({ details, report }: { details: NightDetails; report
       >
         <Series scale={scale} values={noise} highest={highestNoise} color="noise" />
       </ChartRow>
-      <ChartRow name="Night Milestones" missing={null}>
+    ),
+    milestones: (
+      <ChartRow name={graphNames.milestones} missing={null}>
         <MilestonePlot milestones={milestones} width={width} x={scale.x} />
       </ChartRow>
-      <ChartRow name="Events" kind="Measured" missing={null}>
+    ),
+    events: (
+      <ChartRow name={graphNames.events} missing={null}>
         <svg width={width} height={34} role="img" aria-label="Events, listed below">
           {report.sounds.map((sound) => (
             <rect
@@ -259,17 +248,83 @@ export function NightCharts({ details, report }: { details: NightDetails; report
             </rect>
           ))}
         </svg>
+        <ul className="legend">
+          <li className="noise">Sound</li>
+          <li className="event">Phone, Charger Or Watch Moved</li>
+          <li className="ring">Alarm Rang</li>
+        </ul>
       </ChartRow>
-      <ul className="legend">
-        <li className="noise">Sound</li>
-        <li className="event">Phone, Charger Or Watch Moved</li>
-        <li className="ring">Alarm Rang</li>
-      </ul>
+    ),
+  };
+  const hasVisibleGraphs = arrangement.some(({ visible }) => visible);
+  const charts = (
+    <div className="night-charts" hidden={!hasVisibleGraphs}>
+      <div
+        className="cursor-area"
+        role="slider"
+        tabIndex={0}
+        aria-label="Time Of The Night"
+        aria-valuemin={0}
+        aria-valuemax={length / STEP_MS}
+        aria-valuenow={position ?? 0}
+        aria-valuetext={
+          cursorMs === null
+            ? "No Time Picked"
+            : `${formatTime(night.startedAtMs + cursorMs, night)}, ${span ? STAGE_LABELS[span.stage] : NO_DATA}`
+        }
+        onPointerMove={point}
+        onPointerDown={point}
+        onPointerCancel={() => setCursorMs(null)}
+        onPointerLeave={(event) => {
+          // Lifting a finger ends the pointer even when the user tapped a reading.
+          if (event.pointerType !== "touch") setCursorMs(null);
+        }}
+        onKeyDown={press}
+        ref={area}
+      >
+        <div className="hours">
+          {marks.map((mark) => (
+            <span key={mark.minutes} style={{ left: scale.x(mark.atMs) }}>
+              {formatHour(mark.minutes)}
+            </span>
+          ))}
+        </div>
+        {cursorMs !== null && (
+          <span className="cursor" style={{ left: scale.x(cursorMs) }}>
+            <b>{formatTime(night.startedAtMs + cursorMs, night)}</b>
+          </span>
+        )}
+      </div>
+
+      {arrangement
+        .filter(({ visible }) => visible)
+        .map(({ id }) => (
+          <Fragment key={id}>{rows[id]}</Fragment>
+        ))}
     </div>
   );
   return (
     <>
       {charts}
+      {!hasVisibleGraphs && <p className="hint">All graphs are hidden.</p>}
+      <GraphArrangement
+        options={arrangement}
+        onChange={(options) => {
+          setArrangement(options);
+          saveGraphArrangement(options);
+        }}
+      />
+      <details className="graph-explanations">
+        <summary>About The Graphs</summary>
+        <p className="hint">
+          Sleep stages are estimated from movement and can include your corrections.
+        </p>
+        <p className="hint">Movement, heart rate, light and relative noise come from sensors.</p>
+        <p className="hint">
+          The Events graph shows recorded alarm and device events alongside estimated sound
+          classifications.
+        </p>
+      </details>
       <MilestoneText night={night} milestones={milestones} />
     </>
   );

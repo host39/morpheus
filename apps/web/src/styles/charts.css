@@ -254,6 +254,31 @@ button.timeline-row:hover {
   margin-top: 12px;
 }
 
+.night-charts[hidden] {
+  display: none;
+}
+
+.graph-arrangement,
+.graph-explanations {
+  margin-top: 12px;
+}
+
+.graph-arrangement li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.graph-arrangement button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.graph-arrangement summary,
+.graph-explanations summary,
 .milestone-text summary {
   color: var(--accent-text);
   font-size: 0.875rem;
@@ -294,7 +319,7 @@ button.timeline-row:hover {
 
 .cursor-area {
   position: absolute;
-  inset: 0 0 28px;
+  inset: 0;
   z-index: 1;
   cursor: crosshair;
   touch-action: pan-y;
