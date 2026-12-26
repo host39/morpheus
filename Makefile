@@ -73,9 +73,11 @@ test-web:
 android:
 	cd apps/android && ./gradlew ktfmtFormat lintDebug testDebugUnitTest assembleDebug
 
+# The CI phone runs LullabyHeadphonesTest separately with the emulator console.
 android-test:
 	adb reverse tcp:3000 tcp:3000
-	cd apps/android && ./gradlew --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest
+	cd apps/android && ./gradlew --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest \
+	  -Pandroid.testInstrumentationRunnerArguments.notClass=com.host39.morpheus.LullabyHeadphonesTest
 
 watch-test:
 	cd apps/android && ./gradlew :wear:connectedDebugAndroidTest

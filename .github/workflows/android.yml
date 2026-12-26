@@ -14,6 +14,7 @@ on:
       - "scripts/android-emulator.sh"
       - "scripts/check-apk-signers.sh"
       - "scripts/test-no-play-install.sh"
+      - "scripts/test-lullaby-headphones.sh"
       - "scripts/show-failed-tests.py"
       - ".github/workflows/android.yml"
   push:
@@ -108,6 +109,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Keep the phone tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: morpheus-phone-tests
+          path: apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Start the emulator
         run: scripts/android-emulator.sh phone apps/android/app/src/androidTest/fixtures/barcode-dismissal.png
 
@@ -124,7 +133,7 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           ./gradlew --continue --no-parallel connectedDebugAndroidTest -x :wear:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.notClass=com.host39.morpheus.BarcodeCameraTest
+            -Pandroid.testInstrumentationRunnerArguments.notClass=com.host39.morpheus.BarcodeCameraTest,com.host39.morpheus.LullabyHeadphonesTest
 
       # Camera permission persists for the instrumentation run. Grant it only after the denied-camera test.
       - name: Test alarm dismissal with the simulated camera
@@ -184,6 +193,35 @@ jobs:
         run: |
           bash scripts/test-no-play-install.sh \
             "$RUNNER_TEMP/morpheus-apks" "$RUNNER_TEMP/morpheus-upgrade/app-debug.apk"
+
+  headphones:
+    name: Wired headphones (Android 9)
+    needs: apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the built apps
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: morpheus-android
+          path: ${{ runner.temp }}/morpheus-apks
+
+      - name: Download the phone tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: morpheus-phone-tests
+          path: ${{ runner.temp }}/morpheus-apks
+
+      - name: Start a phone with a wired audio output
+        run: scripts/android-emulator.sh headphones
+
+      - name: Unplug headphones while a lullaby plays
+        run: bash scripts/test-lullaby-headphones.sh "$RUNNER_TEMP/morpheus-apks"
 
   watch:
     name: Watch

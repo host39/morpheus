@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts an Android emulator on a CI runner and returns once it has booted.
-# Usage: android-emulator.sh [phone|phone-no-play|watch] [back-camera-image]
+# Usage: android-emulator.sh [phone|phone-no-play|headphones|watch] [back-camera-image]
 set -euo pipefail
 
 sdk="${ANDROID_HOME:?The Android SDK is needed}"
@@ -13,6 +13,11 @@ case "$kind" in
   phone-no-play)
     image="system-images;android-36;default;x86_64"
     device=pixel_6
+    ;;
+  headphones)
+    # This stock image routes media to wired headphones. The API 36 emulator lacks that output.
+    image="system-images;android-28;default;x86_64"
+    device=pixel_2
     ;;
   watch)
     image="system-images;android-36;android-wear-signed;x86_64"
