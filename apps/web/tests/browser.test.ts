@@ -182,6 +182,62 @@ test("sensor readings have a paged table with bedroom times, sources, and gaps",
     assert.equal(await noise.count(), 0);
   }));
 
+test("night milestones mark the shared time axis and have a keyboard-readable table", () =>
+  open(`/nights/${newest}`, 360, async (page) => {
+    const plot = page.getByRole("img", { name: "Night Milestones", exact: true });
+    const slider = page.getByRole("slider", { name: "Time Of The Night" });
+    const summary = page.getByText("Night Milestones As Text", { exact: true });
+    const table = page.getByRole("table", { name: "Night Milestones", exact: true });
+    await summary.waitFor();
+    assert.equal(await table.count(), 0);
+    await summary.press("Enter");
+    await table.getByRole("columnheader", { name: "Milestone" }).waitFor();
+    const rows = table.locator("tbody tr");
+    const times = await rows
+      .locator("time")
+      .evaluateAll((elements) =>
+        elements.map((time) => Date.parse(time.getAttribute("datetime") ?? "")),
+      );
+    const labels = await rows.locator("td:last-child").allTextContents();
+    assert.deepEqual(labels.slice(0, 2), ["Bedtime", "Sleep Start"]);
+    assert.ok(labels.slice(2).includes("Awakening"));
+    assert.ok(times.every(Number.isFinite));
+    assert.deepEqual(
+      times,
+      [...times].sort((first, second) => first - second),
+    );
+    const bedroomTime = new Intl.DateTimeFormat("en-US", {
+      timeStyle: "medium",
+      timeZone: "Asia/Kolkata",
+    });
+    assert.deepEqual(
+      await rows.locator("time").allInnerTexts(),
+      times.map((time) => bedroomTime.format(time)),
+    );
+    const plotLabels = await plot.locator("path title").allTextContents();
+    assert.deepEqual(plotLabels, labels);
+    const width = Number(await plot.getAttribute("width"));
+    const lengthMs = Number(await slider.getAttribute("aria-valuemax")) * 30_000;
+    assert.ok(width > 0);
+    assert.ok(lengthMs > 0);
+    const transforms = await plot
+      .locator("path")
+      .evaluateAll((paths) =>
+        paths.map((path) =>
+          Number(path.getAttribute("transform")?.match(/^translate\(([^ ]+)/)?.[1]),
+        ),
+      );
+    const start = times[0];
+    assert.ok(start !== undefined);
+    for (const [index, time] of times.entries()) {
+      const expected: number = ((time - start) / lengthMs) * width;
+      const position = transforms[index];
+      assert.ok(position !== undefined && Math.abs(position - expected) < 0.1);
+    }
+    await page.getByRole("img", { name: "Events, listed below" }).locator("rect.ring").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  }));
+
 test("a night without its readings says so and has no numbers", () =>
   open("/nights", 1440, async (page) => {
     const row = page.locator("button.timeline-row", { hasText: "No Data" });
