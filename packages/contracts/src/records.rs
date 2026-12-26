@@ -93,9 +93,6 @@ pub struct RecordsResponse {
 #[into_params(parameter_in = Query)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OutdatedQuery {
-    /// Asks for encrypted records instead, to turn encryption off.
-    #[serde(default)]
-    pub plain: bool,
     /// The revision of the last record of the previous answer.
     #[serde(default)]
     pub after: i64,

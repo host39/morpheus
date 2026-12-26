@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::middleware::from_fn;
-use morpheus_core::{RecordRepository, RecordService, ReportService};
+use morpheus_core::{RecordRepository, RecordService};
 use morpheus_database::DbPool;
 use morpheus_middleware::{
     CorsOptions, catch_panics, cors, deadline, method_not_allowed, not_found, request_id,
@@ -46,10 +46,7 @@ pub fn create_app(dependencies: AppDependencies) -> Router {
         config: Arc::new(config),
         db,
         encryption: Encryption::new(&auth),
-        records: Arc::new(RecordService::new(
-            Arc::clone(&records) as Arc<dyn RecordRepository>
-        )),
-        reports: Arc::new(ReportService::new(records)),
+        records: Arc::new(RecordService::new(records)),
     };
 
     let (router, openapi) = routes::router(&auth, &state).split_for_parts();

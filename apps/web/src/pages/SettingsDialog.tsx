@@ -129,8 +129,8 @@ function Export() {
     <section>
       <h3>Export</h3>
       <p className="hint">
-        The export has every night with its readings, your alarms and settings, and your private
-        notes. Nothing in it is encrypted.
+        The export includes nights, readings, alarms, settings and private notes. Keep the file
+        somewhere private. Records this browser cannot open stay encrypted.
       </p>
       <button type="button" disabled={busy} onClick={download}>
         {busy ? "Preparing…" : "Download Everything"}

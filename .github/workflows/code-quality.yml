@@ -115,6 +115,9 @@ jobs:
       - name: Build
         run: make web
 
+      - name: Build the read-only Copilot plugin
+        run: bash scripts/copilot-plugin.sh "$RUNNER_TEMP/morpheus-copilot"
+
       - name: Lint, check types and run unit tests
         working-directory: apps/web
         run: pnpm check && pnpm test

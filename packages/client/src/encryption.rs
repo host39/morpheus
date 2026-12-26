@@ -1,175 +1,352 @@
-//! End-to-end encryption of an account. The keys and their protocol come from RSAuth, and this
-//! decides when a phone uses them (`docs/sync.md`).
+//! Account keys and proofs come from RSAuth. A phone checks its remembered vault before any sync.
 
+use morpheus_records::keys_with_retired;
 use rsauth::vault::{
-    self, Header, Keys, OsRandom, RecoveryKey, RetiredKey, Slot, SlotKind, Standing, VaultError,
-    new_id, standing,
+    self, Current, DeviceKey, Header, Identity, Keys, Memory, OsRandom, RecoveryKey, RetiredKey,
+    Sharing, Slot, SlotKind, Standing, VaultError, new_id, standing,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::account::{Session, sign_in, sign_out};
 use crate::error::ClientError;
-use crate::exchange::{Status, synchronize, synchronize_with};
+use crate::exchange::{Status, synchronize};
 use crate::phone::Phone;
 use crate::server::{Connection, Data, Method, Server};
 use crate::state::State;
 
 const VAULT: &str = "/api/auth/vault";
-const DISABLE: &str = "/api/auth/vault/disable";
-
-/// How often a change of the keys starts again because another device was faster.
+const VAULT_SERVER: &str = "/api/auth/vault/server";
 const MOST_ATTEMPTS: u32 = 3;
 
-/// What this phone knows about the encryption of the account.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, Deserialize, uniffi::Enum,
+)]
 pub enum Encryption {
-    /// The server can read the records.
     #[default]
-    Off,
-    /// Only devices with the key can read them, and this phone has it.
-    On,
-    /// This phone lacks the key, so it sends and receives nothing.
+    Pending,
+    Server,
+    OnlyMyDevices,
     Locked,
-    /// The server says that encryption is off, and nobody turned it off here. This phone sends
-    /// nothing until the user confirms it with [`accept_unencrypted`].
-    Doubtful,
 }
 
-/// What the user asked for. It ends with the call and is never stored, because a server can keep a
-/// signed end of encryption that it refused, and show it at any later time.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Wish {
-    Sync,
-    TurnOff,
-    /// Follow an end of encryption that began elsewhere.
-    AcceptEnd,
+impl From<vault::Access> for Encryption {
+    fn from(access: vault::Access) -> Self {
+        match access {
+            vault::Access::Server => Self::Server,
+            vault::Access::OnlyMyDevices => Self::OnlyMyDevices,
+        }
+    }
 }
 
-/// What a phone may do with the records on the server.
+/// The current data key followed by the keys it replaced.
 pub(crate) struct Access {
-    /// Opens records. The first one is the current key, and the others came before it.
     pub keys: Vec<Keys>,
-    /// Encrypts what goes to the server. `None` sends plain records.
-    pub seals_with: Option<Keys>,
-    /// The vault to disable once every record is plain, while the user turns encryption off here.
-    pub ends: Option<Header>,
 }
 
-/// Looks at the vault before anything is sent. `None` means that nothing may be sent.
+impl Access {
+    pub fn current(&self) -> &Keys {
+        &self.keys[0]
+    }
+}
+
+struct VaultView {
+    place: String,
+    memory: Memory,
+    header: Option<Header>,
+    retired: Vec<RetiredKey>,
+    keys: Option<Keys>,
+}
+
+impl VaultView {
+    fn read(phone: &dyn Phone, connection: Connection<'_>) -> Result<Self, ClientError> {
+        let place = Memory::place(&connection.server.address(), &phone.vault_username());
+        let memory: Memory = phone
+            .load_vault_memory(place.clone())?
+            .map(|text| {
+                serde_json::from_str(&text).map_err(|_| ClientError::Untrusted {
+                    reason: "This device could not read what it remembers about the account key."
+                        .to_owned(),
+                })
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let header = read_vault(connection)?;
+        let keys = phone
+            .load_key()?
+            .map(|text| Keys::import(&text))
+            .transpose()?;
+        let retired = if keys.is_some() || memory.epoch() != 0 || header.is_some() {
+            read_retired(connection)?
+        } else {
+            Vec::new()
+        };
+        Ok(Self {
+            place,
+            memory,
+            header,
+            retired,
+            keys,
+        })
+    }
+
+    fn standing(&self) -> Result<Standing, VaultError> {
+        standing(
+            self.keys.as_ref(),
+            &self.memory,
+            self.header.as_ref(),
+            &self.retired,
+        )
+    }
+
+    fn unlocked(&self, phone: &dyn Phone) -> Result<(&Header, &Keys), ClientError> {
+        let Standing::Ready(memory) = self.standing()? else {
+            return Err(locked());
+        };
+        self.remember(phone, &memory)?;
+        self.header
+            .as_ref()
+            .zip(self.keys.as_ref())
+            .ok_or_else(locked)
+    }
+
+    fn remember(&self, phone: &dyn Phone, memory: &Memory) -> Result<(), ClientError> {
+        if &self.memory != memory {
+            let text = serde_json::to_string(memory).map_err(|_| ClientError::NotUnderstood)?;
+            phone.save_vault_memory(self.place.clone(), text)?;
+        }
+        Ok(())
+    }
+
+    fn keep(&self, phone: &dyn Phone, keys: &Keys) -> Result<(), ClientError> {
+        self.keep_header(
+            phone,
+            self.header.as_ref().ok_or_else(locked)?,
+            keys,
+            &self.retired,
+        )
+    }
+
+    fn keep_header(
+        &self,
+        phone: &dyn Phone,
+        header: &Header,
+        keys: &Keys,
+        retired: &[RetiredKey],
+    ) -> Result<(), ClientError> {
+        let Standing::Ready(memory) = standing(Some(keys), &self.memory, Some(header), retired)?
+        else {
+            return Err(locked());
+        };
+        self.remember(phone, &memory)?;
+        Ok(phone.save_key(Some(keys.export().to_string()))?)
+    }
+}
+
+/// Carries the checked memory forward when an existing library moves to a new address.
+#[uniffi::export]
+pub fn remember_moved_vault(
+    phone: &dyn Phone,
+    previous_server: &str,
+    server: &str,
+    username: &str,
+) -> Result<(), ClientError> {
+    let source = Memory::place(previous_server, username);
+    let destination = Memory::place(server, username);
+    if source != destination
+        && phone.load_vault_memory(destination.clone())?.is_none()
+        && let Some(memory) = phone.load_vault_memory(source)?
+    {
+        phone.save_vault_memory(destination, memory)?;
+    }
+    Ok(())
+}
+
+/// Looks at the vault before any uploaded record. No key means no record traffic.
 pub(crate) fn check_access(
     phone: &dyn Phone,
     connection: Connection<'_>,
     state: &mut State,
-    wish: Wish,
 ) -> Result<Option<Access>, ClientError> {
-    let mut held = load_keys(phone)?;
-    let header = read_vault(connection)?;
-    let retired = if held.is_some() || header.is_some() {
-        read_retired(connection)?
-    } else {
-        Vec::new()
-    };
-    let is_off = state.encryption == Encryption::Off && held.is_none() && header.is_none();
-    // After the end, the epoch only keeps the server from showing the old vault again.
-    let seen = if is_off { 0 } else { state.epoch };
-    let turning_off = wish == Wish::TurnOff;
-    let found = standing(held.as_ref(), seen, header.as_ref(), &retired, turning_off);
-    let (encryption, epoch) = match found {
-        Ok(Standing::Off) => (Encryption::Off, state.epoch),
-        // One is less than any epoch that a key confirmed. It only stops the server from taking
-        // back that there is a vault.
-        Ok(Standing::Locked) => (Encryption::Locked, state.epoch.max(1)),
-        Ok(Standing::Unlocked) => {
-            let epoch = header.as_ref().map_or(state.epoch, |header| header.epoch);
-            (Encryption::On, epoch)
+    for _ in 0..MOST_ATTEMPTS {
+        let view = VaultView::read(phone, connection)?;
+        match view.standing() {
+            Ok(Standing::Create) => create_vault(phone, connection, &view)?,
+            Ok(Standing::AskServer) => match open_at_server(phone, connection, &view) {
+                Err(ClientError::Refused { code, .. })
+                    if matches!(code.as_str(), "VAULT_CLOSED" | "VAULT_MISSING") =>
+                {
+                    continue;
+                }
+                result => result?,
+            },
+            Ok(Standing::Locked) => {
+                set_encryption(phone, state, Encryption::Locked)?;
+                return Ok(None);
+            }
+            Ok(Standing::Ready(memory)) => {
+                view.remember(phone, &memory)?;
+                let keys = view.keys.ok_or(ClientError::NotUnderstood)?;
+                let mode = memory.access().ok_or(ClientError::NotUnderstood)?;
+                let kid = keys.kid().to_string();
+                if state.server_copy_pending.as_deref() == Some(&kid)
+                    && mode == vault::Access::OnlyMyDevices
+                {
+                    return Err(copy_may_have_escaped());
+                }
+                if state.server_copy_pending.take().is_some() {
+                    state.save(phone)?;
+                }
+                if state.settled.as_deref() != Some(&kid)
+                    && view
+                        .retired
+                        .iter()
+                        .any(|old| old.next_kid.as_deref() == Some(&kid))
+                    && !state.reencrypting
+                {
+                    state.reencrypting = true;
+                    state.save(phone)?;
+                }
+                set_encryption(phone, state, mode.into())?;
+                return Ok(Some(Access {
+                    keys: keys_with_retired(keys, &view.retired),
+                }));
+            }
+            Err(error @ VaultError::StartedOver) => {
+                phone.save_key(None)?;
+                set_encryption(phone, state, Encryption::Locked)?;
+                return Err(error.into());
+            }
+            Err(error) => return Err(error.into()),
         }
-        Ok(Standing::Ended) | Err(VaultError::Unproven) if wish != Wish::AcceptEnd => {
-            (Encryption::Doubtful, state.epoch)
-        }
-        Ok(Standing::Ended) | Err(VaultError::Unproven) if header.is_none() => (Encryption::Off, 0),
-        // The account was encrypted again since, with a key that this phone knows nothing about.
-        Ok(Standing::Ended) | Err(VaultError::Unproven) => {
-            phone.save_key(None)?;
-            held = None;
-            (Encryption::Locked, 1)
-        }
-        Err(error) => return Err(error.into()),
-    };
-    if (state.encryption, state.epoch) != (encryption, epoch) {
-        (state.encryption, state.epoch) = (encryption, epoch);
-        if encryption == Encryption::Off {
-            state.unsettle();
-        }
+    }
+    Err(ClientError::Changing)
+}
+
+fn set_encryption(
+    phone: &dyn Phone,
+    state: &mut State,
+    mode: Encryption,
+) -> Result<(), ClientError> {
+    if state.encryption != mode {
+        state.encryption = mode;
         state.save(phone)?;
     }
-    let keys = held.map_or_else(Vec::new, |held| collect_keys(held, &retired));
-    Ok(match encryption {
-        Encryption::Off => Some(Access {
-            keys,
-            seals_with: None,
-            ends: None,
-        }),
-        Encryption::On => Some(Access {
-            seals_with: keys.first().filter(|_| !turning_off).cloned(),
-            keys,
-            ends: header.filter(|_| turning_off),
-        }),
-        Encryption::Locked | Encryption::Doubtful => None,
-    })
-}
-
-/// The key and those that it replaced, one after the other.
-fn collect_keys(held: Keys, retired: &[RetiredKey]) -> Vec<Keys> {
-    let mut keys = vec![held];
-    // Each key replaced at most one other, so this ends.
-    while keys.len() <= retired.len() {
-        let older = keys
-            .last()
-            .and_then(|key| retired.iter().find_map(|old| key.open_retired(old).ok()));
-        let Some(older) = older else { break };
-        keys.push(older);
-    }
-    keys
-}
-
-fn load_keys(phone: &dyn Phone) -> Result<Option<Keys>, ClientError> {
-    let Some(text) = phone.load_key()? else {
-        return Ok(None);
-    };
-    let keys = Keys::import(&text).map_err(|error| ClientError::Phone {
-        reason: error.to_string(),
-    })?;
-    Ok(Some(keys))
-}
-
-/// `None` where the account has no vault, or the server keeps none at all.
-pub(crate) fn read_vault(connection: Connection<'_>) -> Result<Option<Header>, ClientError> {
-    match connection.get::<Data<Header>>(VAULT) {
-        Ok(Data { data }) => Ok(Some(data)),
-        Err(error) if is_missing(&error) => Ok(None),
-        Err(error) => Err(error),
-    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
-struct RetiredKeys {
-    items: Vec<RetiredKey>,
+struct Me {
+    id: String,
+    username: String,
 }
 
-fn read_retired(connection: Connection<'_>) -> Result<Vec<RetiredKey>, ClientError> {
-    match connection.get::<RetiredKeys>("/api/auth/vault/retired") {
-        Ok(RetiredKeys { items }) => Ok(items),
-        Err(error) if is_missing(&error) => Ok(Vec::new()),
+fn account_name(phone: &dyn Phone, connection: Connection<'_>) -> Result<String, ClientError> {
+    let me = connection.get::<Data<Me>>("/api/auth/me")?.data;
+    if !me
+        .username
+        .eq_ignore_ascii_case(phone.vault_username().trim())
+    {
+        return Err(ClientError::Untrusted {
+            reason: "The server answered with another account.".to_owned(),
+        });
+    }
+    Ok(me.id)
+}
+
+fn server_key(connection: Connection<'_>) -> Result<String, ClientError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct ServerKey {
+        public_key: String,
+    }
+    Ok(connection
+        .get::<Data<ServerKey>>(VAULT_SERVER)?
+        .data
+        .public_key)
+}
+
+fn create_vault(
+    phone: &dyn Phone,
+    connection: Connection<'_>,
+    view: &VaultView,
+) -> Result<(), ClientError> {
+    #[derive(Deserialize)]
+    struct Next {
+        epoch: i64,
+    }
+    let next = connection.get::<Data<Next>>("/api/auth/vault/next")?.data;
+    let keys = view
+        .keys
+        .clone()
+        .unwrap_or_else(|| Keys::generate(&mut OsRandom));
+    let identity = Identity::generate(&mut OsRandom, &account_name(phone, connection)?)?;
+    let request = keys.create(
+        &mut OsRandom,
+        &identity,
+        Vec::new(),
+        Some(&server_key(connection)?),
+        next.epoch.max(
+            view.memory
+                .epoch()
+                .checked_add(1)
+                .ok_or(ClientError::NotUnderstood)?,
+        ),
+    )?;
+    match connection.write(Method::Post, VAULT, &request) {
+        Ok(_) => Ok(phone.save_key(Some(keys.export().to_string()))?),
+        Err(ClientError::Refused { code, .. }) if code == "VAULT_EXISTS" => Ok(()),
         Err(error) => Err(error),
     }
 }
 
-fn is_missing(error: &ClientError) -> bool {
-    matches!(error, ClientError::Refused { code, .. } if code == "VAULT_MISSING" || code == "NOT_FOUND")
+fn open_at_server(
+    phone: &dyn Phone,
+    connection: Connection<'_>,
+    view: &VaultView,
+) -> Result<(), ClientError> {
+    #[derive(Deserialize)]
+    struct Opened {
+        kid: String,
+        sealed: String,
+    }
+    let header = view.header.as_ref().ok_or(ClientError::NotUnderstood)?;
+    let account = account_name(phone, connection)?;
+    let device = DeviceKey::generate(&mut OsRandom);
+    let response = connection.write(
+        Method::Post,
+        "/api/auth/vault/open",
+        &serde_json::json!({ "deviceKey": device.public() }),
+    )?;
+    let Data { data: opened } = serde_json::from_slice::<Data<Opened>>(&response)
+        .map_err(|_| ClientError::NotUnderstood)?;
+    if opened.kid != header.kid {
+        return Err(ClientError::Changing);
+    }
+    let keys = device.open(&view.memory, header, &account, &opened.sealed)?;
+    view.keep(phone, &keys)
+}
+
+pub(crate) fn read_vault(connection: Connection<'_>) -> Result<Option<Header>, ClientError> {
+    match connection.get::<Data<Header>>(VAULT) {
+        Ok(Data { data }) => Ok(Some(data)),
+        Err(ClientError::Refused { code, .. }) if code == "VAULT_MISSING" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_retired(connection: Connection<'_>) -> Result<Vec<RetiredKey>, ClientError> {
+    #[derive(Deserialize)]
+    struct Retired {
+        items: Vec<RetiredKey>,
+    }
+    connection
+        .get::<Retired>("/api/auth/vault/retired")
+        .map(|retired| retired.items)
 }
 
 fn is_conflict(error: &ClientError) -> bool {
-    matches!(error, ClientError::Refused { code, .. } if code == "VAULT_CONFLICT")
+    matches!(error, ClientError::Refused { code, .. }
+        if matches!(code.as_str(), "VAULT_CONFLICT" | "SHARING_CONFLICT"))
 }
 
 fn refuse(code: &str, reason: &str) -> ClientError {
@@ -179,34 +356,23 @@ fn refuse(code: &str, reason: &str) -> ClientError {
     }
 }
 
-/// Whether the server would let encryption end. Asked before anything is sent in plain text and
-/// before the end is signed, which cannot be taken back.
-pub(crate) fn check_disable(connection: Connection<'_>) -> Result<(), ClientError> {
-    connection.ask(DISABLE)
+fn locked() -> ClientError {
+    refuse("LOCKED", "Unlock the account on this phone first.")
 }
 
-/// Deletes the vault. Every record has to be plain before.
-pub(crate) fn disable(
-    phone: &dyn Phone,
-    connection: Connection<'_>,
-    access: &Access,
-    state: &mut State,
-) -> Result<(), ClientError> {
-    let (Some(header), Some(keys)) = (&access.ends, access.keys.first()) else {
-        return Ok(());
-    };
-    let result = check_disable(connection).and_then(|()| {
-        let request = keys.disable(header, Some(state.epoch))?;
-        connection.write(Method::Post, DISABLE, &request)
-    });
-    match result {
-        // The next look at the vault tells what happened to it.
-        Err(error) if is_conflict(&error) || is_missing(&error) => return Ok(()),
-        result => result?,
-    };
-    // A server that keeps the vault after this answer has an old one.
-    state.epoch = header.epoch + 1;
-    state.save(phone)
+fn copy_may_have_escaped() -> ClientError {
+    refuse(
+        "SERVER_COPY_MAY_EXIST",
+        "The server may have received a copy of the key. Replace the key before syncing again.",
+    )
+}
+
+fn ways(slots: Vec<Slot>) -> Vec<Way> {
+    slots
+        .into_iter()
+        .filter(|slot| slot.kind != SlotKind::Server)
+        .map(Way::from)
+        .collect()
 }
 
 /// The ways to unlock that the user chooses with a new key.
@@ -221,7 +387,15 @@ pub struct NewWays {
 
 impl NewWays {
     fn wrap(&self, keys: &Keys, session: &Session) -> Result<Vec<Slot>, ClientError> {
-        let mut slots = vec![wrap_recovery_key(keys, &self.recovery_key)?];
+        let recovery = RecoveryKey::parse(&self.recovery_key)?;
+        let slot = keys.recovery(
+            &mut OsRandom,
+            &new_id(&mut OsRandom),
+            "Recovery Key",
+            &recovery,
+        )?;
+        keys.confirm(&slot, &vault::Secret::RecoveryKey(&recovery))?;
+        let mut slots = vec![slot];
         if let Some(passphrase) = &self.passphrase {
             slots.push(wrap_passphrase(keys, passphrase)?);
         }
@@ -316,22 +490,9 @@ fn with_fresh_session<T>(
     result
 }
 
-fn keep(
-    phone: &dyn Phone,
-    keys: &Keys,
-    epoch: i64,
-    encryption: Encryption,
-) -> Result<(), ClientError> {
-    phone.save_key(Some(keys.export().to_string()))?;
-    let mut state = State::load(phone)?;
-    (state.encryption, state.epoch) = (encryption, epoch);
-    state.save(phone)
-}
-
-/// Makes a key, and encrypts everything on the server with it. If this stops after the key was
-/// made, the next sync goes on, or the phone asks to be unlocked first.
+/// Replaces the account key and removes the server's access.
 #[uniffi::export]
-pub fn turn_on_encryption(
+pub fn only_my_devices(
     phone: &dyn Phone,
     server: &dyn Server,
     token: &str,
@@ -339,43 +500,10 @@ pub fn turn_on_encryption(
     password: &str,
     ways: &NewWays,
 ) -> Result<Status, ClientError> {
-    // Whatever an older key encrypted has to become plain before this phone forgets that key.
-    let before = synchronize(phone, server, token)?;
-    if before.encryption != Encryption::Off {
-        return Err(refuse("VAULT_EXISTS", "This account is encrypted already."));
-    }
-    with_fresh_session(server, username, password, |session| {
-        #[derive(Deserialize)]
-        struct Next {
-            epoch: i64,
-        }
-        let connection = Connection {
-            server,
-            token: &session.token,
-        };
-        let Data { data: next } = connection.get::<Data<Next>>("/api/auth/vault/next")?;
-        let epoch = next.epoch.max(State::load(phone)?.epoch + 1);
-        let keys = Keys::generate(&mut OsRandom);
-        let request = keys.create(ways.wrap(&keys, session)?, epoch)?;
-        connection.write(Method::Post, VAULT, &request)?;
-        keep(phone, &keys, epoch, Encryption::On)
-    })?;
-    synchronize(phone, server, token)
+    rotate(phone, server, token, username, password, ways, true)
 }
 
-/// Makes every record on the server plain, and then deletes the key there. If this stops, the
-/// account stays encrypted, and the next sync encrypts again what is plain already.
-#[uniffi::export]
-pub fn turn_off_encryption(
-    phone: &dyn Phone,
-    server: &dyn Server,
-    token: &str,
-) -> Result<Status, ClientError> {
-    synchronize_with(phone, server, token, Wish::TurnOff)
-}
-
-/// Makes another key, and encrypts everything on the server again with it. The old key and the old
-/// ways to unlock open nothing that is stored from then on.
+/// Replaces the key without changing who can open the account.
 #[uniffi::export]
 pub fn replace_key(
     phone: &dyn Phone,
@@ -385,42 +513,134 @@ pub fn replace_key(
     password: &str,
     ways: &NewWays,
 ) -> Result<Status, ClientError> {
+    rotate(phone, server, token, username, password, ways, false)
+}
+
+fn rotate(
+    phone: &dyn Phone,
+    server: &dyn Server,
+    token: &str,
+    username: &str,
+    password: &str,
+    ways: &NewWays,
+    close_to_server: bool,
+) -> Result<Status, ClientError> {
     with_fresh_session(server, username, password, |session| {
         let connection = Connection { server, token };
-        let (header, old, seen) = require_unlocked(phone, connection)?;
-        let keys = Keys::generate(&mut OsRandom);
-        let slots = ways.wrap(&keys, session)?;
-        let (request, next) = keys.rotate(&mut OsRandom, &old, &header, slots, Some(seen), None)?;
-        match connection.write(Method::Post, "/api/auth/vault/rotate", &request) {
+        let view = VaultView::read(phone, connection)?;
+        let (header, old) = view.unlocked(phone)?;
+        let account = account_name(phone, connection)?;
+        if session.user_id.to_string() != account {
+            return Err(ClientError::Untrusted {
+                reason: "The server answered with another account.".to_owned(),
+            });
+        }
+        let sharing = connection.get::<Data<Sharing>>("/api/auth/sharing")?.data;
+        let (identity, trust) = sharing.open(old, &account, 0, header.access())?;
+        let sharing = vault::State {
+            identity: &identity,
+            trust: &trust,
+            revision: sharing.revision,
+        };
+        let current = Current {
+            keys: old,
+            header,
+            seen: view.memory.seen(),
+        };
+        let fresh = Keys::generate(&mut OsRandom);
+        let slots = ways.wrap(&fresh, session)?;
+        let pending_copy = State::load(phone)?.server_copy_pending;
+        let reseal = pending_copy.as_deref() == Some(&header.kid)
+            && header.access() == vault::Access::OnlyMyDevices;
+        let (rotation, next) = if close_to_server || reseal {
+            // Morpheus has no shared collections. Refuse an unexpected membership rather than
+            // leaving an existing group on a key that no longer opens it.
+            #[derive(Deserialize)]
+            struct Groups {
+                total: u64,
+            }
+            if connection.get::<Groups>("/api/auth/sharing/groups")?.total != 0 {
+                return Err(refuse(
+                    "SHARING_ACTIVE",
+                    "This account belongs to a sharing group. Resolve that membership before changing access.",
+                ));
+            }
+            let closing = fresh.only_my_devices(&mut OsRandom, current, slots, sharing, &[])?;
+            (closing.rotation, closing.header)
+        } else {
+            let server_key = (header.access() == vault::Access::Server)
+                .then(|| server_key(connection))
+                .transpose()?;
+            fresh.rotate(
+                &mut OsRandom,
+                current,
+                slots,
+                sharing,
+                server_key.as_deref(),
+            )?
+        };
+        match connection.write(Method::Post, "/api/auth/vault/rotate", &rotation) {
             Err(error) if is_conflict(&error) => return Err(ClientError::Changing),
             result => result?,
         };
-        keep(phone, &keys, next.epoch, Encryption::On)
+        let retired = RetiredKey {
+            kid: header.kid.clone(),
+            epoch: header.epoch,
+            next_kid: Some(next.kid.clone()),
+            seal: Some(rotation.retired_seal),
+            wrap: Some(rotation.retired_wrap),
+        };
+        let mut chain = view.retired.clone();
+        chain.push(retired);
+        view.keep_header(phone, &next, &fresh, &chain)
     })?;
     synchronize(phone, server, token)
 }
 
-/// The vault with its key, for a change that needs both.
-fn require_unlocked(
+/// Restores the server's ability to open the existing encrypted records without rewriting them.
+#[uniffi::export]
+pub fn allow_server(
     phone: &dyn Phone,
-    connection: Connection<'_>,
-) -> Result<(Header, Keys, i64), ClientError> {
-    let header = read_vault(connection)?;
-    let state = State::load(phone)?;
-    let (Some(header), Some(keys)) = (header, load_keys(phone)?) else {
-        return Err(refuse(
-            "LOCKED",
-            "Unlock the encryption on this phone first.",
-        ));
-    };
-    if keys.kid().to_string() != header.kid {
-        return Err(refuse(
-            "LOCKED",
-            "Unlock the encryption on this phone first.",
-        ));
+    server: &dyn Server,
+    token: &str,
+) -> Result<Status, ClientError> {
+    let connection = Connection { server, token };
+    let view = VaultView::read(phone, connection)?;
+    let (header, keys) = view.unlocked(phone)?;
+    if header.access() == vault::Access::Server {
+        return synchronize(phone, server, token);
     }
-    keys.verify(&header, Some(state.epoch))?;
-    Ok((header, keys, state.epoch))
+    let account = account_name(phone, connection)?;
+    let server_key = server_key(connection)?;
+    let (request, next) = keys
+        .change(header, view.memory.seen())
+        .open_to_server(&mut OsRandom, &server_key, &account)?
+        .finish()?;
+    // The request discloses a copy even if it is refused or the answer is lost.
+    let mut state = State::load(phone)?;
+    state.server_copy_pending = Some(header.kid.clone());
+    state.save(phone)?;
+    if connection.write(Method::Patch, VAULT, &request).is_err() {
+        return Err(copy_may_have_escaped());
+    }
+    view.keep_header(phone, &next, keys, &view.retired)?;
+    synchronize(phone, server, token)
+}
+
+/// Gives the server its copy again after replacement of the server key.
+#[uniffi::export]
+pub fn repair_server_copy(
+    phone: &dyn Phone,
+    server: &dyn Server,
+    token: &str,
+) -> Result<(), ClientError> {
+    let connection = Connection { server, token };
+    let view = VaultView::read(phone, connection)?;
+    let (header, keys) = view.unlocked(phone)?;
+    let account = account_name(phone, connection)?;
+    let request = keys.repair(&mut OsRandom, header, &server_key(connection)?, &account)?;
+    connection.write(Method::Put, VAULT_SERVER, &request)?;
+    Ok(())
 }
 
 /// Gives this phone the key. The next sync restores what it lacks.
@@ -455,7 +675,7 @@ pub fn unlock(
 }
 
 /// Unlocks right after a sign-in if the password can do that. Returns false when it cannot, or
-/// when the account is not encrypted.
+/// when the account has no password slot.
 #[uniffi::export]
 pub fn unlock_with_session(
     phone: &dyn Phone,
@@ -481,18 +701,17 @@ fn open(
     kind: SlotKind,
     secret: &vault::Secret<'_>,
 ) -> Result<(), ClientError> {
-    let Some(header) = read_vault(connection)? else {
-        return Err(refuse("VAULT_MISSING", "This account is not encrypted."));
-    };
-    let seen = State::load(phone)?.epoch;
+    let view = VaultView::read(phone, connection)?;
+    let header = view.header.as_ref().ok_or_else(locked)?;
+    let _ = view.standing()?;
     let mut failure = refuse(
         "WAY_MISSING",
         "This account cannot be unlocked like that. Choose another way.",
     );
     for slot in header.slots.iter().filter(|slot| slot.kind == kind) {
-        match vault::unlock(&header, &slot.id, secret, Some(seen)) {
+        match vault::unlock(header, &slot.id, secret, view.memory.seen()) {
             Ok(keys) => {
-                keep(phone, &keys, header.epoch, Encryption::On)?;
+                view.keep(phone, &keys)?;
                 // Only for the list of ways. It does not matter if it gets lost.
                 let path = format!("/api/auth/vault/slots/{}/used", slot.id);
                 let _ = connection.write(Method::Post, &path, &());
@@ -507,9 +726,7 @@ fn open(
 #[uniffi::export]
 pub fn list_ways(server: &dyn Server, token: &str) -> Result<Vec<Way>, ClientError> {
     let header = read_vault(Connection { server, token })?;
-    Ok(header.map_or_else(Vec::new, |header| {
-        header.slots.into_iter().map(Way::from).collect()
-    }))
+    Ok(header.map_or_else(Vec::new, |header| ways(header.slots)))
 }
 
 /// Adds a way to unlock. A password takes the place of an earlier one.
@@ -557,8 +774,18 @@ pub fn remove_way(
     id: &str,
 ) -> Result<Vec<Way>, ClientError> {
     change_ways(phone, server, token, |changes, _, header| {
+        if header
+            .slots
+            .iter()
+            .any(|slot| slot.kind == SlotKind::Server && slot.id == id)
+        {
+            return Err(refuse(
+                "VAULT_MODE",
+                "Change who can open the account in settings.",
+            ));
+        }
         let stays = |slot: &Slot| slot.id != id && slot.kind == SlotKind::RecoveryKey;
-        if !header.slots.iter().any(stays) {
+        if header.access() == vault::Access::OnlyMyDevices && !header.slots.iter().any(stays) {
             return Err(refuse(
                 "LAST_RECOVERY_KEY",
                 "The account needs a recovery key. Add another one first.",
@@ -580,41 +807,23 @@ fn change_ways(
 ) -> Result<Vec<Way>, ClientError> {
     let connection = Connection { server, token };
     for _ in 0..MOST_ATTEMPTS {
-        let (header, keys, seen) = require_unlocked(phone, connection)?;
-        let changes = change(keys.change(&header, Some(seen)), &keys, &header)?;
+        let view = VaultView::read(phone, connection)?;
+        let (header, keys) = view.unlocked(phone)?;
+        let changes = change(keys.change(header, view.memory.seen()), keys, header)?;
         let (request, next) = changes.finish()?;
         match connection.write(Method::Patch, VAULT, &request) {
             Err(error) if is_conflict(&error) => continue,
             result => result?,
         };
-        let mut state = State::load(phone)?;
-        state.epoch = next.epoch;
-        state.save(phone)?;
-        return Ok(next.slots.into_iter().map(Way::from).collect());
+        view.keep_header(phone, &next, keys, &view.retired)?;
+        return Ok(ways(next.slots));
     }
     Err(ClientError::Changing)
 }
 
-/// The user confirms that encryption was turned off elsewhere. This phone then sends plain records,
-/// also in place of those that only its key still opens, and forgets the key. If this stops before
-/// that, the next sync asks again.
-#[uniffi::export]
-pub fn accept_unencrypted(
-    phone: &dyn Phone,
-    server: &dyn Server,
-    token: &str,
-) -> Result<Status, ClientError> {
-    synchronize_with(phone, server, token, Wish::AcceptEnd)
-}
-
-/// Forgets the key, for a phone that signs out.
+/// Forgets the key on sign-out. The memory belongs to this device and stays.
 #[uniffi::export]
 pub fn lock(phone: &dyn Phone) -> Result<(), ClientError> {
     phone.save_key(None)?;
-    let mut state = State::load(phone)?;
-    if state.encryption == Encryption::On {
-        state.encryption = Encryption::Locked;
-        state.save(phone)?;
-    }
-    Ok(())
+    set_encryption(phone, &mut State::load(phone)?, Encryption::Pending)
 }

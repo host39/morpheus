@@ -53,8 +53,8 @@ export function UnlockPage() {
       <form className="fields" onSubmit={submit}>
         <h2>Unlock Your Nights</h2>
         <p>
-          This account is encrypted, and the server cannot read it. Your nights are opened in this
-          page only, until you close or reload it.
+          Unlock on this device to see your nights. This browser keeps your key until you sign out.
+          Sign out when you finish using a shared device.
         </p>
         <label>
           Unlock With

@@ -20,7 +20,7 @@ pub use limits::Invalid;
 pub use merge::{Change, Decision, decide};
 pub use night::{Night, Tag, VersionedRecording};
 pub use record::{Body, ExportLine, Kind, ReadError, Record, SETTINGS_ID};
-pub use sealed::{Content, OpenError};
+pub use sealed::{Content, OpenError, keys_with_retired};
 pub use settings::{Graph, Lullaby, LullabySound, Settings};
 
 #[cfg(feature = "uniffi")]

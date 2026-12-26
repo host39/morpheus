@@ -8,9 +8,14 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+jiff = { workspace = true }
 morpheus-contracts = { workspace = true }
 morpheus-core = { workspace = true }
-morpheus-domain = { workspace = true }
+morpheus-domain = { workspace = true, features = ["schemars"] }
+morpheus-records = { workspace = true, features = ["schemars"] }
+schemars = { workspace = true, features = ["uuid1"] }
+serde = { workspace = true }
+uuid = { workspace = true }
 
 [lints]
 workspace = true

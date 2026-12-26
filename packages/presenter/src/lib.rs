@@ -1,6 +1,8 @@
 //! Reports in the form in which the web app reads them. The server answers with it, and so does the
 //! browser itself for an account that only its devices can read (`docs/adr/003-web-viewer.md`).
 
+pub mod assistant;
+
 use morpheus_contracts::{
     AccountDetails, ListResponse, NightDetails, NightEstimate, NightOverview, NightReport,
     Readings, RingDetails, TrendDetails, Versions,

@@ -1,12 +1,8 @@
 use async_trait::async_trait;
-use jiff::civil::Date;
 use morpheus_core::{
-    Accepted, Cursor, DomainError, DomainResult, NightEntry, RecordPage, RecordReader,
-    RecordRepository, SyncResult,
+    Accepted, Cursor, DomainError, DomainResult, RecordPage, RecordRepository, SyncResult,
 };
-use morpheus_records::{
-    Body, Change, Content, Decision, Kind, Record, Ring, Tag, VersionedRecording, decide,
-};
+use morpheus_records::{Change, Content, Decision, Kind, Record, decide};
 use sqlx::types::Json;
 use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
@@ -51,145 +47,12 @@ fn unreadable(error: impl Into<morpheus_core::BoxError>) -> DomainError {
     DomainError::internal("database.records.read.failed", error)
 }
 
-fn read_night(row: Row) -> DomainResult<NightEntry> {
-    match row.read()? {
-        Record {
-            id,
-            revision,
-            body: Some(Content::Plain(Body::Night(night))),
-            ..
-        } => Ok(NightEntry {
-            id,
-            revision,
-            night,
-        }),
-        _ => Err(unreadable("a day on a record that is not a night")),
-    }
-}
-
 fn sync_failed(error: sqlx::Error) -> DomainError {
     DomainError::internal("database.records.sync.failed", error)
 }
 
 #[async_trait]
-impl RecordReader for SqlxRecordRepository {
-    async fn list_nights(
-        &self,
-        user_id: Uuid,
-        from: Date,
-        to: Date,
-    ) -> DomainResult<Vec<NightEntry>> {
-        let rows = sqlx::query_as::<_, Row>(
-            "SELECT kind, id, revision, body::text AS body FROM records
-             WHERE user_id = $1 AND day BETWEEN $2::text::date AND $3::text::date
-             ORDER BY (body ->> 'startedAtMs')::bigint, id",
-        )
-        .bind(user_id)
-        .bind(from.to_string())
-        .bind(to.to_string())
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| DomainError::internal("database.records.list-nights.failed", error))?;
-        rows.into_iter().map(read_night).collect()
-    }
-
-    async fn search_nights(
-        &self,
-        user_id: Uuid,
-        text: &str,
-        tag: Option<Tag>,
-        limit: usize,
-    ) -> DomainResult<Vec<NightEntry>> {
-        let tags: Vec<Tag> = tag.into_iter().collect();
-        let rows = sqlx::query_as::<_, Row>(
-            "SELECT kind, id, revision, body::text AS body FROM records
-             WHERE user_id = $1 AND day IS NOT NULL
-               AND strpos(lower(body ->> 'note'), lower($2)) > 0
-               AND body -> 'tags' @> $3
-             ORDER BY day DESC, (body ->> 'startedAtMs')::bigint DESC, id LIMIT $4",
-        )
-        .bind(user_id)
-        .bind(text)
-        .bind(Json(tags))
-        .bind(limit as i64)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| DomainError::internal("database.records.search-nights.failed", error))?;
-        rows.into_iter().map(read_night).collect()
-    }
-
-    async fn find_neighbors(
-        &self,
-        user_id: Uuid,
-        night: &NightEntry,
-    ) -> DomainResult<(Option<Uuid>, Option<Uuid>)> {
-        sqlx::query_as(
-            "WITH nights AS (
-               SELECT id, (body ->> 'startedAtMs')::bigint AS started_at_ms FROM records
-               WHERE user_id = $1 AND day IS NOT NULL
-             )
-             SELECT
-               (SELECT id FROM nights WHERE (started_at_ms, id) < ($2, $3)
-                ORDER BY started_at_ms DESC, id DESC LIMIT 1),
-               (SELECT id FROM nights WHERE (started_at_ms, id) > ($2, $3)
-                ORDER BY started_at_ms, id LIMIT 1)",
-        )
-        .bind(user_id)
-        .bind(night.night.started_at_ms)
-        .bind(night.id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| DomainError::internal("database.records.find-neighbors.failed", error))
-    }
-
-    async fn list_recordings(
-        &self,
-        user_id: Uuid,
-        night_ids: &[Uuid],
-    ) -> DomainResult<Vec<(Uuid, VersionedRecording)>> {
-        let rows = sqlx::query_as::<_, Row>(
-            "SELECT kind, id, revision, body::text AS body FROM records
-             WHERE user_id = $1 AND kind = 'recording' AND id = ANY($2) AND body IS NOT NULL
-               AND kid IS NULL",
-        )
-        .bind(user_id)
-        .bind(night_ids)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| DomainError::internal("database.records.list-recordings.failed", error))?;
-        rows.into_iter()
-            .map(|row| match row.read()? {
-                Record {
-                    id,
-                    body: Some(Content::Plain(Body::Recording(recording))),
-                    ..
-                } => Ok((id, recording)),
-                _ => Err(unreadable("a recording without readings")),
-            })
-            .collect()
-    }
-
-    async fn list_rings(&self, user_id: Uuid, from_ms: i64, to_ms: i64) -> DomainResult<Vec<Ring>> {
-        let rows = sqlx::query_as::<_, Row>(
-            "SELECT kind, id, revision, body::text AS body FROM records
-             WHERE user_id = $1 AND kind = 'ring'
-               AND (body ->> 'startedAtMs')::bigint BETWEEN $2 AND $3
-             ORDER BY (body ->> 'startedAtMs')::bigint, id",
-        )
-        .bind(user_id)
-        .bind(from_ms)
-        .bind(to_ms)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| DomainError::internal("database.records.list-rings.failed", error))?;
-        rows.into_iter()
-            .map(|row| match row.read()?.body {
-                Some(Content::Plain(Body::Ring(ring))) => Ok(ring),
-                _ => Err(unreadable("a ring without its times")),
-            })
-            .collect()
-    }
-
+impl RecordRepository for SqlxRecordRepository {
     async fn find_last_sync(&self, user_id: Uuid) -> DomainResult<Option<i64>> {
         sqlx::query_scalar(
             "SELECT floor(extract(epoch FROM synced_at) * 1000)::bigint FROM histories
@@ -214,19 +77,52 @@ impl RecordReader for SqlxRecordRepository {
         .map_err(|error| DomainError::internal("database.records.find.failed", error))?;
         row.map(Row::read).transpose()
     }
-}
 
-#[async_trait]
-impl RecordRepository for SqlxRecordRepository {
+    async fn find_recordings(&self, user_id: Uuid, ids: &[Uuid]) -> DomainResult<Vec<Record>> {
+        let rows = sqlx::query_as::<_, Row>(
+            "SELECT kind, id, revision, body::text AS body FROM records
+             WHERE user_id = $1 AND kind = 'recording' AND id = ANY($2) AND body IS NOT NULL",
+        )
+        .bind(user_id)
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| DomainError::internal("database.records.find-recordings.failed", error))?;
+        rows.into_iter().map(Row::read).collect()
+    }
+
     async fn sync(
         &self,
         user_id: Uuid,
         cursor: Option<Cursor>,
         changes: &[Change],
-        kid: Option<&str>,
+        kid: &str,
         limit: usize,
     ) -> DomainResult<SyncResult> {
         let mut transaction = self.pool.begin().await.map_err(sync_failed)?;
+        // A rotation may commit between HTTP admission and starting this transaction.
+        // Lock the vault first so the admitted key stays current until the records commit.
+        let current: Option<String> =
+            sqlx::query_scalar("SELECT kid FROM auth.vaults WHERE user_id = $1 FOR SHARE")
+                .bind(user_id)
+                .fetch_optional(&mut *transaction)
+                .await
+                .map_err(sync_failed)?;
+        match current.as_deref() {
+            None => {
+                return Err(DomainError::conflict(
+                    "Set up this account's encryption before syncing.",
+                    "ENCRYPTION_NOT_SET_UP",
+                ));
+            }
+            Some(current) if current != kid => {
+                return Err(DomainError::conflict(
+                    "The encryption key was replaced. Refresh the vault and sync again.",
+                    "ENCRYPTION_KEY_REPLACED",
+                ));
+            }
+            Some(_) => {}
+        }
         let start = lock_history(&mut transaction, user_id).await?;
         let seen = find_seen(cursor, start)?;
 
@@ -357,7 +253,7 @@ impl RecordRepository for SqlxRecordRepository {
     async fn list_outdated(
         &self,
         user_id: Uuid,
-        kid: Option<&str>,
+        kid: &str,
         revision: i64,
         limit: usize,
     ) -> DomainResult<Vec<Record>> {
@@ -524,22 +420,17 @@ impl Writer<'_> {
 
     async fn store(&mut self, change: &Change) -> DomainResult<i64> {
         self.revision += 1;
-        let day = match &change.body {
-            Some(Content::Plain(Body::Night(night))) => Some(night.day().to_string()),
-            _ => None,
-        };
         sqlx::query(
-            "INSERT INTO records (user_id, kind, id, revision, day, body)
-             VALUES ($1, $2, $3, $4, $5::text::date, $6)
+            "INSERT INTO records (user_id, kind, id, revision, body)
+             VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (user_id, kind, id) DO UPDATE SET
-               revision = excluded.revision, day = excluded.day, body = excluded.body,
+               revision = excluded.revision, body = excluded.body,
                stored_at = now()",
         )
         .bind(self.user_id)
         .bind(change.kind.as_str())
         .bind(change.id)
         .bind(self.revision)
-        .bind(day)
         .bind(change.body.as_ref().map(Json))
         .execute(&mut *self.connection)
         .await

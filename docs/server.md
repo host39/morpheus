@@ -20,7 +20,7 @@ docker compose up --detach
 curl --fail http://127.0.0.1:3000/health/ready
 ```
 
-Run `secrets` only once. It writes `AUTH_OPAQUE_SETUP` for passwords and `AUTH_ENCRYPTION_KEY` for the names of people. With another setup nobody can sign in with a password anymore.
+Run `secrets` only once. It writes `AUTH_OPAQUE_SETUP` for passwords and `AUTH_ENCRYPTION_KEY` for display names and the server copies of account keys. With another setup nobody can sign in with a password anymore.
 
 The server creates and updates its tables when it starts.
 
@@ -47,7 +47,7 @@ A server that only your home network or VPN can reach is safer still.
 Open Settings in the app with the gear on the Tonight screen, choose Connect To A Server and type its address. The first person there creates the first account.
 
 - **First account.** It needs the `AUTH_SETUP_TOKEN` and becomes the administrator.
-- **More accounts.** `AUTH_REGISTRATION` is `off`, `pending` (an administrator approves each) or `open`. Accounts never see each other's records, and an administrator does not see them in the app either. Whoever runs the server can read its database, unless an account is [encrypted](#end-to-end-encryption).
+- **More accounts.** `AUTH_REGISTRATION` is `off`, `pending` (an administrator approves each) or `open`. Accounts never see each other's records, and an administrator does not see them in the app either. Access to health data from a running server follows each person’s [encryption setting](#end-to-end-encryption).
 - **Your identity provider.** Add `oidc` to `AUTH_METHODS` and set the `AUTH_OIDC_*` values to sign in through Authelia or another OpenID Connect provider. The app does not know this yet and needs `password` as well.
 - **Lost phone.** Every sign-in is a session. `GET /api/auth/sessions` lists yours, `DELETE /api/auth/sessions/{id}` ends one and `POST /api/auth/sessions/revoke-others` ends all but the current one. A phone that is signed out keeps the nights it has.
 
@@ -59,21 +59,19 @@ Open the address of the server and sign in with the account from your phone. The
 
 - Times are those of the bedroom, whatever the clock of the browser says.
 - Synced in the header is when a phone last exchanged its nights.
-- An encrypted account has to be unlocked first, and again after a reload.
-- The browser stores the session and no nights. Signing out, or ending that session from another device, removes them from the screen.
+- The browser calculates reports locally. It opens the account automatically when the server can open it. For **Only my devices**, unlock the browser with a way you kept.
+- The browser keeps the wrapped key until sign-out or session expiry. Nights stay in the open page’s memory.
 
 ## End-To-End Encryption
 
-Turn it on in the app under Settings, End-To-End Encryption. Your phone then encrypts nights, alarms and settings before it sends them, and the server keeps a copy that it cannot read. It covers the whole account, and it is off until you turn it on.
+Every account encrypts nights, alarms and settings before upload. The app creates the key at first sign-in. Under **Who Can Open My Data**, choose either setting.
 
-- **Keep the recovery key.** The app shows it once. If you lose every way to unlock, nobody can open the copy on the server again. The nights on your phone stay.
-- **Ways to unlock.** The password of the account, a passphrase, the recovery key, and security keys or passkeys, which you add in the web viewer under Settings, General. With the password, signing in is enough. Someone who takes over the server can then try to guess it, so use a strong one or leave this way out.
-- **What changes.** The web viewer asks you to unlock and calculates in the browser. Assistants can no longer read your nights. Other phones have to be unlocked once.
-- **Replace the key** when someone else may know it, or after you lost a phone that was unlocked. Everything is encrypted again, and every other device has to be unlocked again.
-- **Turn it off** on one phone. Every other phone then asks once whether you did that, and sends nothing before you confirm it. If you did not turn it off, do not confirm: the server is wrong or lies. When turning it off fails, for example without a network, the account stays encrypted. Turn it off again then.
-- **What the server still sees** is how many records there are, their kinds and sizes, and when your phone sends them, which can hint at when you woke up. [Sync](sync.md#encryption) has the full list of limits, and [Data on the Server](server-data.md) every stored field.
+- **The server can open my data** is the default. New signed-in devices can open the account automatically. The server can also run the read-only assistant tools you authorize.
+- **Only my devices** removes the server’s copy and replaces the keys. Keep the recovery key the phone shows you. Password, passphrase and security-key slots are available as additional ways to unlock where supported. The server cannot open the new key for hosted assistants. An authorized device can run the Copilot tools locally.
+- **Switching back** gives the server a sealed copy of the current key. Replacing a key takes another sync to update records that still use the old one.
+- **What the server still sees** includes record counts, kinds and sizes, and when they were uploaded. Turning on **Only my devices** cannot take back data the server could previously read.
 
-Old backups of the server stay as readable as they were.
+This upgrade uses a fresh database. Use a new empty volume for the new version and keep any older installation and its backups separate. Check for any history that must be kept before scheduling the cutover. The new server does not read the previous database format.
 
 ## With an Assistant
 
@@ -81,15 +79,13 @@ Old backups of the server stay as readable as they were.
 
 ## Backups
 
-Back up the database and `.env` together, and keep them apart from the server.
+Back up the database and configuration separately. Store `AUTH_ENCRYPTION_KEY` apart from the database backup. A copy of both can open accounts that allow server access. Keep the previous key as long as a backup needs it.
 
 ```bash
 docker compose exec -T postgres pg_dump --username morpheus --format custom morpheus > morpheus.backup
 ```
 
-To restore, start with an empty database volume and the old `.env`. Keep the app
-stopped and block public access during recovery. The backup may contain sessions
-and access tokens you revoked after it was taken.
+To restore a backup from the current format, start with an empty database volume and the old `.env`. Keep the app stopped and block public access during recovery.
 
 ```bash
 docker compose up --detach --wait postgres
@@ -103,11 +99,7 @@ docker compose up --detach
 
 The `UPDATE` matters. It makes every device compare all of its records, so nights that are newer than the backup come back from the phones.
 
-All devices must sign in again. Issue new assistant tokens only for integrations
-that still need access. Before reopening the server, review which accounts and
-administrators are enabled. Reapply removals and permission changes made since the
-backup, reset passwords that rolled back, and review restored sign-in methods
-and recovery settings.
+The restored sessions and access tokens are revoked. Devices sign in again. Issue new tokens for integrations that still need access. Before reopening the server, review which users and administrators are enabled. Reapply removals and permission changes made since the backup, reset passwords that rolled back, and review restored sign-in methods and recovery settings.
 
 `scripts/test-deployment.sh` runs these steps with made-up data on every pull request.
 
@@ -126,7 +118,6 @@ Method, path, status, time taken, a request id, account ids and how many records
 | `WEB_DIR` | none, set in the image | Folder with the built web viewer. Without it the server only has the API |
 | `AUTO_MIGRATE` | `true` | `false` only checks the tables. Run `server migrate` before each update then |
 | `AUTH_PUBLIC_URL` | none, required | The address that people open, without a path. It needs `https`, except for this computer (`http://localhost:3000`) |
-| `AUTH_VAULT` | `true` | Whether people can turn on [end-to-end encryption](#end-to-end-encryption). Do not turn it off while an account uses it |
 | `AUTH_ACCESS_TOKENS` | `true` | Whether people can create access tokens for [assistants](assistants.md) |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | set by Compose except the password | The PostgreSQL database |
 | `DB_SSL`, `DB_SSL_ROOT_CERT` | on outside `local` | Encrypts the connection to the database and checks its certificate |

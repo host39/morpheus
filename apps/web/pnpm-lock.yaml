@@ -15,8 +15,8 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@rsauth/contracts':
-        specifier: github:atb00ker/rsauth#464cad149e5474587b33d5fb9c17f8f2bb41eddb&path:packages/contracts
-        version: https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts(zod@4.6.7)
+        specifier: github:atb00ker/rsauth#869c17af48f82d5482ba1bfd1139449cb515ccf0&path:packages/contracts
+        version: https://codeload.github.com/atb00ker/rsauth/tar.gz/869c17af48f82d5482ba1bfd1139449cb515ccf0#path:packages/contracts(zod@4.6.7)
       '@serenity-kit/opaque':
         specifier: ^1.1.0
         version: 1.1.0
@@ -154,8 +154,8 @@ packages:
   '@remix-run/route-pattern@0.22.1':
     resolution: {integrity: sha512-czdGJWh09Lapvcqt7Vb09KlrU2PhRJ8xQaI+AItTuD9aDJ5MAgxnS38lnys6Ll+6RJEqPiaUqTwIQhVLwFvv+w==}
 
-  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts':
-    resolution: {path: packages/contracts, tarball: https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb}
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/869c17af48f82d5482ba1bfd1139449cb515ccf0#path:packages/contracts':
+    resolution: {gitHosted: true, integrity: sha512-X7dzqm90rW8FB1OgFQwNY1z7PlbtmxA/jMQ/t42c9PRHTSJLgUsLV15GkKbkVx5VCsSoG6UCLr+WViGKdSJMBw==, path: packages/contracts, tarball: https://codeload.github.com/atb00ker/rsauth/tar.gz/869c17af48f82d5482ba1bfd1139449cb515ccf0}
     version: 0.1.0
     peerDependencies:
       zod: ^4.0.0
@@ -551,7 +551,7 @@ snapshots:
 
   '@remix-run/route-pattern@0.22.1': {}
 
-  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/464cad149e5474587b33d5fb9c17f8f2bb41eddb#path:packages/contracts(zod@4.6.7)':
+  '@rsauth/contracts@https://codeload.github.com/atb00ker/rsauth/tar.gz/869c17af48f82d5482ba1bfd1139449cb515ccf0#path:packages/contracts(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
 

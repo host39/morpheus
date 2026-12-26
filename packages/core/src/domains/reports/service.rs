@@ -8,9 +8,7 @@ use morpheus_domain::{
     NightAnalysis, NightSource, REGULARITY_DAYS, Recording, SleepPeriod, analyze_night,
     build_trend_point, compare_days, report_night,
 };
-use morpheus_records::{
-    Alarm, Body, Content, Kind, Night, Record, Ring, SETTINGS_ID, Tag, VersionedRecording,
-};
+use morpheus_records::{Alarm, Body, Kind, Night, Ring, SETTINGS_ID, Tag, VersionedRecording};
 use uuid::Uuid;
 
 use crate::domains::records::{NightEntry, RecordReader};
@@ -137,11 +135,8 @@ impl ReportService {
     }
 
     pub async fn describe_night(&self, user_id: Uuid, id: Uuid) -> DomainResult<NightDetail> {
-        let Some(Record {
-            revision,
-            body: Some(Content::Plain(Body::Night(night))),
-            ..
-        }) = self.repository.find(user_id, Kind::Night, id).await?
+        let Some((revision, Body::Night(night))) =
+            self.repository.find(user_id, Kind::Night, id).await?
         else {
             return Err(DomainError::not_found("Night", id.to_string()));
         };
@@ -287,8 +282,8 @@ impl ReportService {
                 .repository
                 .find(user_id, Kind::Alarm, ring.alarm_id)
                 .await?;
-            let alarm = match found.and_then(|record| record.body) {
-                Some(Content::Plain(Body::Alarm(alarm))) => Some(alarm),
+            let alarm = match found.map(|(_, body)| body) {
+                Some(Body::Alarm(alarm)) => Some(alarm),
                 _ => None,
             };
             alarms.insert(ring.alarm_id, alarm);
@@ -333,8 +328,8 @@ impl ReportService {
             .repository
             .find(user_id, Kind::Settings, SETTINGS_ID)
             .await?;
-        Ok(match settings.and_then(|settings| settings.body) {
-            Some(Content::Plain(Body::Settings(settings))) => settings.goal_minutes,
+        Ok(match settings.map(|(_, body)| body) {
+            Some(Body::Settings(settings)) => settings.goal_minutes,
             _ => DEFAULT_GOAL_MINUTES,
         })
     }

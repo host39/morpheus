@@ -1,16 +1,18 @@
 //! What an assistant reads: names with their units, times with their offset, and no private notes.
 
-use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
 use morpheus_core::{
-    Account, AlarmHistory, NightDetail, NightOverview, NightPage, Trends, find_zone,
+    Account, AlarmHistory, DomainResult, MAX_LISTED_DAYS, NightDetail, NightOverview, NightPage,
+    ReportService, Trends, find_zone,
 };
 use morpheus_domain::{
     Correction, NightAnalysis, NightSource, ScoreStatus, Statistics, Trend, TrendWeek,
 };
 use morpheus_records::{Alarm, Night, Outcome, Ring, Tag};
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 const NOTE: &str = "Totals and stages are estimates. A missing value is unknown, not zero.";
@@ -410,4 +412,108 @@ fn to_minutes(seconds: u32) -> u32 {
 
 fn round(value: f64) -> u32 {
     value.round() as u32
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NightsQuery {
+    /// First day, for example 2026-12-01. Leave both days out for the latest nights.
+    #[schemars(with = "Option<String>")]
+    from: Option<Date>,
+    /// Last day, at most 400 days in all.
+    #[schemars(with = "Option<String>")]
+    to: Option<Date>,
+    tag: Option<Tag>,
+    /// Nights in one answer, from 1 to 31. Usually 7.
+    limit: Option<usize>,
+    /// `nextCursor` of the answer before, with the same other values.
+    cursor: Option<Uuid>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NightQuery {
+    /// The id from `list_nights`.
+    id: Uuid,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SummaryQuery {
+    /// First day, for example 2026-12-01.
+    #[schemars(with = "String")]
+    from: Date,
+    /// Last day, at most 200 days in all.
+    #[schemars(with = "String")]
+    to: Date,
+    /// Leaves nights without this tag out of the averages.
+    tag: Option<Tag>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AlarmsQuery {
+    /// First day, for example 2026-12-01.
+    #[schemars(with = "String")]
+    from: Date,
+    /// Last day, at most 100 days in all.
+    #[schemars(with = "String")]
+    to: Date,
+}
+
+const USUAL_NIGHTS: usize = 7;
+const MAX_NIGHTS: usize = 31;
+
+pub async fn list_nights(
+    reports: &ReportService,
+    user_id: Uuid,
+    query: &NightsQuery,
+    now: Timestamp,
+) -> DomainResult<NightList> {
+    let to = query.to.unwrap_or_else(|| {
+        let today = now.to_zoned_datetime(TimeZone::UTC).date();
+        today.saturating_add(1.day())
+    });
+    let from = query
+        .from
+        .unwrap_or_else(|| to.saturating_sub((MAX_LISTED_DAYS - 1).days()));
+    let limit = query.limit.unwrap_or(USUAL_NIGHTS).clamp(1, MAX_NIGHTS);
+    let page = reports
+        .page_nights(user_id, (from, to), query.tag, query.cursor, limit)
+        .await?;
+    let account = reports.describe_account(user_id).await?;
+    Ok(NightList::new(page, &account))
+}
+
+pub async fn get_night(
+    reports: &ReportService,
+    user_id: Uuid,
+    query: &NightQuery,
+) -> DomainResult<NightReport> {
+    reports
+        .describe_night(user_id, query.id)
+        .await
+        .map(NightReport::from)
+}
+
+pub async fn summarize_days(
+    reports: &ReportService,
+    user_id: Uuid,
+    query: &SummaryQuery,
+) -> DomainResult<DaysSummary> {
+    reports
+        .compare_days(user_id, query.from, query.to, query.tag)
+        .await
+        .map(DaysSummary::from)
+}
+
+pub async fn list_alarms(
+    reports: &ReportService,
+    user_id: Uuid,
+    query: &AlarmsQuery,
+) -> DomainResult<AlarmList> {
+    reports
+        .list_alarms(user_id, query.from, query.to)
+        .await
+        .map(AlarmList::from)
 }

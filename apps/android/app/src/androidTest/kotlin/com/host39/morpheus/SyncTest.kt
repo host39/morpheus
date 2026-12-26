@@ -16,7 +16,6 @@ import com.host39.morpheus.client.NewWays
 import com.host39.morpheus.client.Secret
 import com.host39.morpheus.client.Status
 import com.host39.morpheus.client.WayKind
-import com.host39.morpheus.client.acceptUnencrypted
 import com.host39.morpheus.client.createRecoveryKey
 import com.host39.morpheus.client.greet
 import com.host39.morpheus.client.signIn
@@ -27,10 +26,12 @@ import com.host39.morpheus.night.Review
 import com.host39.morpheus.night.Tag
 import com.host39.morpheus.recorder.NightClock
 import com.host39.morpheus.storage.Library
+import com.host39.morpheus.sync.Account
 import com.host39.morpheus.sync.DeviceStore
 import com.host39.morpheus.sync.HttpServer
 import com.host39.morpheus.sync.PhoneStorage
 import com.host39.morpheus.sync.SignUp
+import com.host39.morpheus.sync.VaultMemoryStore
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.UUID
@@ -153,28 +154,28 @@ class SyncTest {
     }
 
     @Test
-    fun encryptsAnAccount() {
+    fun changesWhoCanOpenAnAccount() {
         val username = createUsername()
         library.nights.addSampleNight(daysAgo = 2)
         assertNull(create(username))
         val other = OtherPhone()
         other.signIn(username)
-        assertEquals(Encryption.OFF, other.sync().encryption)
+        assertEquals(Encryption.SERVER, other.sync().encryption)
 
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor("Start Sleep")
             openSettings()
-            press("End-To-End Encryption")
-            waitFor("Before You Turn It On")
-            takeScreenshot("encryption-off")
-            press("Set Up Encryption")
+            press("Who Can Open My Data")
+            waitFor("Before You Choose Only My Devices")
+            takeScreenshot("encryption-server")
+            press("Only My Devices")
             compose
                 .onNodeWithContentDescription("I Stored The Recovery Key")
                 .performScrollTo()
                 .performClick()
             takeScreenshot("encryption-set-up")
             fill("Your Password", PASSWORD)
-            press("Turn On Encryption")
+            press("Use Only My Devices")
             waitFor("Ways To Unlock")
             waitFor("Recovery Key")
             press("Add A Way To Unlock")
@@ -187,7 +188,7 @@ class SyncTest {
             compose.waitUntil(WAIT_MS) {
                 sync.listWays().any { it.kind == WayKind.PASSPHRASE } && !isShown("One Moment")
             }
-            takeScreenshot("encryption-on")
+            takeScreenshot("encryption-only-my-devices")
         }
 
         // The key is only here so far, and a phone without it sends nothing.
@@ -197,7 +198,7 @@ class SyncTest {
         assertEquals(Encryption.LOCKED, other.sync().encryption)
         assertEquals(1, other.library.nights.listNights().size)
         other.unlock(Secret.Passphrase(PASSPHRASE))
-        assertEquals(Encryption.ON, other.sync().encryption)
+        assertEquals(Encryption.ONLY_MY_DEVICES, other.sync().encryption)
         assertEquals(library.nights.listNights(), other.library.nights.listNights())
 
         // Signing out forgets the key, and signing in with the password brings it back.
@@ -205,13 +206,12 @@ class SyncTest {
         assertNull(library.encryptionKey.read())
         assertNull(sync.signIn(SERVER, username, PASSWORD, signUp = null))
         assertTrue(sync.synchronize())
-        assertEquals(Encryption.ON, sync.state.value.status?.encryption)
+        assertEquals(Encryption.ONLY_MY_DEVICES, sync.state.value.status?.encryption)
 
-        assertNull(sync.decrypt())
-        assertEquals(Encryption.OFF, sync.state.value.status?.encryption)
-        // The other phone sends nothing before the user confirms it there.
-        assertEquals(Encryption.DOUBTFUL, other.sync().encryption)
-        assertEquals(Encryption.OFF, other.acceptUnencrypted().encryption)
+        assertNull(sync.allowServer())
+        assertEquals(Encryption.SERVER, sync.state.value.status?.encryption)
+        // The other phone already holds the key and can verify the change.
+        assertEquals(Encryption.SERVER, other.sync().encryption)
         assertEquals(0, other.sync().waiting.toInt())
     }
 
@@ -222,7 +222,7 @@ class SyncTest {
         assertNull(create(username))
         val recoveryKey = createRecoveryKey()
         val ways = NewWays(recoveryKey, passphrase = null, withPassword = false)
-        assertNull(sync.encrypt(PASSWORD, ways, replacesKey = false))
+        assertNull(sync.rotateKey(PASSWORD, ways, closeToServer = true))
         sync.signOut()
         assertNull(sync.signIn(SERVER, username, PASSWORD, signUp = null))
 
@@ -230,7 +230,7 @@ class SyncTest {
             waitFor("Start Sleep")
             openSettings()
             waitFor("Locked")
-            press("End-To-End Encryption")
+            press("Who Can Open My Data")
             press("Recovery Key")
             compose
                 .onNode(hasText("Recovery Key") and hasSetTextAction())
@@ -240,7 +240,7 @@ class SyncTest {
             press("Unlock")
             waitFor("Ways To Unlock")
         }
-        assertEquals(Encryption.ON, sync.state.value.status?.encryption)
+        assertEquals(Encryption.ONLY_MY_DEVICES, sync.state.value.status?.encryption)
     }
 
     @Test
@@ -338,15 +338,16 @@ class SyncTest {
 private class OtherPhone {
     val library = Library(Phone.app, "other-${UUID.randomUUID()}", SilentScheduler())
     private val server = HttpServer(SERVER, DeviceStore(Phone.app))
+    private val storage = PhoneStorage(library, VaultMemoryStore(Phone.app, "${library.id}-memory"))
     private lateinit var token: String
 
     fun signIn(username: String) {
-        token = signIn(server, username, PASSWORD).token
+        val session = signIn(server, username, PASSWORD)
+        token = session.token
+        library.account.save(Account(SERVER, session.userId, username, token))
     }
 
-    fun unlock(secret: Secret) = unlock(PhoneStorage(library), server, token, secret)
+    fun unlock(secret: Secret) = unlock(storage, server, token, secret)
 
-    fun acceptUnencrypted(): Status = acceptUnencrypted(PhoneStorage(library), server, token)
-
-    fun sync(): Status = synchronize(PhoneStorage(library), server, token)
+    fun sync(): Status = synchronize(storage, server, token)
 }

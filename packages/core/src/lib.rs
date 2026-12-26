@@ -8,7 +8,7 @@ pub mod shared;
 
 pub use crate::domains::records::{
     Accepted, Cursor, MAX_CHANGES, MAX_PULL, NightEntry, RecordPage, RecordReader,
-    RecordRepository, RecordService, SyncResult,
+    RecordRepository, RecordService, RecordSnapshot, SyncResult,
 };
 pub use crate::domains::reports::{
     Account, AlarmHistory, DEFAULT_GOAL_MINUTES, MAX_ALARM_DAYS, MAX_FOUND, MAX_LISTED_DAYS,

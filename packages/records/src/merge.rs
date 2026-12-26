@@ -36,10 +36,11 @@ pub fn decide(change: &Change, current: Option<&Record>) -> Decision {
     // Encrypting readings again also replaces them. Whether they stayed the same is up to the
     // device, because a server cannot see it.
     let replaces_readings = change.kind == Kind::Recording
-        && matches!(
-            (&current.body, &change.body),
-            (Some(Content::Plain(_)), Some(Content::Plain(_)))
-        );
+        && current
+            .body
+            .as_ref()
+            .zip(change.body.as_ref())
+            .is_some_and(|(current, replacement)| current.kid() == replacement.kid());
     if replaces_readings || change.base != Some(current.revision) {
         return Decision::Conflict;
     }

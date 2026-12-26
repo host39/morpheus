@@ -4,7 +4,7 @@ import { LockIcon } from "#web/parts/icons.tsx";
 import { Logo } from "#web/parts/Logo.tsx";
 import { Problem } from "#web/parts/Problem.tsx";
 
-export function SignInPage({ ended }: { ended: boolean }) {
+export function SignInPage({ ended, keyProblem }: { ended: boolean; keyProblem: Error | null }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,6 +39,12 @@ export function SignInPage({ ended }: { ended: boolean }) {
           </h2>
           <p>Your sign-in expired, so your nights are hidden. Sign in again to see them.</p>
         </section>
+      )}
+      {keyProblem && (
+        <p role="alert">
+          The browser could not clear its saved key. Clear this site's browser data on a shared
+          device.
+        </p>
       )}
       <form className="fields" onSubmit={submit}>
         <label>

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use morpheus_core::{RecordService, ReportService};
+use morpheus_core::RecordService;
 use morpheus_database::DbPool;
 
 use crate::config::AppConfig;
@@ -13,5 +13,4 @@ pub struct AppState {
     pub db: DbPool,
     pub records: Arc<RecordService>,
     pub encryption: Encryption,
-    pub reports: Arc<ReportService>,
 }

@@ -31,7 +31,7 @@ morpheus-middleware = { workspace = true }
 morpheus-presenter = { workspace = true }
 morpheus-records = { workspace = true, features = ["schemars"] }
 rmcp = { workspace = true, features = ["macros", "server", "transport-streamable-http-server"] }
-rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres"] }
+rsauth = { workspace = true, features = ["axum", "oidc", "password", "postgres", "vault"] }
 # One provider for every TLS client: hybrid post-quantum key exchange first.
 rustls = { workspace = true, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 schemars = { workspace = true, features = ["uuid1"] }

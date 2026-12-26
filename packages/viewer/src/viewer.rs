@@ -4,16 +4,15 @@ use std::sync::Arc;
 use futures_util::FutureExt;
 use jiff::civil::Date;
 use morpheus_contracts::DetailsResponse;
-use morpheus_core::{DomainError, DomainResult, ReportService};
+use morpheus_core::{DomainError, DomainResult, RecordSnapshot, ReportService};
 use morpheus_presenter::{to_account, to_details, to_list, to_trends};
-use morpheus_records::{Body, Content, Kind, Tag};
-use rsauth::vault::{Header, Keys, RetiredKey};
+use morpheus_records::{Body, Content, Kind, OpenError, Tag, keys_with_retired};
+use rsauth::vault::{Keys, RetiredKey, VaultError};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use uuid::Uuid;
 
 use crate::error::ViewerError;
-use crate::store::Store;
 
 /// Reports look at one account only, and here there is just the one that was unlocked.
 const USER: Uuid = Uuid::nil();
@@ -37,10 +36,10 @@ struct Line {
 }
 
 #[derive(Serialize)]
-struct OpenLine<'a> {
+struct ExportLine<T> {
     kind: Kind,
     id: Uuid,
-    body: Option<&'a Body>,
+    body: Option<T>,
 }
 
 /// What a report is, or what has to be fetched before it can be calculated.
@@ -56,29 +55,20 @@ pub(crate) enum Answer<T> {
 pub(crate) struct Account {
     /// The current key first, then those that it replaced.
     keys: Vec<Keys>,
-    store: Arc<Store>,
+    store: Arc<RecordSnapshot>,
     reports: ReportService,
     unreadable: BTreeSet<(Kind, Uuid)>,
 }
 
 impl Account {
     pub fn new(keys: Keys, retired: &[RetiredKey]) -> Self {
-        let store = Arc::new(Store::default());
+        let store = Arc::new(RecordSnapshot::default());
         Self {
-            keys: collect_keys(keys, retired),
+            keys: keys_with_retired(keys, retired),
             reports: ReportService::new(Arc::clone(&store) as _),
             store,
             unreadable: BTreeSet::new(),
         }
-    }
-
-    pub fn keys(&self) -> &Keys {
-        &self.keys[0]
-    }
-
-    /// Whether this still is the key of the account.
-    pub fn is_current(&self, header: &Header) -> bool {
-        self.keys().check(header).is_ok()
     }
 
     /// Records that do not open here: damaged, or written by a newer app.
@@ -103,6 +93,7 @@ impl Account {
                     self.store.put(line.kind, line.id, line.revision, body);
                 }
                 Err(_) => {
+                    self.store.put(line.kind, line.id, line.revision, None);
                     self.unreadable.insert((line.kind, line.id));
                 }
             }
@@ -137,15 +128,30 @@ impl Account {
         Ok(())
     }
 
-    /// One line of an export with its record in plain text.
+    /// One line of an export. An envelope this device cannot read stays sealed.
     pub fn open_line(&self, line: &str) -> Result<String, ViewerError> {
         let line: Line = serde_json::from_str(line)?;
-        let body = self.open(&line)?;
-        Ok(serde_json::to_string(&OpenLine {
-            kind: line.kind,
-            id: line.id,
-            body: body.as_ref(),
-        })?)
+        let content = line
+            .body
+            .as_deref()
+            .map(|body| read_sealed(line.kind, body))
+            .transpose()?;
+        let body = content
+            .clone()
+            .map(|body| body.open(line.kind, line.id, &self.keys))
+            .transpose();
+        Ok(match body {
+            Ok(body) => serde_json::to_string(&ExportLine {
+                kind: line.kind,
+                id: line.id,
+                body,
+            })?,
+            Err(_) => serde_json::to_string(&ExportLine {
+                kind: line.kind,
+                id: line.id,
+                body: content,
+            })?,
+        })
     }
 
     fn open(&self, line: &Line) -> Result<Option<Body>, ViewerError> {
@@ -156,7 +162,7 @@ impl Account {
     }
 
     fn open_body(&self, kind: Kind, id: Uuid, body: &RawValue) -> Result<Body, ViewerError> {
-        Ok(Content::read(kind, body.get())?.open(kind, id, &self.keys)?)
+        Ok(read_sealed(kind, body)?.open(kind, id, &self.keys)?)
     }
 
     pub fn describe_account(&self) -> Result<String, ViewerError> {
@@ -219,18 +225,12 @@ impl Account {
     }
 }
 
-/// The key and those that it replaced, one after the other.
-fn collect_keys(current: Keys, retired: &[RetiredKey]) -> Vec<Keys> {
-    let mut keys = vec![current];
-    // Each key replaced at most one other, so this ends.
-    while keys.len() <= retired.len() {
-        let older = keys
-            .last()
-            .and_then(|key| retired.iter().find_map(|old| key.open_retired(old).ok()));
-        let Some(older) = older else { break };
-        keys.push(older);
+fn read_sealed(kind: Kind, body: &RawValue) -> Result<Content, ViewerError> {
+    let content = Content::read(kind, body.get())?;
+    if content.kid().is_none() {
+        return Err(OpenError::Vault(VaultError::Damaged).into());
     }
-    keys
+    Ok(content)
 }
 
 fn read_day(text: &str) -> DomainResult<Date> {

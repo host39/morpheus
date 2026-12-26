@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::helpers::fixtures::{NIGHT, change, night, recording};
+use crate::helpers::fixtures::{NIGHT, change, night, recording, seal};
 use crate::helpers::testing::{Device, TestResponse, app, app_on};
 use crate::routes::records::BODY_LIMIT;
 
@@ -33,6 +33,7 @@ fn halves(body: &Value, between: impl Future<Output = ()> + Send + 'static) -> B
 async fn a_large_sync_gets_in(db: DbPool) {
     migrate::prepare(&db, true).await.expect("migrated");
     let phone = Device::sign_up(&app_on(db).await, "ada").await;
+    let keys = phone.keys().await;
     let changes: Vec<Value> = (1..=40)
         .flat_map(|number| {
             let id = Uuid::from_u128(number).to_string();
@@ -41,14 +42,13 @@ async fn a_large_sync_gets_in(db: DbPool) {
                 change("recording", &id, None, recording()),
             ]
         })
+        .map(|change| seal(change, &keys))
         .collect();
     let body = json!({ "changes": changes });
     assert!(body.to_string().len() > 2 * 1024 * 1024);
-    for uri in ["/api/v1/sync", "/api/v1/decrypt"] {
-        let stored = phone.call("POST", uri, Some(&body)).await;
-        assert_eq!(stored.status, StatusCode::OK, "{uri}: {}", stored.text);
-        assert_eq!(stored.body["accepted"].as_array().map(Vec::len), Some(80));
-    }
+    let stored = phone.call("POST", "/api/v1/sync", Some(&body)).await;
+    assert_eq!(stored.status, StatusCode::OK, "{}", stored.text);
+    assert_eq!(stored.body["accepted"].as_array().map(Vec::len), Some(80));
 }
 
 #[tokio::test]
@@ -56,7 +56,6 @@ async fn only_a_sync_may_be_large() {
     let phone = Device::sign_up(&app().await, "ada").await;
     for (method, uri, size) in [
         ("POST", "/api/v1/sync", BODY_LIMIT + 1),
-        ("POST", "/api/v1/decrypt", BODY_LIMIT + 1),
         ("DELETE", "/api/v1/records", 2 * 1024 * 1024 + 1),
     ] {
         let refused = phone.send(method, uri, Body::from(vec![b' '; size])).await;
@@ -86,11 +85,13 @@ async fn a_session_that_ends_during_a_sync_stores_nothing(db: DbPool) {
     let app = app_on(db).await;
     let mut lost = Device::sign_up(&app, "ada").await;
     let phone = Device::sign_in(&app, "ada").await;
-    for uri in ["/api/v1/sync", "/api/v1/decrypt"] {
+    let keys = phone.keys().await;
+    for _ in 0..2 {
+        let uri = "/api/v1/sync";
         let (started, has_started) = oneshot::channel();
         let (go_on, may_go_on) = oneshot::channel();
         let body = halves(
-            &json!({ "changes": [change("night", NIGHT, None, night())] }),
+            &json!({ "changes": [seal(change("night", NIGHT, None, night()), &keys)] }),
             async {
                 started.send(()).expect("the test waits");
                 may_go_on.await.expect("the session has ended");

@@ -39,7 +39,11 @@ impl From<VaultError> for ClientError {
     fn from(error: VaultError) -> Self {
         let reason = error.to_string();
         let code = match error {
-            VaultError::Seal | VaultError::Rollback | VaultError::Unproven => {
+            VaultError::Seal
+            | VaultError::Rollback
+            | VaultError::Unproven
+            | VaultError::StartedOver
+            | VaultError::OnlyMyDevices => {
                 return Self::Untrusted { reason };
             }
             VaultError::WrongSecret | VaultError::StalePassword | VaultError::RecoveryTypo => {

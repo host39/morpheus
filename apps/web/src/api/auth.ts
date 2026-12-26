@@ -2,7 +2,7 @@
 
 import { ApiError, call } from "#web/api/client.ts";
 import { endSession, getSession, startSession } from "#web/api/session.ts";
-import { unlock } from "#web/api/vault.ts";
+import { checkVault, forgetSessionKey, unlock } from "#web/api/vault.ts";
 
 interface Details<T> {
   data: T;
@@ -58,16 +58,24 @@ async function openSession(username: string, password: string): Promise<SignedIn
       },
     },
   );
+  if (finished.data.user.username.toLowerCase() !== username.trim().toLowerCase()) {
+    throw new ApiError(400, "ACCOUNT_MISMATCH", "The server returned a different account.");
+  }
   if (finished.data.device) localStorage.setItem(place, finished.data.device);
   return { ...finished.data, exportKey: login.exportKey };
 }
 
 export async function signIn(username: string, password: string) {
   const { token, user, exportKey } = await openSession(username, password);
-  // Otherwise the next page asks for another way to unlock.
-  await unlock("password", exportKey, token, user.username).catch(() => undefined);
   const { id, displayName } = user;
-  startSession({ token, userId: id, username: user.username, displayName });
+  startSession({
+    token,
+    userId: id,
+    username: user.username,
+    typedUsername: username,
+    displayName,
+  });
+  await checkVault(exportKey);
 }
 
 /** Unlocks with the password, which opens a session just for that. */
@@ -81,8 +89,13 @@ export async function unlockWithPassword(password: string) {
 }
 
 export async function signOut() {
-  await call("/auth/logout", { method: "POST" });
+  const { session } = getSession();
+  if (!session) return;
   endSession(false);
+  await Promise.all([
+    call("/auth/logout", { method: "POST", token: session.token }),
+    forgetSessionKey(),
+  ]);
 }
 
 /** Lets an assistant read the nights (`docs/assistants.md`). */

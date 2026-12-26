@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+import { signOut } from "#web/api/auth.ts";
 import { getSession, subscribeSession } from "#web/api/session.ts";
 import { checkVault, getVault, subscribeVault } from "#web/api/vault.ts";
 import { NightPage } from "#web/pages/NightPage.tsx";
@@ -36,15 +37,18 @@ export function App() {
   useEffect(() => {
     if (token) checkVault();
   }, [token]);
-  if (!session) return <SignInPage ended={ended} />;
+  if (!session) return <SignInPage ended={ended} keyProblem={vault.error} />;
   if (vault.token !== token || vault.lock === "unknown") {
     return (
       <main className="sign-in">
         {vault.error ? (
           <>
             <Problem error={vault.error} />
-            <button type="button" onClick={checkVault}>
+            <button type="button" onClick={() => checkVault()}>
               Try Again
+            </button>
+            <button type="button" onClick={() => signOut().catch(() => undefined)}>
+              Sign Out
             </button>
           </>
         ) : (

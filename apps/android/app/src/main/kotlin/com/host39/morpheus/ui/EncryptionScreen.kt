@@ -46,10 +46,10 @@ import kotlinx.coroutines.withContext
 val Encryption.label: String
     get() =
         when (this) {
-            Encryption.OFF -> "Off"
-            Encryption.ON -> "On"
+            Encryption.PENDING -> "Checking"
+            Encryption.SERVER -> "The Server Can Open My Data"
+            Encryption.ONLY_MY_DEVICES -> "Only My Devices"
             Encryption.LOCKED -> "Locked"
-            Encryption.DOUBTFUL -> "Seems Off"
         }
 
 private val WayKind.label: String
@@ -68,17 +68,18 @@ private val TYPED = listOf(WayKind.PASSWORD, WayKind.PASSPHRASE, WayKind.RECOVER
 /** One thing at a time that talks to the server. */
 private class Work(val running: Boolean, val run: (action: suspend () -> String?) -> Unit)
 
-/** Encrypts what the server keeps, so that only the user's own devices can read it. */
+/** Changes who can open the account and manages its ways to unlock. */
 @Composable
 fun EncryptionScreen(model: MorpheusViewModel, sync: Sync, onClose: () -> Unit) {
     val account by model.account.collectAsStateWithLifecycle()
     val state by model.sync.collectAsStateWithLifecycle()
     var settingUp by rememberSaveable { mutableStateOf(false) }
+    var closeToServer by rememberSaveable { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val username = account?.username.orEmpty()
-    val encryption = state.status?.encryption ?: Encryption.OFF
+    val encryption = state.status?.encryption ?: Encryption.PENDING
     val work =
         Work(running) { action ->
             running = true
@@ -94,14 +95,16 @@ fun EncryptionScreen(model: MorpheusViewModel, sync: Sync, onClose: () -> Unit) 
         Modifier.imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenTitle("End-To-End Encryption", encryption.label, onBack = ::goBack)
+        ScreenTitle("Who Can Open My Data", encryption.label, onBack = ::goBack)
         problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.status?.reencrypting == true) {
+            Hint("Some records still use the previous key. Sync to finish re-encrypting them.")
+        }
         when {
             settingUp -> {
-                val replacesKey = encryption == Encryption.ON
-                SetupForm(model.draftRecoveryKey(), replacesKey, work.running) { password, ways ->
+                SetupForm(model.draftRecoveryKey(), closeToServer, work.running) { password, ways ->
                     work.run {
-                        val result = sync.encrypt(password, ways, replacesKey)
+                        val result = sync.rotateKey(password, ways, closeToServer)
                         if (result == null) {
                             model.forgetRecoveryKey()
                             withContext(Dispatchers.Main) { settingUp = false }
@@ -110,23 +113,30 @@ fun EncryptionScreen(model: MorpheusViewModel, sync: Sync, onClose: () -> Unit) 
                     }
                 }
             }
-            encryption == Encryption.OFF -> {
-                Text(
-                    "Your phone can encrypt nights, alarms and settings before it sends them. " +
-                        "The server then keeps a copy that it cannot read.",
-                )
-                Consequences()
-                PrimaryButton("Set Up Encryption", Modifier.fillMaxWidth()) { settingUp = true }
-            }
-            encryption == Encryption.ON -> {
+            encryption == Encryption.SERVER || encryption == Encryption.ONLY_MY_DEVICES -> {
+                if (encryption == Encryption.SERVER) {
+                    Text("Your phone encrypts every record. The server has a copy of the key.")
+                    Consequences()
+                    PrimaryButton("Only My Devices", Modifier.fillMaxWidth()) {
+                        closeToServer = true
+                        settingUp = true
+                    }
+                    SecondaryButton("Repair The Server's Copy", Modifier.fillMaxWidth()) {
+                        work.run(sync::repairServerCopy)
+                    }
+                } else {
+                    Text(
+                        "Only your devices hold the key. Hosted assistants cannot read your nights.",
+                    )
+                    AllowServer(work.running) { work.run(sync::allowServer) }
+                }
                 Ways(username, sync, work)
                 GroupTitle("Key")
-                Hint(
-                    "Replace the key when someone else may know it or a way to unlock. " +
-                        "Every other device then has to be unlocked again.",
-                )
-                SecondaryButton("Replace The Key", Modifier.fillMaxWidth()) { settingUp = true }
-                TurnOff(work.running) { work.run(sync::decrypt) }
+                Hint("Replace the key when someone else may know it or a way to unlock.")
+                SecondaryButton("Replace The Key", Modifier.fillMaxWidth()) {
+                    closeToServer = false
+                    settingUp = true
+                }
             }
             encryption == Encryption.LOCKED -> {
                 Text(
@@ -137,40 +147,32 @@ fun EncryptionScreen(model: MorpheusViewModel, sync: Sync, onClose: () -> Unit) 
                     work.run { sync.unlock(secret) }
                 }
             }
-            else -> {
-                Text(
-                    "The server says that encryption was turned off. Did you do that, here or on " +
-                        "another device? If not, do not continue: the server could read " +
-                        "whatever this phone sends.",
-                )
-                PrimaryButton(
-                    "I Turned It Off, Sync Again",
-                    Modifier.fillMaxWidth(),
-                    enabled = !work.running,
-                ) {
-                    work.run(sync::acceptUnencrypted)
-                }
-            }
+            else ->
+                Text(state.problem ?: "Connect to the server to check who can open this account.")
         }
     }
 }
 
 @Composable
-private fun TurnOff(working: Boolean, onConfirm: () -> Unit) {
+private fun AllowServer(working: Boolean, onConfirm: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    val label = if (working) "One Moment" else "Turn Off Encryption"
+    val label = if (working) "One Moment" else "Allow The Server"
     SecondaryButton(label, Modifier.fillMaxWidth()) { asking = !working }
     if (!asking) return
     AlertDialog(
         onDismissRequest = { asking = false },
-        title = { Text("Turn Off Encryption?") },
-        text = { Text("This phone sends every record again so that the server can read it.") },
+        title = { Text("Allow The Server To Open Your Data?") },
+        text = {
+            Text(
+                "This gives the server a copy of your key. Your records stay encrypted in storage.",
+            )
+        },
         confirmButton = {
             TextButton({
                 asking = false
                 onConfirm()
             }) {
-                Text("Turn Off")
+                Text("Allow Server")
             }
         },
         dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
@@ -180,7 +182,7 @@ private fun TurnOff(working: Boolean, onConfirm: () -> Unit) {
 @Composable
 private fun Consequences() {
     Panel {
-        Text("Before You Turn It On", style = MaterialTheme.typography.titleLarge)
+        Text("Before You Choose Only My Devices", style = MaterialTheme.typography.titleLarge)
         Text(
             "If you lose every way to unlock, nobody can open the copy on the server again. " +
                 "What is on this phone stays.",
@@ -201,7 +203,7 @@ private fun Consequences() {
 @Composable
 private fun SetupForm(
     recoveryKey: String,
-    replacesKey: Boolean,
+    closeToServer: Boolean,
     working: Boolean,
     onSubmit: (password: String, NewWays) -> Unit,
 ) {
@@ -210,7 +212,12 @@ private fun SetupForm(
     var passphrase by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    if (replacesKey) {
+    if (closeToServer) {
+        Text(
+            "New records use a key that the server does not have. The phone re-encrypts existing " +
+                "records when it syncs. The server may retain a copy of what it could already read.",
+        )
+    } else {
         Text(
             "The new key gets new ways to unlock. The old ones stop working, and so do security " +
                 "keys until you add them again in the web viewer.",
@@ -241,8 +248,8 @@ private fun SetupForm(
     PrimaryButton(
         when {
             working -> "One Moment"
-            replacesKey -> "Replace The Key"
-            else -> "Turn On Encryption"
+            closeToServer -> "Use Only My Devices"
+            else -> "Replace The Key"
         },
         Modifier.fillMaxWidth(),
         enabled = !working && stored && password.isNotEmpty(),

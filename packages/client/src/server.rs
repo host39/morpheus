@@ -26,6 +26,7 @@ pub enum Method {
     Get,
     Post,
     Patch,
+    Put,
 }
 
 #[derive(Clone, uniffi::Record)]
@@ -89,11 +90,6 @@ impl Connection<'_> {
 
     pub(crate) fn get<T: DeserializeOwned>(self, path: &str) -> Result<T, ClientError> {
         call(self.server, self.request(Method::Get, path, Vec::new()))
-    }
-
-    /// Asks something that a success alone answers.
-    pub(crate) fn ask(self, path: &str) -> Result<(), ClientError> {
-        send(self.server, self.request(Method::Get, path, Vec::new())).map(drop)
     }
 
     /// Gives the body of the answer, which is empty for some.

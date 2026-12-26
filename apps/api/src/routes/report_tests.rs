@@ -1,13 +1,22 @@
 //! What the web app sees of synced records through the whole app, on a real database.
 
 use std::fmt::Debug;
+use std::sync::Arc;
+
+use axum::extract::Query;
 
 use axum::http::StatusCode;
+use morpheus_contracts::DetailsResponse;
+use morpheus_core::{DomainError, DomainResult, RecordSnapshot, ReportService};
 use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
+use morpheus_presenter::{to_account, to_details, to_list, to_trends};
+use morpheus_records::{Body, Content, Kind, Tag};
 use morpheus_viewer::Viewer;
 use rsauth::vault::{OsRandom, RecoveryKey};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::helpers::fixtures::{ALARM, NAP, NIGHT, change, everything, night, recording, seal};
 use crate::helpers::testing::{Device, TestResponse, app, app_on, get};
@@ -58,7 +67,7 @@ fn ids(response: &TestResponse) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn reports_need_an_account() {
+async fn the_old_report_routes_are_gone() {
     for uri in [
         "/api/v1/account",
         "/api/v1/nights?from=2025-12-22&to=2025-12-22",
@@ -67,7 +76,7 @@ async fn reports_need_an_account() {
         "/api/v1/trends?from=2025-12-22&to=2025-12-22",
     ] {
         let response = get(app().await, uri).await;
-        assert_eq!(response.status, StatusCode::UNAUTHORIZED, "{uri}");
+        assert_eq!(response.status, StatusCode::NOT_FOUND, "{uri}");
     }
 }
 
@@ -78,25 +87,25 @@ async fn an_account_sees_only_its_own_nights(db: DbPool) {
     let app = app_on(db).await;
     let ada = Device::sign_up(&app, "ada").await;
     let eve = Device::sign_up(&app, "eve").await;
-    let account = eve.get("/api/v1/account").await;
+    let account = eve.report("/api/v1/account").await;
     assert_eq!(
         account.body["data"],
         json!({ "goalMinutes": 480, "syncedAtMs": null })
     );
     ada.sync(None, &everything()).await;
-    assert!(ada.get("/api/v1/account").await.body["data"]["syncedAtMs"].is_i64());
+    assert!(ada.report("/api/v1/account").await.body["data"]["syncedAtMs"].is_i64());
 
     for uri in [
         "/api/v1/nights?from=2025-12-01&to=2025-12-31",
         "/api/v1/nights/search?text=dream",
     ] {
-        assert_eq!(eve.get(uri).await.body["total"], json!(0), "{uri}");
-        assert_ne!(ada.get(uri).await.body["total"], json!(0), "{uri}");
+        assert_eq!(eve.report(uri).await.body["total"], json!(0), "{uri}");
+        assert_ne!(ada.report(uri).await.body["total"], json!(0), "{uri}");
     }
-    let foreign = eve.get(&format!("/api/v1/nights/{NIGHT}")).await;
+    let foreign = eve.report(&format!("/api/v1/nights/{NIGHT}")).await;
     assert_eq!(foreign.status, StatusCode::NOT_FOUND);
     let trends = eve
-        .get("/api/v1/trends?from=2025-12-22&to=2025-12-23")
+        .report("/api/v1/trends?from=2025-12-22&to=2025-12-23")
         .await;
     assert_eq!(
         trends.body["data"]["report"]["trend"]["asleepSeconds"],
@@ -113,7 +122,7 @@ async fn nights_are_found_by_day_with_their_estimates(db: DbPool) {
     phone.sync(None, &changes).await;
 
     let days = |from: &str, to: &str| format!("/api/v1/nights?from={from}&to={to}");
-    let both = phone.get(&days("2025-12-22", "2025-12-23")).await;
+    let both = phone.report(&days("2025-12-22", "2025-12-23")).await;
     assert_eq!(ids(&both), [NIGHT, NAP]);
     assert_eq!(both.body["items"][0]["day"], json!("2025-12-22"));
     assert_eq!(both.body["items"][1]["day"], json!("2025-12-23"));
@@ -129,7 +138,7 @@ async fn nights_are_found_by_day_with_their_estimates(db: DbPool) {
         json!(3600)
     );
     assert_eq!(
-        ids(&phone.get(&days("2025-12-23", "2025-12-23")).await),
+        ids(&phone.report(&days("2025-12-23", "2025-12-23")).await),
         [NAP]
     );
     for (from, to) in [
@@ -138,15 +147,15 @@ async fn nights_are_found_by_day_with_their_estimates(db: DbPool) {
         ("0000-01-01", "0000-01-02"),
         ("-000001-01-01", "-000001-01-02"),
     ] {
-        let refused = phone.get(&days(from, to)).await;
+        let refused = phone.report(&days(from, to)).await;
         assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{from} to {to}");
     }
 
     let uri = format!("/api/v1/nights/{NIGHT}");
-    let waiting = phone.get(&uri).await;
+    let waiting = phone.report(&uri).await;
     assert_eq!(waiting.body["data"]["report"], Value::Null);
     let trends = phone
-        .get("/api/v1/trends?from=2025-12-22&to=2025-12-22")
+        .report("/api/v1/trends?from=2025-12-22&to=2025-12-22")
         .await;
     assert_eq!(trends.body["data"]["incompleteNights"], json!(1));
     assert_eq!(trends.body["data"]["report"]["trend"]["nights"], json!(0));
@@ -154,7 +163,7 @@ async fn nights_are_found_by_day_with_their_estimates(db: DbPool) {
     phone
         .sync(None, &[change("recording", NIGHT, None, recording())])
         .await;
-    let detail = phone.get(&uri).await;
+    let detail = phone.report(&uri).await;
     let data = &detail.body["data"];
     assert_eq!(data["night"], night());
     assert_eq!(data["next"], json!(NAP));
@@ -178,7 +187,7 @@ async fn nights_are_found_by_day_with_their_estimates(db: DbPool) {
             .map(|span| &span["interval"]["endMs"]),
         Some(&json!(28_800_000))
     );
-    let listed = phone.get(&days("2025-12-22", "2025-12-22")).await;
+    let listed = phone.report(&days("2025-12-22", "2025-12-22")).await;
     assert_eq!(listed.body["items"][0]["estimate"], report["estimate"]);
 }
 
@@ -190,7 +199,7 @@ async fn trends_compare_a_period_with_the_one_before(db: DbPool) {
     upload_nights(&phone, 40).await;
     let trends = |query: &'static str| {
         let phone = phone.clone();
-        async move { phone.get(&format!("/api/v1/trends?{query}")).await }
+        async move { phone.report(&format!("/api/v1/trends?{query}")).await }
     };
     let month = trends("from=2025-12-03&to=2025-12-22").await;
     let report = &month.body["data"]["report"];
@@ -224,7 +233,11 @@ async fn a_search_looks_at_notes_and_tags(db: DbPool) {
     upload_nights(&phone, 4).await;
     let search = |query: &'static str| {
         let phone = phone.clone();
-        async move { phone.get(&format!("/api/v1/nights/search?{query}")).await }
+        async move {
+            phone
+                .report(&format!("/api/v1/nights/search?{query}"))
+                .await
+        }
     };
     let (first, second) = (night_id(0), night_id(1));
     let (third, fourth) = (night_id(2), night_id(3));
@@ -240,10 +253,9 @@ async fn a_search_looks_at_notes_and_tags(db: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]
-async fn the_server_calculates_nothing_for_an_encrypted_account(db: DbPool) {
+async fn even_a_signed_in_device_has_no_server_report_route(db: DbPool) {
     let phone = sign_up(db).await;
     phone.sync(None, &everything()).await;
-    phone.encrypt().await;
     for uri in [
         "/api/v1/account",
         "/api/v1/nights?from=2025-12-22&to=2025-12-22",
@@ -252,8 +264,7 @@ async fn the_server_calculates_nothing_for_an_encrypted_account(db: DbPool) {
         "/api/v1/trends?from=2025-12-22&to=2025-12-22",
     ] {
         let refused = phone.get(uri).await;
-        assert_eq!(refused.status, StatusCode::CONFLICT, "{uri}");
-        assert_eq!(refused.body["code"], "ACCOUNT_ENCRYPTED", "{uri}");
+        assert_eq!(refused.status, StatusCode::NOT_FOUND, "{uri}");
     }
 }
 
@@ -280,7 +291,7 @@ async fn calculate<Failure: Debug>(
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]
-async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
+async fn a_browser_calculates_the_same_for_both_access_modes(db: DbPool) {
     migrate::prepare(&db, true).await.expect("migrated");
     let app = app_on(db).await;
     let plain = Device::sign_up(&app, "ada").await;
@@ -301,10 +312,8 @@ async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
     }
 
-    let header = encrypted.get("/api/auth/vault").await.body["data"].to_string();
     let retired = encrypted.get("/api/auth/vault/retired").await.body["items"].to_string();
-    let mut viewer = Viewer::unlock(&header, &retired, "recovery_key", &recovery_key.format())
-        .expect("unlocked");
+    let mut viewer = Viewer::from_key(&keys.export(), &retired).expect("unlocked");
     let page = encrypted.get("/api/v1/records").await;
     assert_eq!(page.body["more"], json!(false));
     viewer.add_page(&page.text).expect("read");
@@ -319,7 +328,7 @@ async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
         viewer.list_nights(days.0, days.1)
     })
     .await;
-    let expected = plain.get(&format!("/api/v1/nights?{range}")).await;
+    let expected = plain.report(&format!("/api/v1/nights?{range}")).await;
     assert_eq!(expected.body["total"], json!(24));
     assert_eq!(nights, expected.body);
     for tag in [None, Some("workout")] {
@@ -332,7 +341,7 @@ async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
         assert_eq!(
             trends,
             plain
-                .get(&format!("/api/v1/trends?{range}{query}"))
+                .report(&format!("/api/v1/trends?{range}{query}"))
                 .await
                 .body
         );
@@ -341,7 +350,9 @@ async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
         })
         .await;
         let query = format!("text=tent,%20100%25{query}");
-        let expected = plain.get(&format!("/api/v1/nights/search?{query}")).await;
+        let expected = plain
+            .report(&format!("/api/v1/nights/search?{query}"))
+            .await;
         assert_eq!(expected.body["total"], json!(20));
         assert_eq!(found, expected.body);
     }
@@ -349,7 +360,7 @@ async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
         let night = calculate(&encrypted, &mut viewer, |viewer| viewer.describe_night(id)).await;
         assert_eq!(
             night,
-            plain.get(&format!("/api/v1/nights/{id}")).await.body,
+            plain.report(&format!("/api/v1/nights/{id}")).await.body,
             "{id}"
         );
     }
@@ -357,17 +368,142 @@ async fn a_browser_calculates_the_same_for_an_encrypted_account(db: DbPool) {
     let export = encrypted.get("/api/v1/export").await.text;
     let opened: Vec<String> = export
         .lines()
-        .map(|line| viewer.open_line(line).expect("opened"))
+        .map(|line| {
+            serde_json::from_str::<Value>(&viewer.open_line(line).expect("opened"))
+                .expect("JSON")
+                .to_string()
+        })
         .collect();
+    let plain_keys = plain.keys().await;
     let mut expected: Vec<String> = plain
         .get("/api/v1/export")
         .await
         .text
         .lines()
-        .map(str::to_owned)
+        .map(|line| {
+            let mut line: Value = serde_json::from_str(line).expect("line");
+            let kind = line["kind"]
+                .as_str()
+                .expect("kind")
+                .parse()
+                .expect("known kind");
+            let id = Uuid::parse_str(line["id"].as_str().expect("id")).expect("UUID");
+            let content = Content::read(kind, &line["body"].to_string()).expect("content");
+            line["body"] = serialized(
+                content
+                    .open(kind, id, std::slice::from_ref(&plain_keys))
+                    .expect("opened"),
+            );
+            serde_json::to_string(&line).expect("json")
+        })
         .collect();
     let mut opened = opened;
     opened.sort();
     expected.sort();
     assert_eq!(opened, expected);
+}
+
+#[derive(Deserialize)]
+struct ReportQuery {
+    from: Option<jiff::civil::Date>,
+    to: Option<jiff::civil::Date>,
+    tag: Option<Tag>,
+    text: Option<String>,
+}
+
+fn serialized(value: impl Serialize) -> Value {
+    serde_json::from_str(&serde_json::to_string(&value).expect("JSON")).expect("value")
+}
+
+/// Runs the legacy test scenarios against the shared engine rather than a production HTTP route.
+impl Device {
+    async fn report(&self, uri: &str) -> TestResponse {
+        let uri = uri.parse().expect("URI");
+        let body = self.report_value(&uri).await;
+        let (status, body) = match body {
+            Ok(body) => (StatusCode::OK, body),
+            Err(DomainError::EntityNotFound { .. }) => (StatusCode::NOT_FOUND, Value::Null),
+            Err(_) => (StatusCode::BAD_REQUEST, Value::Null),
+        };
+        TestResponse {
+            status,
+            text: body.to_string(),
+            headers: Default::default(),
+            body,
+        }
+    }
+
+    async fn report_value(&self, uri: &axum::http::Uri) -> DomainResult<Value> {
+        let Query(query) = Query::<ReportQuery>::try_from_uri(uri)
+            .map_err(|_| DomainError::validation("Invalid report query"))?;
+        let keys = self.keys().await;
+        let snapshot = Arc::new(RecordSnapshot::default());
+        let page = self.get("/api/v1/records").await;
+        snapshot.start_update(page.body["syncedAtMs"].as_i64());
+        for row in page.body["records"].as_array().expect("records") {
+            let kind: Kind = row["kind"]
+                .as_str()
+                .expect("kind")
+                .parse()
+                .expect("known kind");
+            let id = Uuid::parse_str(row["id"].as_str().expect("id")).expect("UUID");
+            let revision = row["revision"].as_i64().expect("revision");
+            let content = Content::read(kind, &row["body"].to_string()).expect("record");
+            let body = content
+                .open(kind, id, std::slice::from_ref(&keys))
+                .expect("opened");
+            snapshot.put(kind, id, revision, Some(body));
+            if kind == Kind::Night {
+                let recording = self.get(&format!("/api/v1/recordings/{id}")).await;
+                let opened = recording.status.is_success().then(|| {
+                    let content =
+                        Content::read(Kind::Recording, &recording.body["data"].to_string())
+                            .expect("recording");
+                    match content
+                        .open(Kind::Recording, id, std::slice::from_ref(&keys))
+                        .expect("opened")
+                    {
+                        Body::Recording(recording) => recording,
+                        _ => panic!("expected recording"),
+                    }
+                });
+                snapshot.put_recording(id, opened);
+            }
+        }
+        let reports = ReportService::new(snapshot);
+        let id = Uuid::nil();
+        let range = || {
+            query
+                .from
+                .zip(query.to)
+                .ok_or_else(|| DomainError::validation("Missing date range"))
+        };
+        Ok(match uri.path() {
+            "/api/v1/account" => serialized(DetailsResponse {
+                data: to_account(reports.describe_account(id).await?),
+            }),
+            "/api/v1/nights" => {
+                let (from, to) = range()?;
+                serialized(to_list(reports.list_nights(id, from, to).await?))
+            }
+            "/api/v1/trends" => {
+                let (from, to) = range()?;
+                serialized(DetailsResponse {
+                    data: to_trends(reports.compare_days(id, from, to, query.tag).await?),
+                })
+            }
+            "/api/v1/nights/search" => serialized(to_list(
+                reports
+                    .search_nights(id, query.text.as_deref().unwrap_or_default(), query.tag)
+                    .await?,
+            )),
+            path => {
+                let night = Uuid::parse_str(path.rsplit('/').next().expect("night"))
+                    .map_err(|_| DomainError::validation("Invalid night id"))?;
+                serialized(DetailsResponse {
+                    data: to_details(reports.describe_night(id, night).await?),
+                })
+            }
+        })
+    }
 }

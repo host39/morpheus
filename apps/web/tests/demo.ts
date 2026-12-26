@@ -3,11 +3,24 @@
  * app during development: `pnpm demo` with a server from `make server`.
  */
 
+import { readFile } from "node:fs/promises";
 import * as opaque from "@serenity-kit/opaque";
+import {
+  createVault,
+  DeviceKey,
+  generateIdentity,
+  generateKeys,
+  type Header,
+  type Keys,
+  loadVault,
+  sealValue,
+} from "#wasm/rsauth/ts/index.ts";
+import type { NightDetails } from "#web/generated/NightDetails.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const EPOCH_MS = 30_000;
+const RECORD_FORMAT = "morpheus/record/v1";
 
 export const PASSWORD = "correct horse battery";
 const SETUP_TOKEN = process.env.AUTH_SETUP_TOKEN ?? "local-setup-token-change-me";
@@ -47,6 +60,99 @@ export async function signUp(server: string, username: string): Promise<string> 
     registrationRecord,
   });
   return finished.data.token;
+}
+
+async function vaultForFixture(server: string, token: string): Promise<Keys> {
+  const wasm = await readFile(
+    new URL("../wasm/rsauth/pkg/rsauth_vault_wasm_bg.wasm", import.meta.url),
+  );
+  await loadVault(new Uint8Array(wasm));
+  const read = async <T>(path: string): Promise<T> => {
+    const response = await fetch(`${server}/api${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    const answer: { data: T } = await response.json();
+    return answer.data;
+  };
+  const { id } = await read<{ id: string }>("/auth/me");
+  const existing = await fetch(`${server}/api/auth/vault`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (existing.status === 404) {
+    const [{ epoch }, { publicKey }] = await Promise.all([
+      read<{ epoch: number }>("/auth/vault/next"),
+      read<{ publicKey: string }>("/auth/vault/server"),
+    ]);
+    const keys = generateKeys();
+    await post(
+      server,
+      "/auth/vault",
+      createVault(keys, generateIdentity(id), [], publicKey, epoch),
+      token,
+    );
+    return keys;
+  }
+  if (!existing.ok) throw new Error(`Fixture vault returned ${existing.status}.`);
+  const { data: header }: { data: Header } = await existing.json();
+  const device = new DeviceKey();
+  try {
+    const { data } = await post(
+      server,
+      "/auth/vault/open",
+      { deviceKey: device.publicKey() },
+      token,
+    );
+    return device.open(null, header, id, data.sealed);
+  } finally {
+    device.free();
+  }
+}
+
+/** Reads expected test details with the same report engine over the sealed fixture API. */
+export async function fixtureNight(server: string, token: string, id: string) {
+  const keys = await vaultForFixture(server, token);
+  const bytes = await readFile(new URL("../wasm/viewer_bg.wasm", import.meta.url));
+  const { default: init, Viewer } = await import("#wasm/viewer.js");
+  await init({ module_or_path: new Uint8Array(bytes) });
+  const reader = Viewer.fromKey(keys, "[]");
+  const read = async (path: string) => {
+    const response = await fetch(`${server}/api${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    return response.text();
+  };
+  try {
+    let cursor = "";
+    for (;;) {
+      const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+      const body = await read(`/v1/records${query}`);
+      reader.addPage(body);
+      const page: { cursor: string; more: boolean } = JSON.parse(body);
+      if (!page.more) break;
+      cursor = page.cursor;
+    }
+    const result = () =>
+      JSON.parse(reader.describeNight(id)) as
+        | { ready: { data: NightDetails } }
+        | { missing: string[] };
+    let answer = result();
+    while ("missing" in answer) {
+      for (const id of answer.missing) {
+        const response = await fetch(`${server}/api/v1/recordings/${id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok && response.status !== 404)
+          throw new Error(`Fixture recording returned ${response.status}.`);
+        reader.addRecording(id, response.ok ? await response.text() : undefined);
+      }
+      answer = result();
+    }
+    return answer.ready.data;
+  } finally {
+    reader.free();
+  }
 }
 
 /** Numbers between 0 and 1 that are the same on every run. */
@@ -136,7 +242,13 @@ export async function uploadNights(server: string, token: string, days = 45): Pr
     outOfBedMs: null as number | null,
     awakeEdits: [] as unknown[],
   };
-  const change = (kind: string, id: string, body: unknown) => ({ kind, id, base: null, body });
+  const keys = await vaultForFixture(server, token);
+  const change = (kind: string, id: string, body: unknown) => ({
+    kind,
+    id,
+    base: null,
+    body: sealValue(keys, RECORD_FORMAT, kind, id, body),
+  });
   const night = (startedAtMs: number, lengthMs: number, values = {}) => ({
     nap: false,
     source: "recorded",

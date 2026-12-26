@@ -21,16 +21,13 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::config::AppState;
-use crate::helpers::encryption::Encryption;
 
 /// Room for more than a hundred recordings. A device with more of them syncs several times.
 pub const BODY_LIMIT: usize = 16 * 1024 * 1024;
 
 /// The routes that take up to [`BODY_LIMIT`].
 pub fn transfers() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(sync))
-        .routes(routes!(decrypt))
+    OpenApiRouter::new().routes(routes!(sync))
 }
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -53,8 +50,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         (status = BAD_REQUEST, description = "A change is not valid, and none was stored", body = ErrorResponse),
         (status = UNAUTHORIZED, body = ErrorResponse),
         (status = CONFLICT, description = "The cursor is of another history (`CURSOR_UNKNOWN`). Or the account is encrypted \
-            and a record is not (`ENCRYPTION_REQUIRED`), or not with the current key (`ENCRYPTION_KEY_REPLACED`), or a record \
-            is encrypted and the account is not (`ENCRYPTION_OFF`)", body = ErrorResponse),
+            and a record is not (`ENCRYPTION_REQUIRED`), or not with the current key (`ENCRYPTION_KEY_REPLACED`). \
+            A missing vault gives `ENCRYPTION_NOT_SET_UP`", body = ErrorResponse),
         (status = PAYLOAD_TOO_LARGE, description = "Over 16 MiB", body = ErrorResponse),
     )
 )]
@@ -65,40 +62,7 @@ async fn sync(
 ) -> Result<Json<SyncResponse>, HttpError> {
     let changes = read_changes(&request)?;
     let kid = state.encryption.admit(caller.user_id, &changes).await?;
-    exchange(
-        &state,
-        caller.user_id,
-        request.cursor,
-        &changes,
-        kid.as_deref(),
-    )
-    .await
-}
-
-/// `/v1/sync` for a device that turns encryption off: it takes plain records only, although the
-/// account is still encrypted. That lasts until none is left that needs the key.
-#[utoipa::path(
-    post,
-    path = "/v1/decrypt",
-    tag = "records",
-    security(("bearerAuth" = [])),
-    request_body = SyncRequest,
-    responses(
-        (status = OK, description = "`outdated` tells whether encrypted records are left", body = SyncResponse),
-        (status = BAD_REQUEST, description = "A change is not valid, and none was stored", body = ErrorResponse),
-        (status = UNAUTHORIZED, body = ErrorResponse),
-        (status = CONFLICT, description = "The cursor is of another history (`CURSOR_UNKNOWN`), or a record is encrypted (`ENCRYPTION_OFF`)", body = ErrorResponse),
-        (status = PAYLOAD_TOO_LARGE, description = "Over 16 MiB", body = ErrorResponse),
-    )
-)]
-async fn decrypt(
-    State(state): State<AppState>,
-    caller: Caller,
-    JsonBody(request): JsonBody<SyncRequest>,
-) -> Result<Json<SyncResponse>, HttpError> {
-    let changes = read_changes(&request)?;
-    Encryption::admit_plain(&changes)?;
-    exchange(&state, caller.user_id, request.cursor, &changes, None).await
+    exchange(&state, caller.user_id, request.cursor, &changes, &kid).await
 }
 
 fn read_cursor(cursor: Option<String>) -> DomainResult<Option<Cursor>> {
@@ -124,7 +88,7 @@ async fn exchange(
     user_id: Uuid,
     cursor: Option<String>,
     changes: &[Change],
-    kid: Option<&str>,
+    kid: &str,
 ) -> Result<Json<SyncResponse>, HttpError> {
     let cursor = read_cursor(cursor)?;
     let result = state.records.sync(user_id, cursor, changes, kid).await?;
@@ -184,7 +148,7 @@ async fn list_records(
 }
 
 /// Some of the records that the current key did not encrypt, the oldest first. A device sends them
-/// back encrypted again, or plain once encryption is off.
+/// back encrypted again.
 #[utoipa::path(
     get,
     path = "/v1/records/outdated",
@@ -202,13 +166,10 @@ async fn list_outdated(
     caller: Caller,
     QueryParams(query): QueryParams<OutdatedQuery>,
 ) -> Result<Json<ListResponse<RecordState>>, HttpError> {
-    let kid = match query.plain {
-        true => None,
-        false => state.encryption.find_kid(caller.user_id).await?,
-    };
+    let kid = state.encryption.find_kid(caller.user_id).await?;
     let items = state
         .records
-        .list_outdated(caller.user_id, kid.as_deref(), query.after)
+        .list_outdated(caller.user_id, &kid, query.after)
         .await?;
     Ok(Json(ListResponse {
         total: items.len() as u64,
@@ -217,6 +178,20 @@ async fn list_outdated(
 }
 
 fn read_change(position: usize, change: &RecordChange) -> DomainResult<Change> {
+    let max_bytes = match change.kind {
+        morpheus_records::Kind::Recording => 2 * 1024 * 1024,
+        _ => 64 * 1024,
+    };
+    if change
+        .body
+        .as_ref()
+        .is_some_and(|body| body.get().len() > max_bytes)
+    {
+        return Err(
+            DomainError::validation("The encrypted record is too large.")
+                .with_field(format!("changes[{position}].body")),
+        );
+    }
     let body = change
         .body
         .as_ref()
@@ -235,6 +210,10 @@ fn read_change(position: usize, change: &RecordChange) -> DomainResult<Change> {
 fn refuse(position: usize, error: &ReadError) -> DomainError {
     let field = format!("changes[{position}].body");
     match error {
+        ReadError::Unsealed => DomainError::conflict(
+            "The record must be encrypted.",
+            "ENCRYPTION_REQUIRED",
+        ).with_field(field),
         ReadError::Invalid(invalid) => {
             DomainError::validation(format!("{invalid}.")).with_field(format!("{field}.{}", invalid.field))
         }

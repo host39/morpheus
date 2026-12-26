@@ -14,9 +14,10 @@ use morpheus_database::{DbConfig, DbPool, DbSsl, SqlxRecordRepository};
 use rsauth::base64url::{decode, encode};
 use rsauth::opaque::{Login, Registration, Server, generate_setup};
 use rsauth::testing::Fakes;
-use rsauth::vault::{Keys, OsRandom, RecoveryKey, new_id};
+use rsauth::vault::{DeviceKey, Header, Identity, Keys, Memory, OsRandom, RecoveryKey, new_id};
 use rsauth::{AuthConfig, RsAuth, bind_to_server};
 use serde_json::{Value, json};
+use tokio::sync::Mutex;
 use tower::ServiceExt;
 
 use crate::config::AppConfig;
@@ -85,7 +86,6 @@ pub async fn app_on(db: DbPool) -> Router {
     variables.insert("AUTH_SETUP_TOKEN".to_owned(), SETUP_TOKEN.to_owned());
     variables.insert("AUTH_REGISTRATION".to_owned(), "open".to_owned());
     variables.insert("AUTH_ACCESS_TOKENS".to_owned(), "true".to_owned());
-    variables.insert("AUTH_VAULT".to_owned(), "true".to_owned());
     let settings = AuthConfig::parse(&variables).expect("valid auth config");
     let auth = RsAuth::builder()
         .pool(db.clone())
@@ -144,6 +144,7 @@ pub async fn get(app: Router, uri: &str) -> TestResponse {
 pub struct Device {
     app: Router,
     token: String,
+    key: Arc<Mutex<Option<Keys>>>,
 }
 
 impl Device {
@@ -175,6 +176,7 @@ impl Device {
         Self {
             app: app.clone(),
             token: finished["token"].as_str().expect("token").to_owned(),
+            key: Arc::default(),
         }
     }
 
@@ -205,6 +207,7 @@ impl Device {
         Self {
             app: app.clone(),
             token: session["token"].as_str().expect("token").to_owned(),
+            key: Arc::default(),
         }
     }
 
@@ -236,31 +239,91 @@ impl Device {
         send(self.app.clone(), request).await
     }
 
-    /// Turns encryption on as a phone does. The account has nothing stored yet.
+    pub async fn keys(&self) -> Keys {
+        let mut stored = self.key.lock().await;
+        if let Some(keys) = stored.as_ref() {
+            return keys.clone();
+        }
+        let account = self.account_id().await;
+        let header = self.get("/api/auth/vault").await;
+        let keys = if header.status == StatusCode::NOT_FOUND {
+            self.create_vault(&account, None).await
+        } else {
+            let header: Header =
+                serde_json::from_value(header.body["data"].clone()).expect("header");
+            let device = DeviceKey::generate(&mut OsRandom);
+            let opened = self
+                .call(
+                    "POST",
+                    "/api/auth/vault/open",
+                    Some(&json!({
+                        "deviceKey": device.public(),
+                    })),
+                )
+                .await;
+            assert!(opened.status.is_success(), "{}", opened.text);
+            let sealed = opened.body["data"]["sealed"].as_str().expect("sealed key");
+            device
+                .open(&Memory::new(), &header, &account, sealed)
+                .expect("opened")
+        };
+        *stored = Some(keys.clone());
+        keys
+    }
+
+    async fn account_id(&self) -> String {
+        let info = self.get("/api/auth/me").await;
+        info.body["data"]["id"]
+            .as_str()
+            .expect("account id")
+            .to_owned()
+    }
+
+    pub async fn encrypt_with(&self, recovery: &RecoveryKey) -> Keys {
+        let keys = self
+            .create_vault(&self.account_id().await, Some(recovery))
+            .await;
+        *self.key.lock().await = Some(keys.clone());
+        keys
+    }
+
+    async fn create_vault(&self, account: &str, recovery: Option<&RecoveryKey>) -> Keys {
+        let keys = Keys::generate(&mut OsRandom);
+        let identity = Identity::generate(&mut OsRandom, account).expect("identity");
+        let (slots, server_key) = if let Some(recovery) = recovery {
+            let slot = keys
+                .recovery(
+                    &mut OsRandom,
+                    &new_id(&mut OsRandom),
+                    "Recovery Key",
+                    recovery,
+                )
+                .expect("wrapped");
+            (vec![slot], None)
+        } else {
+            let response = self.get("/api/auth/vault/server").await;
+            let key = response.body["data"]["publicKey"]
+                .as_str()
+                .expect("public key");
+            (Vec::new(), Some(key.to_owned()))
+        };
+        let request = keys
+            .create(&mut OsRandom, &identity, slots, server_key.as_deref(), 1)
+            .expect("vault");
+        let body = serde_json::to_value(request).expect("JSON");
+        let created = self.call("POST", "/api/auth/vault", Some(&body)).await;
+        assert!(created.status.is_success(), "{}", created.text);
+        keys
+    }
+
     pub async fn encrypt(&self) -> Keys {
         self.encrypt_with(&RecoveryKey::generate(&mut OsRandom))
             .await
     }
 
-    pub async fn encrypt_with(&self, recovery_key: &RecoveryKey) -> Keys {
-        let keys = Keys::generate(&mut OsRandom);
-        let slot = keys
-            .recovery(
-                &mut OsRandom,
-                &new_id(&mut OsRandom),
-                "Recovery Key",
-                recovery_key,
-            )
-            .expect("wrapped");
-        let vault = keys.create(vec![slot], 1).expect("sealed");
-        let vault = serde_json::to_value(vault).expect("json");
-        let created = self.call("POST", "/api/auth/vault", Some(&vault)).await;
-        assert!(created.status.is_success(), "{}", created.text);
-        keys
-    }
-
     /// The same calls with an access token that can read, and the id to revoke it.
     pub async fn create_access_token(&self) -> (Self, String) {
+        self.keys().await;
         let body = json!({ "name": "Assistant", "scopes": ["read"], "expiresInDays": 30 });
         let mut created = self.call("POST", "/api/auth/tokens", Some(&body)).await;
         assert!(created.status.is_success(), "{}", created.text);
@@ -268,6 +331,7 @@ impl Device {
         let assistant = Self {
             app: self.app.clone(),
             token: created["token"].as_str().expect("token").to_owned(),
+            key: Arc::default(),
         };
         let id = created["accessToken"]["id"].as_str().unwrap_or_default();
         (assistant, id.to_owned())
@@ -278,6 +342,22 @@ impl Device {
     }
 
     pub async fn sync(&self, cursor: Option<&str>, changes: &[Value]) -> TestResponse {
+        let keys = self.keys().await;
+        let changes: Vec<_> = changes
+            .iter()
+            .cloned()
+            .map(|change| {
+                if change["body"].is_null() || change["body"]["kid"].is_string() {
+                    change
+                } else {
+                    crate::helpers::fixtures::seal(change, &keys)
+                }
+            })
+            .collect();
+        self.sync_raw(cursor, &changes).await
+    }
+
+    pub async fn sync_raw(&self, cursor: Option<&str>, changes: &[Value]) -> TestResponse {
         let body = json!({ "cursor": cursor, "changes": changes });
         self.call("POST", "/api/v1/sync", Some(&body)).await
     }

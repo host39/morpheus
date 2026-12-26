@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { launch, SERVER, signIn } from "#tests/app.ts";
-import { PASSWORD, signUp, uploadNights } from "#tests/demo.ts";
+import { assertNoKeptKey, keptKeyCount, launch, SERVER, signIn } from "#tests/app.ts";
+import { fixtureNight, PASSWORD, signUp, uploadNights } from "#tests/demo.ts";
 
 const username = `web_${Date.now()}`;
 
@@ -54,14 +54,6 @@ async function open(path: string, width: number, run: (page: Page) => Promise<vo
   }
 }
 
-async function read(path: string) {
-  const response = await fetch(`${SERVER}/api${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  assert.equal(response.status, 200, path);
-  return (await response.json()).data;
-}
-
 test("a wrong password says so and shows nothing", async () => {
   const page = await browser.newPage({ baseURL: SERVER });
   await page.goto(`/nights/${newest}`);
@@ -98,11 +90,13 @@ test("nights are filtered by date and tag", () =>
     await page.waitForFunction(() => document.querySelectorAll("button.timeline-row").length === 2);
   }));
 
-test("a night shows what the server calculated, by the clock of the bedroom", () =>
+test("the browser calculates a night by the clock of the bedroom", () =>
   open(`/nights/${newest}`, 1440, async (page) => {
     await page.locator(".night-charts svg").first().waitFor();
-    const { report, night } = await read(`/v1/nights/${newest}`);
+    const { report, night } = await fixtureNight(SERVER, token, newest);
+    assert.ok(report?.estimate);
     const { asleepSeconds, wokeUpMs, efficiency } = report.estimate.statistics;
+    assert.ok(asleepSeconds !== null && wokeUpMs !== null && efficiency !== null);
     const minutes = Math.round(asleepSeconds / 60);
     const text = await page.locator("main").innerText();
     const asleep = `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
@@ -217,6 +211,44 @@ test("signing out in one tab signs out the other", () =>
     assert.equal(await other.locator(".card").count(), 0);
   }));
 
+test(
+  "signing out erases the kept key while a report still waits for the vault",
+  { timeout: 45_000 },
+  () =>
+    open("/nights", 1440, async (page) => {
+      // Use a separate session so the remaining tests can still open their saved context.
+      await page.evaluate(() => localStorage.removeItem("morpheus.session"));
+      await signIn(page, username);
+      await page.waitForLoadState("networkidle");
+      const vaultPath = (url: URL) => url.pathname === "/api/auth/vault";
+      let entered = () => {};
+      let release = () => {};
+      const requested = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const blocked = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(vaultPath, async (route) => {
+        entered();
+        await blocked;
+        await route.continue().catch(() => undefined);
+      });
+      try {
+        await page.getByRole("link", { name: "Trends" }).click();
+        await requested;
+        assert.equal(await keptKeyCount(page), 1);
+        await page.getByRole("button", { name: "Menu" }).click();
+        await page.getByText("Sign Out").click();
+        await page.getByLabel("Username").waitFor();
+        await assertNoKeptKey(page);
+      } finally {
+        release();
+        await page.unroute(vaultPath);
+      }
+    }),
+);
+
 test("a session that ended elsewhere takes the nights off the screen", () =>
   open("/nights", 1440, async (page) => {
     await page.locator("button.timeline-row").first().waitFor();
@@ -225,13 +257,15 @@ test("a session that ended elsewhere takes the nights off the screen", () =>
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.ok(response.ok);
-    // The next look at the server finds out.
-    await page.getByRole("link", { name: "Trends" }).click();
+    // A background request may already have discovered the revocation and removed the menu.
+    await page.goto("/trends");
     await page.getByLabel("Password").waitFor();
     assert.equal(await page.locator("nav, .timeline-row, .card").count(), 0);
-    // The token of this device stays, and opens nothing.
+    // The trusted vault memory and device token survive sign-out and hold no data key.
     const stored = await page.evaluate(() => Object.keys(localStorage));
-    assert.deepEqual(stored, [`morpheus.device.${username}`]);
+    assert.ok(stored.includes(`morpheus.device.${username}`));
+    assert.equal(stored.filter((key) => key.startsWith("morpheus.vault.")).length, 1);
+    assert.ok(!stored.includes("morpheus.session"));
     await page.goBack();
     await page.getByLabel("Password").waitFor();
     assert.equal(await page.locator(".timeline-row").count(), 0);

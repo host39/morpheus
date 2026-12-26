@@ -236,7 +236,18 @@ fn change(kind: Kind, base: Option<i64>, body: Option<Value>) -> Change {
         kind,
         id: Uuid::nil(),
         base,
-        body: body.map(|body| Content::Plain(read(kind, &body).expect("valid"))),
+        body: body.map(|body| {
+            let bytes = serde_json::to_vec(&body).expect("fixture body");
+            Content::read(
+                kind,
+                &json!({
+                    "kid": "fixture",
+                    "sealed": rsauth::base64url::encode(&bytes),
+                })
+                .to_string(),
+            )
+            .expect("fixture envelope")
+        }),
     }
 }
 

@@ -57,56 +57,38 @@ At most 500 changes and 16 MiB go into one request, and it may take ten minutes.
 - **Settings** that were never touched give way to those of the account.
 - **Accounts.** The data on the phone joins the first account. Another account gets files of its own, and only the alarms of the account in use ring. Signing out keeps everything on the phone.
 - **Encryption** is decided before anything is sent. A phone without the key of an encrypted account sends and receives nothing until it is unlocked, and everything on it keeps working.
-- **An export** on the phone has the same lines as the one of the server, always in plain text. It needs no server.
+- **An export** on the phone contains readable records. It needs no server.
 - **A record that breaks a limit** stays on the phone, counts as waiting, and holds up nothing else.
 
-The connection has to be encrypted, whether the account is or not. The app accepts certificates from an authority that you installed on the phone yourself.
+The connection has to be encrypted. The app accepts certificates from an authority that you installed on the phone yourself.
 
 ## Encryption
 
-An account can be encrypted end to end. Then only the devices of the user can read the records. [`packages/records`](../packages/records) has the format, [`packages/client`](../packages/client) the side of the phone, and [RSAuth](https://github.com/atb00ker/rsauth/blob/main/docs/adr/007-e2ee-vault.md) the keys.
+Every account uses one RSAuth vault and one record format. The default opening policy lets the server give a signed-in device a wrapped key and open the account for an authorized job. Only my devices makes a new data key and removes the server copy. Switching back deposits a sealed copy of the current key.
 
-- **The body** of an encrypted record is `{ "kid": "…", "sealed": "…" }`. `kid` names the key. The kind and the id of the record are part of the encryption, so a record that was changed or moved to another id does not open.
-- **The key** is made on the phone and never leaves the devices of the user in a readable form. The server keeps it wrapped once for each way to unlock: a recovery key, which is required, and if the user wants the password of the account, passphrases and security keys. An Android phone keeps it encrypted by the Android Keystore, and a browser only in memory.
-- **Changes** to an encrypted account have to be encrypted with the current key. Anything else is `409` with `ENCRYPTION_REQUIRED` or `ENCRYPTION_KEY_REPLACED`, and nothing is stored. In an account without encryption, encrypted records are `409` with `ENCRYPTION_OFF`.
-- **Turning it on** first creates the key on the server and then sends every record again. `GET /api/v1/records/outdated` lists those that are still plain or have an older key.
-- **Replacing the key** works the same way. The old key is stored encrypted with the new one until every record has the new one, so a stop in between loses nothing.
-- **Turning it off** first asks the server whether it would allow it. Then it sends every record again in plain text through `POST /api/v1/decrypt`, and deletes the key on the server last, with a signed statement that the key has ended.
-- **A stop anywhere** is fine. The next sync of any unlocked phone goes on with what is left. Only turning it off does not go on by itself: the wish of the user ends with a stop or a refusal, the account stays encrypted, and the next sync encrypts again what is plain already.
-- **A phone does not believe the server** when it says that encryption is off, unless the user turns it off on this phone at that moment. A signed statement is no proof either, because a server can refuse one, keep it, hide the key later and show the statement. The phone stops, keeps its key, and asks the user whether they turned it off themselves. Once they confirm it, the phone sends in plain text what only its key still opens, and forgets the key. If the key is back on the server before that, the phone goes on encrypting.
-- **A key that ended does not come back.** A phone or browser that changed the key, its ways to unlock or turned encryption off refuses what the server had before, also when the server says that the change was made.
-- **A phone knows an encrypted account by its name**, not by the id that the server gives it. A server that answers a sign-in with another account is refused.
-- **A phone does not believe plain records** either, or ones with an earlier key, once a sync found every record encrypted with the current key. It leaves those that say something new alone and counts them under Cannot Be Read On This Phone. When another phone turns encryption off, it reads them again once the user confirms that. If that phone is lost halfway, replacing the key accepts what it left.
+- A live record body is `{ "kid": "…", "sealed": "…" }`. RSAuth binds the payload to the kind and id of the record. A deletion has a null body.
+- Sync requires an initialized vault. The server refuses unencrypted data and envelopes under the wrong key. A device without a validated key waits before uploading.
+- The device remembers the checked account by server address and the username the person entered. Only my devices refuses missing or stale vault information when the device has seen the account before.
+- Recordings encrypted under a retired key are listed by `GET /api/v1/records/outdated`. An unlocked device re-encrypts them under the current key and resumes that work after interruptions.
 
 ### What the Server Still Knows
 
 - Ids and kinds of records, how many there are, their sizes, and when each was sent. A phone sends a night soon after it ends, so the time of an upload can hint at when someone woke up.
 - Which device is signed in when, and from which address.
 
-### What Encryption Does Not Do
+### Limits
 
-- It does not reach old backups of the server. Those from before it was turned on stay readable.
-- It does not wipe the disk of the server. PostgreSQL drops the plain rows when it cleans up its tables, but traces can stay in its files, its write-ahead log and the snapshots of the disk for longer. An account that is encrypted before its first night never leaves any.
-- It cannot stop a server from deleting records, holding back new ones, or sending an older version of one as if it were new. A record proves that a device with the key wrote it, but not that it is the latest.
-- It cannot protect the first sync of a phone after it got the key. Until that sync is complete, the phone also accepts plain records and ones with an earlier key, because a phone may have sent them before, and encrypts them. A server can add false ones among them. The web viewer keeps nothing, so it always accepts them.
-- Removing a way to unlock does not take the key from someone who already used it. Replacing the key does, for everything that is sent from then on.
-- A phone that signs in for the first time cannot tell that the server hides the encryption of the account. Look at End-To-End Encryption in its settings before it records.
-- The web viewer runs code that the server delivers, so unlock there only if you trust the server ([ADR 003](adr/003-web-viewer.md)).
+Older backups keep their previous protection. The server can delete or withhold records, and a valid envelope does not prove that the server returned the latest revision. Anyone with an old key keeps access to copies made under that key. The server supplies the web application, so unlock in a browser only when you trust that server to deliver the application.
 
 ## Reading
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/v1/account` | The sleep goal, the tags in use and when a phone last synced |
-| `GET /api/v1/nights?from=2026-12-01&to=2026-12-31` | Nights and naps of up to 400 days with their estimate and alarms. A night belongs to its evening |
-| `GET /api/v1/nights/search?text=storm&tag=travel` | The latest 100 nights with these words in the note, this tag, or both |
-| `GET /api/v1/nights/{id}` | One night with everything the current rules say about it: stages, totals, score, readings, sounds and alarms |
-| `GET /api/v1/trends?from=2026-12-01&to=2026-12-31` | Up to 200 days side by side, compared with as many before them. `tag` limits the averages |
 | `GET /api/v1/recordings/{id}` | The readings of one night as the phone sent them |
 | `GET /api/v1/records` | All records but the recordings, a page at a time from a cursor, for a browser that opens them itself |
-| `GET /api/v1/export` | Everything in the account, one change per line. Sending the lines to `/api/v1/sync` of any account restores them. The lines of an encrypted account stay encrypted, and the web viewer decrypts them when it downloads them |
+| `GET /api/v1/export` | Encrypted backup of all records, one per line. The web viewer opens the records on the device when downloading a readable export. |
 | `DELETE /api/v1/records` | Deletes every record of the account at once |
 
-The first five need an account that the server can read, and answer `409` with `ACCOUNT_ENCRYPTED` for the others.
+The signed-in browser calculates its reports on the device.
 
 Every request needs the session of an account and only reaches its own records. With `make server` running, `http://localhost:3000/ui` lists all routes, including those for accounts.

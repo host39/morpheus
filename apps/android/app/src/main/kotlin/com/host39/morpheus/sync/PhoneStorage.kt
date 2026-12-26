@@ -17,10 +17,19 @@ import java.util.UUID
 private val SETTINGS_ID = UUID(0, 0).toString()
 
 /** Shows a library to the sync rules. An exception from here ends the sync with its message. */
-class PhoneStorage(private val library: Library) : Phone {
+class PhoneStorage(
+    private val library: Library,
+    private val memory: VaultMemoryStore = library.vaultMemory,
+) : Phone {
     private val nights = library.nights
     private val alarms = library.alarms
     private val settings = library.settings
+
+    override fun vaultUsername(): String = library.account.state.value?.username.orEmpty()
+
+    override fun loadVaultMemory(place: String): String? = memory.read(place)
+
+    override fun saveVaultMemory(place: String, memory: String) = this.memory.write(place, memory)
 
     override fun loadState(): String? = library.syncState.read()
 

@@ -12,21 +12,22 @@ import com.host39.morpheus.client.Session
 import com.host39.morpheus.client.Status
 import com.host39.morpheus.client.Way
 import com.host39.morpheus.client.Welcome
-import com.host39.morpheus.client.acceptUnencrypted
 import com.host39.morpheus.client.addWay
+import com.host39.morpheus.client.allowServer
 import com.host39.morpheus.client.findStatus
 import com.host39.morpheus.client.greet
 import com.host39.morpheus.client.listWays
 import com.host39.morpheus.client.lock
+import com.host39.morpheus.client.onlyMyDevices
+import com.host39.morpheus.client.rememberMovedVault
 import com.host39.morpheus.client.removeWay
+import com.host39.morpheus.client.repairServerCopy
 import com.host39.morpheus.client.replaceKey
 import com.host39.morpheus.client.resolve
 import com.host39.morpheus.client.signIn
 import com.host39.morpheus.client.signOut
 import com.host39.morpheus.client.signUp
 import com.host39.morpheus.client.synchronize
-import com.host39.morpheus.client.turnOffEncryption
-import com.host39.morpheus.client.turnOnEncryption
 import com.host39.morpheus.client.unlock
 import com.host39.morpheus.client.unlockWithSession
 import com.host39.morpheus.storage.Libraries
@@ -97,7 +98,9 @@ class Sync(private val context: Context, private val libraries: Libraries) {
                 .collectLatest {
                     delay(SETTLE_MS)
                     val status = refresh()
-                    if (isSignedIn() && status.waiting > 0u && !status.needsUser) {
+                    if (
+                        isSignedIn() && status != null && status.waiting > 0u && !status.needsUser
+                    ) {
                         SyncJob.request(context)
                     }
                 }
@@ -126,8 +129,11 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             current.value = SyncState(status = status)
             true
         } catch (error: ClientException) {
-            if (error is ClientException.SignedOut) library.account.save(account.copy(token = null))
-            current.update { it.copy(running = false, problem = error.explain()) }
+            if (error is ClientException.SignedOut) {
+                endLocalSession(library, account)
+            }
+            val status = runCatching { findStatus(PhoneStorage(library)) }.getOrNull()
+            current.value = SyncState(status = status, problem = error.explain())
             error !is ClientException.Unreachable
         }
     }
@@ -144,36 +150,27 @@ class Sync(private val context: Context, private val libraries: Libraries) {
         problem
     }
 
-    /**
-     * Encrypts the account, or replaces the key that encrypts it. The user wrote the recovery key
-     * down before. Returns what went wrong, or null.
-     */
-    fun encrypt(password: String, ways: NewWays, replacesKey: Boolean): String? =
+    /** Replaces the key, optionally taking away the server's access. */
+    fun rotateKey(password: String, ways: NewWays, closeToServer: Boolean): String? =
         withAccount { phone, server, account, token ->
             val username = account.username
-            if (replacesKey) replaceKey(phone, server, token, username, password, ways)
-            else turnOnEncryption(phone, server, token, username, password, ways)
+            if (closeToServer) onlyMyDevices(phone, server, token, username, password, ways)
+            else replaceKey(phone, server, token, username, password, ways)
         }
 
-    /** Returns what went wrong, or null. */
-    fun decrypt(): String? {
-        val problem = withAccount { phone, server, _, token ->
-            turnOffEncryption(phone, server, token)
-        }
-        // The account stays encrypted, so what the server can read by now is encrypted again.
-        if (problem != null) SyncJob.request(context)
-        return problem
+    fun allowServer(): String? = withAccount { phone, server, _, token ->
+        allowServer(phone, server, token)
+    }
+
+    fun repairServerCopy(): String? = withAccount { phone, server, _, token ->
+        repairServerCopy(phone, server, token)
+        synchronize(phone, server, token)
     }
 
     /** Gives this phone the key and fetches what it lacks. Returns what went wrong, or null. */
     fun unlock(secret: Secret): String? = withAccount { phone, server, _, token ->
         unlock(phone, server, token, secret)
         synchronize(phone, server, token)
-    }
-
-    /** The user confirms that they turned encryption off. */
-    fun acceptUnencrypted(): String? = withAccount { phone, server, _, token ->
-        acceptUnencrypted(phone, server, token)
     }
 
     /** Ways to unlock the account. Throws a [ClientException]. */
@@ -194,7 +191,12 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             val library = libraries.current.value
             val account = library.account.state.value
             val token = account?.token ?: throw ClientException.SignedOut()
-            change(PhoneStorage(library), connect(account.server), token)
+            try {
+                change(PhoneStorage(library), connect(account.server), token)
+            } catch (error: ClientException.SignedOut) {
+                endLocalSession(library, account)
+                throw error
+            }
         }
 
     private fun withAccount(action: (Phone, Server, Account, token: String) -> Status): String? =
@@ -203,7 +205,12 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             val account = library.account.state.value
             val problem = explainFailure {
                 val token = account?.token ?: throw ClientException.SignedOut()
-                action(PhoneStorage(library), connect(account.server), account, token)
+                try {
+                    action(PhoneStorage(library), connect(account.server), account, token)
+                } catch (error: ClientException.SignedOut) {
+                    endLocalSession(library, account)
+                    throw error
+                }
                 library.account.save(account.copy(lastSyncMs = System.currentTimeMillis()))
                 current.value = SyncState()
                 null
@@ -225,18 +232,20 @@ class Sync(private val context: Context, private val libraries: Libraries) {
                 val session =
                     if (signUp == null) signIn(connection, username, password)
                     else signUp(connection, username, password, signUp.setupToken)
-                val library = findLibrary(server, session)
+                val library = findLibrary(server, username.trim(), session)
                 if (library != libraries.current.value && isBusy(libraries.current.value)) {
                     signOut(connection, session.token)
                     return@explainFailure "Finish the night or the alarm that is running first."
                 }
                 val known = library.account.state.value
-                // Without the notes about another server every record is compared again.
+                if (known != null && known.server != server) {
+                    rememberMovedVault(PhoneStorage(library), known.server, server, username.trim())
+                }
                 library.account.save(
                     Account(
                         server,
                         session.userId,
-                        session.username,
+                        username.trim(),
                         session.token,
                         known?.lastSyncMs,
                     ),
@@ -260,12 +269,8 @@ class Sync(private val context: Context, private val libraries: Libraries) {
             val store = library.account
             val account = store.state.value ?: return
             val token = account.token ?: return
-            store.save(account.copy(token = null))
+            endLocalSession(library, account)
             current.update { it.copy(problem = null) }
-            explainFailure {
-                lock(PhoneStorage(library))
-                null
-            }
             // Without the server the session ends on its own later.
             explainFailure {
                 signOut(connect(account.server), token)
@@ -274,17 +279,27 @@ class Sync(private val context: Context, private val libraries: Libraries) {
         }
     }
 
+    private fun endLocalSession(library: Library, account: Account) {
+        library.account.save(account.copy(token = null))
+        explainFailure {
+            lock(PhoneStorage(library))
+            null
+        }
+    }
+
     private fun connect(server: String) = HttpServer(server, devices)
 
-    private fun findLibrary(server: String, session: Session): Library {
+    private fun findLibrary(server: String, username: String, session: Session): Library {
         val library = libraries.current.value
         // The name first, because the server chooses the id. One that was set up again, or that
         // lies, gives the same person another id.
         return libraries.find {
-            it.server == server && it.username.equals(session.username, ignoreCase = true)
+            it.server == server && it.username.equals(username, ignoreCase = true)
         }
-            // The server moved to another address.
-            ?: libraries.find { it.userId == session.userId }
+            // A moved server still has the same account name and id.
+            ?: libraries.find {
+                it.userId == session.userId && it.username.equals(username, ignoreCase = true)
+            }
             ?: library.takeIf { it.account.state.value == null }
             ?: libraries.create()
     }
@@ -294,10 +309,15 @@ class Sync(private val context: Context, private val libraries: Libraries) {
 
     private fun isSignedIn(): Boolean = libraries.current.value.account.state.value?.token != null
 
-    private fun refresh(): Status = turn.withLock {
-        val status = findStatus(PhoneStorage(libraries.current.value))
-        current.update { it.copy(status = status) }
-        status
+    private fun refresh(): Status? = turn.withLock {
+        try {
+            val status = findStatus(PhoneStorage(libraries.current.value))
+            current.update { it.copy(status = status) }
+            status
+        } catch (error: ClientException) {
+            current.update { it.copy(status = null, problem = error.explain()) }
+            null
+        }
     }
 
     private companion object {
@@ -307,9 +327,9 @@ class Sync(private val context: Context, private val libraries: Libraries) {
     }
 }
 
-/** Nothing is sent until the user unlocks the account or confirms that encryption is off. */
+/** Nothing is sent until the user unlocks an account that the server cannot open. */
 private val Status.needsUser: Boolean
-    get() = encryption == Encryption.LOCKED || encryption == Encryption.DOUBTFUL
+    get() = encryption == Encryption.LOCKED
 
 private fun explainFailure(action: () -> String?): String? =
     try {

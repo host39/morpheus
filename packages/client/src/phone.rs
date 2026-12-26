@@ -5,6 +5,14 @@ use uuid::Uuid;
 /// found by comparing what is there with what the server got last.
 #[uniffi::export(with_foreign)]
 pub trait Phone: Send + Sync {
+    /// The name the person typed when they signed in.
+    fn vault_username(&self) -> String;
+
+    /// Vault memory is account-scoped and must survive sign-out and replacement of sync state.
+    fn load_vault_memory(&self, place: String) -> Result<Option<String>, PhoneError>;
+
+    fn save_vault_memory(&self, place: String, memory: String) -> Result<(), PhoneError>;
+
     /// What [`Phone::save_state`] stored last, or `None` before the first sync.
     fn load_state(&self) -> Result<Option<String>, PhoneError>;
 
