@@ -1,6 +1,8 @@
 package com.host39.morpheus.wear
 
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -154,6 +156,39 @@ class WatchTest {
         phone.send(PhoneState(System.currentTimeMillis()))
         waitForText("Start Sleep")
         assertNotNull(app.recordings.list().single().endedMs)
+    }
+
+    @Test
+    fun keepsRecordingMotionAtLowBattery() {
+        try {
+            Wrist.battery("unplug")
+            Wrist.battery("set level 5")
+            waitFor {
+                val battery =
+                    app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) == 5 &&
+                    battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) == 0
+            }
+            launch {
+                phone.connect()
+                phone.send(PhoneState(System.currentTimeMillis(), Session("n", nap = false)))
+                waitForText("Low Battery, No Heart Rate")
+                val started = phone.await { it is RecordingState } as RecordingState
+                phone.send(Progress(started.id, "n", epochs = 0))
+                val batch = phone.await(BATCH_SECONDS) { it is Readings } as Readings
+                assertTrue(batch.epochs.any { it.mean != null })
+                assertTrue(batch.epochs.all { it.heartRate == null })
+
+                press("Stop")
+                val ended = phone.await { it is RecordingState && it.endedMs != null }
+                assertEquals(started.id, (ended as RecordingState).id)
+                val recording = app.recordings.list().single()
+                assertEquals(5, recording.batteryStart)
+                assertEquals(5, recording.batteryEnd)
+            }
+        } finally {
+            Wrist.battery("reset")
+        }
     }
 
     @Test
