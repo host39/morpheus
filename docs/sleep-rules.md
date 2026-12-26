@@ -2,7 +2,7 @@
 
 Morpheus turns a recording into stages, totals and a score. The rules in [`packages/domain`](../packages/domain) have separate versions.
 
-- Analysis version 3
+- Analysis version 4
 - Movement version 2
 - Sound version 1
 - Score version 2
@@ -103,7 +103,8 @@ How often it is wrong in a night at home is not known yet.
 
 ## Totals
 
-- **Efficiency** and the **awake share** divide by the time in bed that has readings.
+- **Efficiency** divides time asleep by the time in bed with readings.
+- **Awake share** divides time awake by the full time in bed after corrections. In analysis version 4, gaps count only toward the total time in bed. An empty session or one with only gaps has no awake percentage. For example, 2 minutes awake, 14 asleep and 4 unknown give a 10% awake share and 87.5% efficiency.
 - The shares of light, deep and REM divide by the time asleep with a known stage.
 - An **awakening** is one minute or longer awake between falling asleep and the last sleep.
 - A **night belongs to the evening before it**: the day of its start time minus 12 hours. A nap belongs to the day it started.

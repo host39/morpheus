@@ -640,8 +640,8 @@ export function StageShares({ report }: { report: NightReport }) {
         )}
       </ul>
       <p className="hint">
-        Light, Deep and REM are shares of sleep with a known stage. Awake is a share of time in bed,
-        excluding gaps.
+        Light, Deep and REM are shares of sleep with a known stage. Awake is time awake divided by
+        total time in bed. Gaps count only toward the total.
       </p>
       {sleep.length > 0 && (
         <p className="hint">
