@@ -1,5 +1,7 @@
 package com.host39.morpheus
 
+import android.os.PowerManager
+import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -33,6 +35,7 @@ import java.util.Locale
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -85,11 +88,23 @@ class AppTest {
     }
 
     @Test
-    fun recordsANapFromThePhone() {
+    fun recordsANapFromThePhone() = withOfflineRecording { offline ->
         launch {
             press("Nap")
             waitFor("Pause")
             assertEquals(true, NightService.state.value?.nap)
+            if (offline) {
+                assertFalse(checkNotNull(NightService.state.value).listens)
+                val power = Phone.app.getSystemService(PowerManager::class.java)
+                try {
+                    Phone.turnScreenOff()
+                    compose.waitUntil(WAIT_MS) { !power.isInteractive }
+                    SystemClock.sleep(RECORDING_MS)
+                    assertFalse(power.isInteractive)
+                } finally {
+                    Phone.unlock()
+                }
+            }
 
             press("Stop")
             waitFor("Review And Correct")
@@ -100,6 +115,7 @@ class AppTest {
             assertEquals(nap.localTime(0).toLocalDate(), nap.day)
             assertNotNull(nap.endedAtMs)
             assertNull(NightService.state.value)
+            if (offline) assertTrue(store.readRecording(nap).epochs.any { it.movement != null })
         }
     }
 
