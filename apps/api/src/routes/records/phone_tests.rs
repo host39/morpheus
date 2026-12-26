@@ -15,8 +15,8 @@ use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
 use morpheus_domain::{Epoch, NightSource};
 use morpheus_records::{
-    Alarm, Body, Challenge, ChallengeUse, Difficulty, Graph, Kind, Lullaby, LullabySound, Night,
-    Outcome, Ring, SETTINGS_ID, Settings, Tag, VersionedRecording, Weekday,
+    Alarm, Body, Challenge, ChallengeUse, Content, Difficulty, Graph, Kind, Lullaby, LullabySound,
+    Night, Outcome, Ring, SETTINGS_ID, Settings, Tag, VersionedRecording, Weekday,
 };
 use tokio::runtime::Handle;
 use uuid::Uuid;
@@ -87,6 +87,7 @@ impl Server for Network {
             Method::Get => "GET",
             Method::Post => "POST",
             Method::Patch => "PATCH",
+            Method::Put => "PUT",
         };
         let mut builder = HttpRequest::builder()
             .method(method)
@@ -123,6 +124,7 @@ struct Storage {
     settings_touched: bool,
     state: Option<String>,
     key: Option<String>,
+    vault_memory: BTreeMap<String, String>,
 }
 
 struct Pocket(Mutex<Storage>);
@@ -165,6 +167,29 @@ impl Pocket {
 }
 
 impl Phone for Pocket {
+    fn vault_username(&self) -> String {
+        "sleeper".to_owned()
+    }
+
+    fn load_vault_memory(&self, place: String) -> Result<Option<String>, PhoneError> {
+        Ok(self
+            .0
+            .lock()
+            .expect("lock")
+            .vault_memory
+            .get(&place)
+            .cloned())
+    }
+
+    fn save_vault_memory(&self, place: String, memory: String) -> Result<(), PhoneError> {
+        self.0
+            .lock()
+            .expect("lock")
+            .vault_memory
+            .insert(place, memory);
+        Ok(())
+    }
+
     fn load_state(&self) -> Result<Option<String>, PhoneError> {
         Ok(self.lock().state.clone())
     }
@@ -491,10 +516,40 @@ async fn a_phone_exports_the_same_lines_as_the_server(db: DbPool) {
             })
             .expect("an answer");
         let text = String::from_utf8(answer.body).expect("text");
-        let mut server: Vec<&str> = text.lines().collect();
+        let keys = rsauth::vault::Keys::import(&phone.load_key().expect("key").expect("present"))
+            .expect("valid key");
+        let mut server: Vec<String> = text
+            .lines()
+            .map(|line| {
+                let mut line: serde_json::Value = serde_json::from_str(line).expect("line");
+                let kind: Kind = line["kind"]
+                    .as_str()
+                    .expect("kind")
+                    .parse()
+                    .expect("known kind");
+                let id = Uuid::parse_str(line["id"].as_str().expect("id")).expect("UUID");
+                let content = Content::read(kind, &line["body"].to_string()).expect("envelope");
+                let body = content
+                    .open(kind, id, std::slice::from_ref(&keys))
+                    .expect("opened");
+                line["body"] = serde_json::from_str(&serde_json::to_string(&body).expect("JSON"))
+                    .expect("value");
+                line.to_string()
+            })
+            .collect();
         let file = Lines::default();
         export_records(&*phone, &file).expect("exported");
-        let mut lines = file.0.into_inner().expect("lock");
+        let mut lines: Vec<String> = file
+            .0
+            .into_inner()
+            .expect("lock")
+            .into_iter()
+            .map(|line| {
+                serde_json::from_str::<serde_json::Value>(&line)
+                    .expect("JSON")
+                    .to_string()
+            })
+            .collect();
         server.sort_unstable();
         lines.sort_unstable();
         assert_eq!(lines, server);

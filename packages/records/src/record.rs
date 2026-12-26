@@ -78,6 +78,8 @@ pub enum Body {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReadError {
+    #[error("the record must be encrypted")]
+    Unsealed,
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]

@@ -10,22 +10,12 @@ import {
 import { WAY_LABELS } from "#web/format.ts";
 import { Problem } from "#web/parts/Problem.tsx";
 
-/** What the settings say about encryption. The phone turns it on and off, and has the records. */
+/** Shows the current account access and manages security keys for this browser. */
 export function Encryption() {
-  const { lock, ways } = useSyncExternalStore(subscribeVault, getVault);
+  const { access, lock, ways } = useSyncExternalStore(subscribeVault, getVault);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<Error | null>(null);
-  if (lock !== "open") {
-    return (
-      <section>
-        <h3>End-To-End Encryption</h3>
-        <p className="hint">
-          Off. The server can read your nights. Turn encryption on in the settings of the app on
-          your phone.
-        </p>
-      </section>
-    );
-  }
+  if (lock !== "open") return null;
   const unreadable = countUnreadable();
 
   const remove = (id: string) => {
@@ -35,10 +25,11 @@ export function Encryption() {
 
   return (
     <section>
-      <h3>End-To-End Encryption</h3>
+      <h3>Who Can Open My Data</h3>
+      <p>{access === "server" ? "The server can open my data." : "Only my devices can open it."}</p>
       <p className="hint">
-        On. The server cannot read your nights, and this page calculates everything itself. Turn
-        encryption off, replace the key or change the other ways to unlock on your phone.
+        This browser opens your nights and calculates your reports. To change access, replace the
+        key or manage other ways to unlock, open Settings on your phone.
       </p>
       {unreadable > 0 && (
         <p className="hint">
@@ -100,8 +91,8 @@ function SecurityKeyForm({ onClose }: { onClose: () => void }) {
   return (
     <form className="fields" onSubmit={submit}>
       <p className="hint">
-        A security key or passkey then unlocks your nights on this site. Your browser may ask for it
-        twice.
+        A security key or passkey can unlock your nights on this site. Your browser may ask for it
+        more than once.
       </p>
       <label>
         Name Of The Security Key

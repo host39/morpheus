@@ -7,6 +7,8 @@ export interface Session {
   token: string;
   userId: string;
   username: string;
+  /** The username entered at sign-in names the locally remembered vault. */
+  typedUsername: string;
   displayName: string;
 }
 
@@ -23,7 +25,23 @@ let state: SessionState = { session: read(), ended: false };
 
 function read(): Session | null {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "null");
+    const stored: Partial<Session> | null = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    if (
+      !stored ||
+      typeof stored.token !== "string" ||
+      typeof stored.userId !== "string" ||
+      typeof stored.username !== "string" ||
+      typeof stored.typedUsername !== "string" ||
+      typeof stored.displayName !== "string"
+    )
+      return null;
+    return {
+      token: stored.token,
+      userId: stored.userId,
+      username: stored.username,
+      typedUsername: stored.typedUsername,
+      displayName: stored.displayName,
+    };
   } catch {
     return null;
   }

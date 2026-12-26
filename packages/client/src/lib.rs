@@ -14,9 +14,9 @@ mod state;
 
 pub use account::{Session, SignUps, Welcome, greet, sign_in, sign_out, sign_up};
 pub use encryption::{
-    Encryption, NewWays, Secret, Way, WayKind, accept_unencrypted, add_way, create_recovery_key,
-    list_ways, lock, remove_way, replace_key, turn_off_encryption, turn_on_encryption, unlock,
-    unlock_with_session,
+    Encryption, NewWays, Secret, Way, WayKind, add_way, allow_server, create_recovery_key,
+    list_ways, lock, only_my_devices, remember_moved_vault, remove_way, repair_server_copy,
+    replace_key, unlock, unlock_with_session,
 };
 pub use error::ClientError;
 pub use exchange::{Conflict, Status, find_status, resolve, synchronize};

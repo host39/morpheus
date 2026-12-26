@@ -55,11 +55,11 @@ pub(crate) struct State {
     /// Records of the server that no key of this phone opens.
     pub unreadable: BTreeSet<Key>,
     pub encryption: Encryption,
-    /// The highest epoch that the vault of the account ever had here, or zero without a vault.
-    /// A server that shows an older vault, or none, has to prove it.
-    pub epoch: i64,
-    /// The key that encrypts every record since a sync with it was complete. From then on nobody
-    /// writes plain records or ones with an earlier key, so only a server that lies has new ones.
+    /// The key that may already have reached the server in a failed change to server access.
+    pub server_copy_pending: Option<String>,
+    /// There are records to re-encrypt after changing the account's data key.
+    pub reencrypting: bool,
+    /// The key that encrypts every record since a sync with it completed its conversion.
     pub settled: Option<String>,
 }
 
@@ -70,16 +70,21 @@ struct Saved {
     conflicts: Vec<(Kind, Uuid, i64, Option<Box<RawValue>>)>,
     unreadable: BTreeSet<Key>,
     encryption: Encryption,
-    epoch: i64,
+    server_copy_pending: Option<String>,
+    #[serde(default)]
+    reencrypting: bool,
     settled: Option<String>,
 }
 
 impl State {
     pub(crate) fn load(phone: &dyn Phone) -> Result<Self, ClientError> {
-        Ok(phone
-            .load_state()?
-            .and_then(|text| Self::read(&text))
-            .unwrap_or_default())
+        match phone.load_state()? {
+            Some(text) => Self::read(&text).ok_or_else(|| ClientError::Untrusted {
+                reason: "This device could not read its saved sync state. Sync is paused."
+                    .to_owned(),
+            }),
+            None => Ok(Self::default()),
+        }
     }
 
     pub(crate) fn save(&self, phone: &dyn Phone) -> Result<(), ClientError> {
@@ -101,7 +106,8 @@ impl State {
                 .map_err(|_| ClientError::NotUnderstood)?,
             unreadable: self.unreadable.clone(),
             encryption: self.encryption,
-            epoch: self.epoch,
+            server_copy_pending: self.server_copy_pending.clone(),
+            reencrypting: self.reencrypting,
             settled: self.settled.clone(),
         };
         let text = serde_json::to_string(&saved).map_err(|_| ClientError::NotUnderstood)?;
@@ -131,7 +137,8 @@ impl State {
             conflicts,
             unreadable: saved.unreadable,
             encryption: saved.encryption,
-            epoch: saved.epoch,
+            server_copy_pending: saved.server_copy_pending,
+            reencrypting: saved.reencrypting,
             settled: saved.settled,
         })
     }
@@ -140,18 +147,11 @@ impl State {
     pub(crate) fn start_over(&mut self) {
         *self = Self {
             encryption: self.encryption,
-            epoch: self.epoch,
+            server_copy_pending: self.server_copy_pending.clone(),
+            reencrypting: self.reencrypting,
             settled: self.settled.take(),
             ..Self::default()
         };
-    }
-
-    /// Encryption ended. What was refused while it was on may be true now, so the next sync reads
-    /// everything again.
-    pub(crate) fn unsettle(&mut self) {
-        if self.settled.take().is_some() {
-            self.cursor = None;
-        }
     }
 
     /// Digest of what the server is known to hold.

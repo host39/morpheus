@@ -1,10 +1,10 @@
 # Assistants
 
-An AI assistant can answer questions such as "How long did I sleep last night?" or "How many times did I snooze this week?" from your own server. It connects with the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). Nothing is shared until you create an access token for it.
+An AI assistant can answer questions such as "How long did I sleep last night?" or "How many times did I snooze this week?" from your own server. It connects with the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). The hosted connection requires an access token that you create.
 
 What an assistant reads goes to the company that runs its model. Choose one that you trust with your sleep, or a model on your own hardware.
 
-An account with [end-to-end encryption](server.md#end-to-end-encryption) cannot use an assistant, because the server has nothing that it could read to one.
+Hosted MCP works for accounts set to **The server can open my data**. The server opens one account at a time and forgets the key after the report. If the server is already opening a report, retry shortly. For **Only my devices**, run the read-only Copilot plugin locally on an unlocked device. See [Who Can Open My Data](server.md#end-to-end-encryption).
 
 ## Connect
 
@@ -33,7 +33,7 @@ Other clients that let you set a header work the same way, usually with a config
 }
 ```
 
-Assistants that only accept a sign-in with OAuth, such as custom connectors on websites, cannot connect yet.
+OAuth-only connectors are tracked in [#82](https://github.com/host39/morpheus/issues/82).
 
 ## Tools
 
@@ -55,3 +55,9 @@ Assistants that only accept a sign-in with OAuth, such as custom connectors on w
 - **Stay after you revoke it.** Revoke the token under Devices And Access, and the next request is refused. A new password also ends every token of the account. Tokens expire on their own after 30 days, 90 days or a year.
 
 The server logs that a request was made and never what was asked or answered. `AUTH_ACCESS_TOKENS=false` turns access tokens off for everyone on the server.
+
+## Copilot on a Device
+
+The Morpheus read-only plugin runs the same tools inside Copilot on the invoking device. It uses its own revocable Morpheus session. Enter your server origin, username and password when setup asks. If only your devices may open the account, supply the passphrase or recovery key for that device. The plugin keeps the session and data key on the device and discards opened records after the tool call. Tool answers become part of the chat.
+
+Build the plugin and its manifest with `bash scripts/copilot-plugin.sh FOLDER`. Use a Copilot installation with plugins enabled. Add the generated manifest and module to a plugin source that your installation can read. For Copilot in a browser, add its origin to the Morpheus server’s `CORS_ALLOWED_ORIGINS`. The first version uses password sign-in without a second factor. End the plugin session under **Devices And Access** to revoke it.

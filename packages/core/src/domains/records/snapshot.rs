@@ -4,14 +4,16 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use jiff::civil::Date;
-use morpheus_core::{DomainResult, NightEntry, RecordReader};
 use morpheus_domain::NightSource;
-use morpheus_records::{Body, Content, Kind, Record, Ring, Tag, VersionedRecording};
+use morpheus_records::{Body, Kind, Ring, Tag, VersionedRecording};
 use uuid::Uuid;
 
-/// The opened records of one account, in the memory of the page that shows them.
+use crate::domains::records::{NightEntry, RecordReader};
+use crate::shared::errors::DomainResult;
+
+/// The opened records of one account, held only for a viewer or authorized job.
 #[derive(Default)]
-pub(crate) struct Store {
+pub struct RecordSnapshot {
     held: Mutex<Held>,
 }
 
@@ -26,7 +28,7 @@ struct Held {
     synced_at_ms: Option<i64>,
 }
 
-impl Store {
+impl RecordSnapshot {
     fn lock(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -91,10 +93,9 @@ impl Held {
     }
 }
 
-/// The same answers as `morpheus-database` gives for records that the server can read. The user is
-/// always the one who unlocked the page.
+/// This snapshot is constructed for one account by the caller.
 #[async_trait]
-impl RecordReader for Store {
+impl RecordReader for RecordSnapshot {
     async fn list_nights(
         &self,
         _user_id: Uuid,
@@ -192,16 +193,12 @@ impl RecordReader for Store {
         Ok(self.lock().synced_at_ms)
     }
 
-    async fn find(&self, _user_id: Uuid, kind: Kind, id: Uuid) -> DomainResult<Option<Record>> {
-        let held = self.lock();
-        Ok(held
-            .records
-            .get(&(kind, id))
-            .map(|(revision, body)| Record {
-                kind,
-                id,
-                revision: *revision,
-                body: Some(Content::Plain(body.clone())),
-            }))
+    async fn find(
+        &self,
+        _user_id: Uuid,
+        kind: Kind,
+        id: Uuid,
+    ) -> DomainResult<Option<(i64, Body)>> {
+        Ok(self.lock().records.get(&(kind, id)).cloned())
     }
 }

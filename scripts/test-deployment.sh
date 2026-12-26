@@ -31,15 +31,18 @@ page="$(curl --silent --show-error --fail "http://127.0.0.1:$SERVER_PORT/")"
 query --command "
   INSERT INTO auth.users (created_at, updated_at, id, username, display_name, role)
   VALUES (now(), now(), gen_random_uuid(), 'ada', 'sealed name', 'user');
-  INSERT INTO histories (user_id, revision) SELECT id, 1 FROM auth.users;
+  INSERT INTO auth.vaults (created_at, updated_at, epoch, user_id, kid, verifier, seal, scheme)
+  SELECT now(), now(), 1, id, 'sample', 'sample', 'sample', 'rsauth/v1' FROM auth.users;
+  INSERT INTO histories (user_id, revision) SELECT user_id, 1 FROM auth.vaults;
   INSERT INTO records (user_id, kind, id, revision, body)
-  SELECT id, 'ring', gen_random_uuid(), 1, '{\"snoozes\": 1}' FROM auth.users;
+  SELECT user_id, 'ring', gen_random_uuid(), 1,
+    '{\"kid\":\"sample\",\"sealed\":\"example\"}' FROM auth.vaults;
   INSERT INTO auth.sessions (created_at, last_used_at, expires_at, id, user_id, token_hash, assurance, methods)
   SELECT now(), now(), now() + interval '1 day', gen_random_uuid(), id,
     sha256('test session'::bytea), 'aal1', ARRAY['password'] FROM auth.users;
   INSERT INTO auth.access_tokens (created_at, expires_at, id, user_id, token_hash, name, scopes)
   SELECT now(), now() + interval '1 day', gen_random_uuid(), id,
-    sha256('test access token'::bytea), 'test assistant', ARRAY['read'] FROM auth.users;"
+    sha256('test token'::bytea), 'test assistant', ARRAY['read'] FROM auth.users;"
 rows="SELECT id, user_id, body FROM records; SELECT id FROM auth.users"
 query --command "$rows" > "$work/before"
 docker compose exec -T postgres pg_dump --username morpheus --format custom morpheus > "$work/backup"

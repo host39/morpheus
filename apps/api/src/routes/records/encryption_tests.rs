@@ -1,13 +1,12 @@
-//! Phones that encrypt their account, replace its key and turn encryption off again, on a network
-//! and a server that cannot be trusted.
+//! Account key lifecycle, encrypted sync and failure handling on an unreliable connection.
 
 use std::sync::{Arc, Mutex};
 
 use morpheus_client::{
     Answer, ClientError, Encryption, Method, NewWays, Phone, Request, Secret, Server, Status,
-    Unreachable, WayKind, accept_unencrypted, add_way, create_recovery_key, find_status, list_ways,
-    lock, remove_way, replace_key, resolve, sign_in, synchronize, turn_off_encryption,
-    turn_on_encryption, unlock, unlock_with_session,
+    Unreachable, WayKind, add_way, allow_server, create_recovery_key, find_status, list_ways, lock,
+    only_my_devices, remove_way, replace_key, resolve, sign_in, synchronize, unlock,
+    unlock_with_session,
 };
 use morpheus_database::DbPool;
 use morpheus_database::operations::migrate;
@@ -44,17 +43,12 @@ impl Lab {
         sync(phone, &self.network, &self.token)
     }
 
-    fn turn_on(&self, phone: &Pocket, ways: &NewWays) -> Result<Status, ClientError> {
-        turn_on_encryption(phone, &self.network, &self.token, USER, PASSWORD, ways)
+    fn only_devices(&self, phone: &Pocket, ways: &NewWays) -> Result<Status, ClientError> {
+        only_my_devices(phone, &self.network, &self.token, USER, PASSWORD, ways)
     }
 
-    fn turn_off(&self, phone: &Pocket) -> Result<Status, ClientError> {
-        turn_off_encryption(phone, &self.network, &self.token)
-    }
-
-    /// The user confirms on this phone that encryption ended.
-    fn accept(&self, phone: &Pocket) -> Status {
-        accept_unencrypted(phone, &self.network, &self.token).expect("synced")
+    fn allow_server(&self, phone: &Pocket) -> Result<Status, ClientError> {
+        allow_server(phone, &self.network, &self.token)
     }
 
     fn replace_key(&self, phone: &Pocket, ways: &NewWays) -> Result<Status, ClientError> {
@@ -68,18 +62,14 @@ impl Lab {
         unlock(phone, &self.network, &self.token, &secret)
     }
 
-    fn change_database(&self, statement: &'static str) {
-        self.network
-            .runtime
-            .block_on(sqlx::raw_sql(statement).execute(&self.db))
-            .expect("changed");
-    }
-
     /// Everything that the server stores about the records of the account.
     fn dump(&self) -> Vec<String> {
         self.network
             .runtime
-            .block_on(sqlx::query_scalar("SELECT records::text FROM records").fetch_all(&self.db))
+            .block_on(
+                sqlx::query_scalar("SELECT records::text FROM records ORDER BY kind, id")
+                    .fetch_all(&self.db),
+            )
             .expect("read")
     }
 
@@ -95,10 +85,6 @@ impl Lab {
     fn assert_encrypted(&self) {
         let kids = self.kids();
         assert!(kids.len() == 1 && !kids[0].is_empty(), "{kids:?}");
-    }
-
-    fn assert_plain(&self) {
-        assert_eq!(self.kids(), [""]);
     }
 }
 
@@ -128,16 +114,21 @@ fn full_phone(nights: u128) -> Arc<Pocket> {
 async fn only_phones_with_the_key_can_read_an_encrypted_account(db: DbPool) {
     Lab::run(db, |lab| {
         let one = full_phone(70);
-        assert_done(&lab.sync(&one));
-        lab.assert_plain();
+        let first = lab.sync(&one);
+        assert_done(&first);
+        assert_eq!(first.encryption, Encryption::Server);
+        lab.assert_encrypted();
+        let other = Pocket::new();
+        assert_eq!(lab.sync(&other).encryption, Encryption::Server);
+        assert_eq!(one.records(), other.records());
         let ways = NewWays {
             passphrase: Some(PASSPHRASE.to_owned()),
             with_password: true,
             ..create_ways()
         };
-        let status = lab.turn_on(&one, &ways).expect("turned on");
+        let status = lab.only_devices(&one, &ways).expect("turned on");
         assert_done(&status);
-        assert_eq!(status.encryption, Encryption::On);
+        assert_eq!(status.encryption, Encryption::OnlyMyDevices);
         lab.assert_encrypted();
         for row in lab.dump() {
             // Short words need a sign that base64 does not have, or they turn up by chance.
@@ -219,8 +210,9 @@ async fn only_phones_with_the_key_can_read_an_encrypted_account(db: DbPool) {
 async fn an_account_keeps_a_recovery_key(db: DbPool) {
     Lab::run(db, |lab| {
         let phone = Pocket::new();
+        assert_done(&lab.sync(&phone));
         let first = create_ways();
-        lab.turn_on(&phone, &first).expect("turned on");
+        lab.only_devices(&phone, &first).expect("turned on");
         let ways = list_ways(&lab.network, &lab.token).expect("listed");
         assert_eq!(ways.len(), 1);
         let remove = |id: &str| remove_way(&*phone, &lab.network, &lab.token, id);
@@ -266,8 +258,9 @@ async fn an_account_keeps_a_recovery_key(db: DbPool) {
 async fn a_replaced_key_opens_nothing_any_more(db: DbPool) {
     Lab::run(db, |lab| {
         let (one, two) = (full_phone(3), Pocket::new());
+        assert_done(&lab.sync(&one));
         let old = create_ways();
-        lab.turn_on(&one, &old).expect("turned on");
+        lab.only_devices(&one, &old).expect("turned on");
         lab.unlock(&two, &old.recovery_key).expect("unlocked");
         assert_done(&lab.sync(&two));
         let before = lab.kids();
@@ -295,334 +288,105 @@ async fn a_replaced_key_opens_nothing_any_more(db: DbPool) {
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]
-async fn turning_encryption_off_leaves_plain_records(db: DbPool) {
+async fn both_access_modes_keep_the_same_encrypted_record_format(db: DbPool) {
     Lab::run(db, |lab| {
-        let (one, two, locked) = (full_phone(60), Pocket::new(), Pocket::new());
+        let (one, two, three) = (full_phone(12), Pocket::new(), Pocket::new());
+        assert_eq!(lab.sync(&one).encryption, Encryption::Server);
+        assert_eq!(lab.sync(&two).encryption, Encryption::Server);
+        assert_eq!(one.records(), two.records());
+
         let ways = create_ways();
-        lab.turn_on(&one, &ways).expect("turned on");
+        assert_eq!(
+            lab.only_devices(&one, &ways)
+                .expect("only devices")
+                .encryption,
+            Encryption::OnlyMyDevices,
+        );
+        let locked = lab.sync(&two);
+        assert_eq!(locked.encryption, Encryption::Locked);
         lab.unlock(&two, &ways.recovery_key).expect("unlocked");
         assert_done(&lab.sync(&two));
-        lab.sync(&locked);
-
-        let status = lab.turn_off(&one).expect("turned off");
-        assert_done(&status);
-        assert_eq!(status.encryption, Encryption::Off);
-        lab.assert_plain();
-        assert!(!phone_keeps_its_key(&one));
-        // Every other phone asks, whether it has the key or not.
-        two.put(id(1), night(1, "plain again"));
-        locked.put(id(900), night(99, "typed while locked"));
-        let before = lab.dump();
-        for (phone, waiting) in [(&two, 1), (&locked, 2)] {
-            let status = lab.sync(phone);
-            assert_eq!(status.encryption, Encryption::Doubtful);
-            assert_eq!(status.waiting, waiting);
-        }
-        assert_eq!(lab.dump(), before);
-        for phone in [&two, &locked] {
-            let status = lab.accept(phone);
-            assert_done(&status);
-            assert_eq!(status.encryption, Encryption::Off);
-            assert!(!phone_keeps_its_key(phone));
-        }
-        assert_done(&lab.sync(&one));
-        assert_done(&lab.sync(&two));
         assert_eq!(one.records(), two.records());
-        assert_eq!(one.records(), locked.records());
 
-        // It can be turned on again.
-        let status = lab.turn_on(&two, &create_ways()).expect("turned on");
-        assert_eq!(status.encryption, Encryption::On);
+        let encrypted = lab.dump();
+        let status = lab.allow_server(&one).expect("server access");
+        assert_done(&status);
+        assert_eq!(status.encryption, Encryption::Server);
+        assert_eq!(
+            lab.dump(),
+            encrypted,
+            "adding server access leaves every record encrypted as it was"
+        );
+        assert_eq!(lab.sync(&two).encryption, Encryption::Server);
+        assert_eq!(lab.sync(&three).encryption, Encryption::Server);
+        assert_eq!(one.records(), two.records());
+        assert_eq!(one.records(), three.records());
         lab.assert_encrypted();
-        assert_eq!(lab.sync(&one).encryption, Encryption::Locked);
     })
     .await;
 }
 
-/// The connection breaks after each request in turn, once with its answer lost.
+/// A lost answer to any request can be recovered with the device's existing key or the new slot.
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]
 async fn every_step_can_be_interrupted(db: DbPool) {
     Lab::run(db, |lab| {
         let (one, two) = (full_phone(3), Pocket::new());
         let expected = one.records();
-        assert_done(&lab.sync(&one));
-        let mut current = create_ways();
-        // Repeats a step with a break after ever more requests, until it gets through.
-        let interrupt = |step: &dyn Fn() -> Result<Status, ClientError>, repair: &dyn Fn()| {
-            for requests in 1.. {
+        let interrupt = |step: &dyn Fn() -> Result<Status, ClientError>| {
+            for requests in 1..100 {
                 *lab.network.left.lock().expect("lock") = Some(requests);
                 let result = step();
                 *lab.network.left.lock().expect("lock") = None;
                 match result {
-                    Ok(_) => break,
-                    Err(ClientError::Unreachable { .. }) => repair(),
+                    Ok(_) => return,
+                    Err(ClientError::Unreachable { .. }) => {}
                     Err(error) => panic!("after {requests} requests: {error}"),
                 }
             }
+            panic!("operation did not complete");
         };
-
-        // The user wrote the recovery key down before, so a lost answer locks nobody out.
-        let continue_with = |ways: &NewWays| {
-            let status = lab.sync(&one);
-            if status.encryption == Encryption::Locked {
-                lab.unlock(&one, &ways.recovery_key).expect("unlocked");
-                lab.sync(&one);
-            }
-        };
-        let turn_on = || match find_status(&*one).expect("status").encryption {
-            Encryption::Off => lab.turn_on(&one, &current),
-            _ => synchronize(&*one, &lab.network, &lab.token),
-        };
-        interrupt(&turn_on, &|| continue_with(&current));
+        let sync = |phone: &Pocket| synchronize(phone, &lab.network, &lab.token);
+        interrupt(&|| sync(&one));
         assert_done(&lab.sync(&one));
         lab.assert_encrypted();
 
-        let next = create_ways();
-        let is_replaced = || lab.unlock(&Pocket::new(), &next.recovery_key).is_ok();
-        let replace = || {
+        let ways = create_ways();
+        let close = || {
             let left = lab.network.left.lock().expect("lock").take();
-            let replaced = is_replaced();
+            let rotated = lab.unlock(&Pocket::new(), &ways.recovery_key).is_ok();
+            if rotated
+                && find_status(&*one).expect("status").encryption != Encryption::OnlyMyDevices
+            {
+                lab.unlock(&one, &ways.recovery_key)
+                    .expect("recovery slot opens");
+            }
             *lab.network.left.lock().expect("lock") = left;
-            match replaced {
-                true => synchronize(&*one, &lab.network, &lab.token),
-                false => lab.replace_key(&one, &next),
+            if rotated {
+                sync(&one)
+            } else {
+                lab.only_devices(&one, &ways)
             }
         };
-        interrupt(&replace, &|| {
-            let status = lab.sync(&one);
-            if status.encryption == Encryption::Locked {
-                lab.unlock(&one, &next.recovery_key).expect("unlocked");
-            }
-        });
-        assert_done(&lab.sync(&one));
-        lab.assert_encrypted();
-        current = next;
-        lab.unlock(&two, &current.recovery_key).expect("unlocked");
-        assert_done(&lab.sync(&two));
-        assert_eq!(two.records(), expected);
-
-        interrupt(&|| lab.turn_off(&one), &|| {});
-        assert_done(&lab.sync(&one));
-        lab.assert_plain();
-        assert_eq!(lab.sync(&two).encryption, Encryption::Doubtful);
-        let accept = || accept_unencrypted(&*two, &lab.network, &lab.token);
-        interrupt(&accept, &|| {});
+        interrupt(&close);
+        assert_eq!(lab.sync(&one).encryption, Encryption::OnlyMyDevices);
+        lab.unlock(&two, &ways.recovery_key).expect("unlocked");
         assert_done(&lab.sync(&two));
         assert_eq!(one.records(), expected);
         assert_eq!(two.records(), expected);
-    })
-    .await;
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "requires PostgreSQL"]
-async fn a_changed_record_does_not_open(db: DbPool) {
-    Lab::run(db, |lab| {
-        let (one, two) = (full_phone(3), Pocket::new());
-        let ways = create_ways();
-        lab.turn_on(&one, &ways).expect("turned on");
-        // The server swaps two nights.
-        lab.change_database(
-            "UPDATE records r SET body = other.body, revision = r.revision + 1000
-             FROM records other
-             WHERE r.kind = 'night' AND other.kind = 'night' AND r.user_id = other.user_id
-               AND (r.id, other.id) IN (
-                 ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002'),
-                 ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001'));
-             UPDATE histories SET revision = revision + 1000;",
-        );
-        lab.unlock(&two, &ways.recovery_key).expect("unlocked");
-        let status = lab.sync(&two);
-        assert_eq!((status.unreadable, status.waiting), (2, 0));
-        assert_eq!(two.get(Kind::Night, id(1)), None);
-        assert_eq!(two.get(Kind::Night, id(3)), one.get(Kind::Night, id(3)));
-
-        // The phone that still has them repairs both.
-        assert_done(&lab.sync(&one));
-        let status = lab.sync(&two);
-        assert_done(&status);
-        assert_eq!(status.unreadable, 0);
-        assert_eq!(one.records(), two.records());
-        assert_eq!(one.records(), full_phone(3).records());
-    })
-    .await;
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "requires PostgreSQL"]
-async fn a_server_cannot_talk_a_phone_out_of_encryption(db: DbPool) {
-    Lab::run(db, |lab| {
-        let (one, two) = (full_phone(1), Pocket::new());
-        let first = create_ways();
-        lab.turn_on(&one, &first).expect("turned on");
-        lab.sync(&two);
-        lab.change_database(
-            "CREATE TABLE old_vaults AS SELECT * FROM auth.vaults;
-             CREATE TABLE old_slots AS SELECT * FROM auth.vault_slots;",
-        );
-        let second = create_ways();
-        lab.replace_key(&one, &second).expect("replaced");
-        one.put(id(2), night(2, "a secret dream"));
-        two.put(id(3), night(3, "a secret dream"));
-
-        // It shows the vault from before.
-        lab.change_database(
-            "DELETE FROM auth.vaults;
-             INSERT INTO auth.vaults SELECT * FROM old_vaults;
-             INSERT INTO auth.vault_slots SELECT * FROM old_slots;",
-        );
-        let refused = synchronize(&*one, &lab.network, &lab.token);
-        assert!(
-            matches!(refused, Err(ClientError::Untrusted { .. })),
-            "{refused:?}"
-        );
-
-        // It hides the vault, and what it knows about earlier keys.
-        lab.change_database("DELETE FROM auth.vaults; DELETE FROM auth.vault_retired_keys;");
-        for phone in [&one, &two] {
-            assert_eq!(lab.sync(phone).encryption, Encryption::Doubtful);
-        }
-        assert!(!lab.dump().iter().any(|row| row.contains("secret")));
-        assert!(phone_keeps_its_key(&one));
-    })
-    .await;
-}
-
-#[sqlx::test(migrations = false)]
-#[ignore = "requires PostgreSQL"]
-async fn a_vault_that_a_phone_ended_does_not_come_back(db: DbPool) {
-    Lab::run(db, |lab| {
-        let phone = full_phone(1);
-        let ways = create_ways();
-        lab.turn_on(&phone, &ways).expect("turned on");
-        lab.change_database(
-            "CREATE TABLE old_vaults AS SELECT * FROM auth.vaults;
-             CREATE TABLE old_slots AS SELECT * FROM auth.vault_slots;",
-        );
-        let status = lab.turn_off(&phone).expect("turned off");
-        assert_eq!(status.encryption, Encryption::Off);
-        assert_eq!(lab.sync(&phone).encryption, Encryption::Off);
-
-        // The server said that it is gone, and has it all the same.
-        lab.change_database(
-            "INSERT INTO auth.vaults SELECT * FROM old_vaults;
-             INSERT INTO auth.vault_slots SELECT * FROM old_slots;",
-        );
-        let refused = synchronize(&*phone, &lab.network, &lab.token);
-        assert!(
-            matches!(refused, Err(ClientError::Untrusted { .. })),
-            "{refused:?}"
-        );
-        assert!(lab.unlock(&phone, &ways.recovery_key).is_err());
-
-        lab.change_database("DELETE FROM auth.vaults;");
-        assert_eq!(lab.sync(&phone).encryption, Encryption::Off);
-        let status = lab.turn_on(&phone, &create_ways()).expect("turned on");
-        assert_eq!(status.encryption, Encryption::On);
-    })
-    .await;
-}
-
-/// What a server could have kept from before, or made up.
-#[sqlx::test(migrations = false)]
-#[ignore = "requires PostgreSQL"]
-async fn a_server_cannot_add_records_to_an_encrypted_account(db: DbPool) {
-    Lab::run(db, |lab| {
-        let phone = full_phone(3);
-        assert_done(&lab.sync(&phone));
-        lab.change_database("CREATE TABLE plain_records AS SELECT * FROM records;");
-        lab.turn_on(&phone, &create_ways()).expect("turned on");
-        lab.change_database("CREATE TABLE old_records AS SELECT * FROM records;");
-        phone.put(id(1), night(1, "the truth"));
-        phone.put(id(500), alarm(400));
-        lab.replace_key(&phone, &create_ways()).expect("replaced");
-        assert_done(&lab.sync(&phone));
-        let truth = phone.records();
-
-        // An earlier night and a made up one in plain text, an earlier alarm with the earlier key,
-        // and a night that says the same as before.
-        lab.change_database(
-            "UPDATE records r SET body = old.body, day = old.day, revision = r.revision + 1000
-             FROM plain_records old
-             WHERE r.kind = 'night' AND old.kind = 'night' AND r.user_id = old.user_id
-               AND r.id = old.id AND r.id <> '00000000-0000-0000-0000-000000000003';
-             UPDATE records r SET body = old.body, revision = r.revision + 1000
-             FROM old_records old
-             WHERE r.kind = 'alarm' AND old.kind = 'alarm' AND r.user_id = old.user_id
-               AND r.id = old.id;
-             INSERT INTO records (stored_at, revision, user_id, id, day, kind, body)
-             SELECT stored_at, 5000, user_id, '00000000-0000-0000-0000-000000000900', day, kind, body
-             FROM plain_records
-             WHERE kind = 'night' AND id = '00000000-0000-0000-0000-000000000003';
-             UPDATE histories SET revision = 5000;",
-        );
-        for _ in 0..2 {
-            let status = lab.sync(&phone);
-            assert_eq!((status.unreadable, status.waiting), (3, 0));
-            assert_eq!(phone.records(), truth);
-            // Only the night that says nothing new was encrypted again.
-            assert_eq!(lab.kids().len(), 3, "a plain, an earlier and the current key");
-        }
-
-        // Replacing the key takes over what is there.
-        let status = lab.replace_key(&phone, &create_ways()).expect("replaced");
-        assert_eq!(status.unreadable, 0);
-        assert!(phone.get(Kind::Night, id(0x900)).is_some());
         lab.assert_encrypted();
     })
     .await;
 }
 
-#[sqlx::test(migrations = false)]
-#[ignore = "requires PostgreSQL"]
-async fn a_phone_gets_what_changed_while_another_one_turned_encryption_off(db: DbPool) {
-    Lab::run(db, |lab| {
-        let (one, two) = (full_phone(3), Pocket::new());
-        let ways = create_ways();
-        lab.turn_on(&one, &ways).expect("turned on");
-        lab.unlock(&two, &ways.recovery_key).expect("unlocked");
-        assert_done(&lab.sync(&two));
-
-        one.put(id(1), night(1, "edited on the way"));
-        one.put(id(4), night(4, "added on the way"));
-        let mut refused = 0;
-        for requests in 1.. {
-            *lab.network.left.lock().expect("lock") = Some(requests);
-            let result = lab.turn_off(&one);
-            *lab.network.left.lock().expect("lock") = None;
-            let status = lab.sync(&two);
-            refused = refused.max(status.unreadable);
-            assert_eq!(status.waiting, 0);
-            if result.is_ok() {
-                break;
-            }
-        }
-        assert_eq!(refused, 2, "the server could have made them up");
-        assert_done(&lab.sync(&one));
-        let status = lab.accept(&two);
-        assert_done(&status);
-        assert_eq!((status.encryption, status.unreadable), (Encryption::Off, 0));
-        assert_eq!(one.records(), two.records());
-        assert_eq!(
-            two.get(Kind::Night, id(1)),
-            Some(night(1, "edited on the way"))
-        );
-        lab.assert_plain();
-    })
-    .await;
-}
-
-/// A server that keeps the vault although it got a signed end of it.
-struct Refusing<'a> {
+/// Supplies an unavailable or stale vault read without changing the database.
+struct VaultRead<'a> {
     network: &'a Network,
-    /// Refuses before anything is signed.
-    warns: bool,
-    /// The requests that would change something.
+    vault: Answer,
     writes: Mutex<Vec<String>>,
 }
 
-impl Server for Refusing<'_> {
+impl Server for VaultRead<'_> {
     fn address(&self) -> String {
         self.network.address()
     }
@@ -636,118 +400,241 @@ impl Server for Refusing<'_> {
     }
 
     fn send(&self, request: Request) -> Result<Answer, Unreachable> {
-        let writes = request.method != Method::Get;
-        if writes {
+        if request.method != Method::Get {
             self.writes.lock().expect("lock").push(request.path.clone());
         }
-        let refuses = request.path == "/api/auth/vault/disable" && (writes || self.warns);
-        let answer = self.network.send(request)?;
-        if !refuses {
-            return Ok(answer);
+        if request.method == Method::Get && request.path == "/api/auth/vault" {
+            return Ok(self.vault.clone());
         }
-        Ok(Answer {
-            status: 409,
-            body: br#"{"error":"Something still needs the encryption.","code":"VAULT_IN_USE"}"#
-                .to_vec(),
-        })
+        self.network.send(request)
     }
 }
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]
-async fn a_server_cannot_use_an_end_that_it_refused(db: DbPool) {
+async fn a_device_remembers_its_closed_vault_across_sign_out(db: DbPool) {
     Lab::run(db, |lab| {
         let phone = full_phone(1);
+        assert_eq!(lab.sync(&phone).encryption, Encryption::Server);
+        let old = lab
+            .network
+            .send(Request {
+                method: Method::Get,
+                path: "/api/auth/vault".to_owned(),
+                token: Some(lab.token.clone()),
+                body: Vec::new(),
+            })
+            .expect("old vault");
+        assert_eq!(old.status, 200);
         let ways = create_ways();
-        lab.turn_on(&phone, &ways).expect("turned on");
-        lab.change_database(
-            "CREATE TABLE old_vaults AS SELECT * FROM auth.vaults;
-             CREATE TABLE old_slots AS SELECT * FROM auth.vault_slots;",
+        assert_eq!(
+            lab.only_devices(&phone, &ways)
+                .expect("only devices")
+                .encryption,
+            Encryption::OnlyMyDevices
         );
-        let refuse = |warns: bool| {
-            let server = Refusing {
+        lock(&*phone).expect("clear the local key");
+        phone.put(id(2), night(2, "locally recorded"));
+        let before = lab.dump();
+
+        for vault in [
+            old,
+            Answer {
+                status: 404,
+                body: br#"{"error":"Vault missing","code":"VAULT_MISSING"}"#.to_vec(),
+            },
+        ] {
+            let server = VaultRead {
                 network: &lab.network,
-                warns,
+                vault,
                 writes: Mutex::default(),
             };
-            let refused = turn_off_encryption(&*phone, &server, &lab.token);
+            let result = synchronize(&*phone, &server, &lab.token);
             assert!(
-                matches!(&refused, Err(ClientError::Refused { code, .. }) if code == "VAULT_IN_USE"),
-                "{refused:?}"
+                matches!(result, Err(ClientError::Untrusted { .. })),
+                "{result:?}"
             );
-            server.writes.into_inner().expect("lock")
-        };
-
-        // Asked first, the server gets neither a plain record nor a signed end.
-        assert_eq!(refuse(true), [""; 0]);
-        lab.assert_encrypted();
-        // Now it gets both, and says that encryption goes on.
-        let writes = refuse(false);
-        assert_eq!(writes.last().map(String::as_str), Some("/api/auth/vault/disable"));
-        lab.change_database(
-            "INSERT INTO auth.vaults SELECT * FROM old_vaults;
-             INSERT INTO auth.vault_slots SELECT * FROM old_slots;",
-        );
-        let status = lab.sync(&phone);
-        assert_done(&status);
-        assert_eq!(status.encryption, Encryption::On);
-        lab.assert_encrypted();
-
-        // Later it hides the vault and shows the end.
-        lab.change_database("DELETE FROM auth.vaults;");
-        phone.put(id(2), night(2, "a secret dream"));
-        let before = lab.dump();
-        for _ in 0..2 {
-            let status = lab.sync(&phone);
-            assert_eq!((status.encryption, status.waiting), (Encryption::Doubtful, 1));
+            assert!(server.writes.into_inner().expect("lock").is_empty());
+            assert_eq!(lab.dump(), before);
         }
-        assert_eq!(lab.dump(), before);
-        assert!(phone_keeps_its_key(&phone));
-
-        // Without a confirmation the phone goes on as soon as the vault is back.
-        lab.change_database(
-            "INSERT INTO auth.vaults SELECT * FROM old_vaults;
-             INSERT INTO auth.vault_slots SELECT * FROM old_slots;",
-        );
-        let status = lab.sync(&phone);
-        assert_done(&status);
-        assert_eq!(status.encryption, Encryption::On);
+        lab.unlock(&phone, &ways.recovery_key)
+            .expect("correct vault opens");
+        assert_done(&lab.sync(&phone));
         lab.assert_encrypted();
+    })
+    .await;
+}
 
-        // The user can still end it, on this phone or by confirming.
-        lab.change_database("DELETE FROM auth.vaults;");
-        let status = lab.accept(&phone);
-        assert_done(&status);
-        assert_eq!(status.encryption, Encryption::Off);
-        lab.assert_plain();
+struct RefuseAccessChange<'a>(&'a Network, bool);
+
+impl Server for RefuseAccessChange<'_> {
+    fn address(&self) -> String {
+        self.0.address()
+    }
+
+    fn load_device(&self, username: String) -> Option<String> {
+        self.0.load_device(username)
+    }
+
+    fn save_device(&self, username: String, token: String) {
+        self.0.save_device(username, token);
+    }
+
+    fn send(&self, request: Request) -> Result<Answer, Unreachable> {
+        if request.method == Method::Patch && request.path == "/api/auth/vault" {
+            if self.1 {
+                let accepted = self.0.send(request)?;
+                assert_eq!(accepted.status, 200);
+                return Err(Unreachable::Failed {
+                    reason: "connection lost after writing".to_owned(),
+                });
+            }
+            return Ok(Answer {
+                status: 409,
+                body: br#"{"error":"The vault changed","code":"VAULT_CONFLICT"}"#.to_vec(),
+            });
+        }
+        self.0.send(request)
+    }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_refused_server_access_change_requires_a_new_key(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        assert_done(&lab.sync(&phone));
+        lab.only_devices(&phone, &create_ways()).expect("only devices");
+        let before = lab.kids();
+        let server = RefuseAccessChange(&lab.network, false);
+        let refused = allow_server(&*phone, &server, &lab.token);
+        assert!(matches!(refused, Err(ClientError::Refused { code, .. }) if code == "SERVER_COPY_MAY_EXIST"));
+        let refused = synchronize(&*phone, &lab.network, &lab.token);
+        assert!(matches!(refused, Err(ClientError::Refused { code, .. }) if code == "SERVER_COPY_MAY_EXIST"));
+        let fixed = lab.replace_key(&phone, &create_ways()).expect("rotated after refusal");
+        assert_done(&fixed);
+        assert_eq!(fixed.encryption, Encryption::OnlyMyDevices);
+        lab.assert_encrypted();
+        assert_ne!(lab.kids(), before);
     })
     .await;
 }
 
 #[sqlx::test(migrations = false)]
 #[ignore = "requires PostgreSQL"]
-async fn an_account_stays_encrypted_when_turning_it_off_is_interrupted(db: DbPool) {
+async fn a_successful_access_change_recovers_from_a_lost_answer(db: DbPool) {
     Lab::run(db, |lab| {
         let phone = full_phone(1);
-        lab.turn_on(&phone, &create_ways()).expect("turned on");
-        // The records are plain by then, and the vault is still there.
-        let mut requests = 1;
-        while lab.kids() != [""] {
-            *lab.network.left.lock().expect("lock") = Some(requests);
-            lab.turn_off(&phone).expect_err("interrupted");
-            *lab.network.left.lock().expect("lock") = None;
-            requests += 1;
-        }
-        let status = lab.sync(&phone);
-        assert_done(&status);
-        assert_eq!(status.encryption, Encryption::On);
+        assert_done(&lab.sync(&phone));
+        lab.only_devices(&phone, &create_ways())
+            .expect("only devices");
+        let before = lab.dump();
+        let network = RefuseAccessChange(&lab.network, true);
+        assert!(allow_server(&*phone, &network, &lab.token).is_err());
+        assert_eq!(lab.sync(&phone).encryption, Encryption::Server);
+        assert_eq!(lab.dump(), before);
+        assert_eq!(lab.sync(&Pocket::new()).encryption, Encryption::Server);
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn setup_interruption_leaves_records_on_the_phone(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        let expected = phone.records();
+        *lab.network.left.lock().expect("lock") = Some(2);
+        let result = synchronize(&*phone, &lab.network, &lab.token);
+        *lab.network.left.lock().expect("lock") = None;
+        assert!(matches!(result, Err(ClientError::Unreachable { .. })));
+        assert!(lab.dump().is_empty());
+        assert_eq!(phone.records(), expected);
+        assert_done(&lab.sync(&phone));
         lab.assert_encrypted();
     })
     .await;
 }
 
-fn phone_keeps_its_key(phone: &Pocket) -> bool {
-    phone.load_key().is_ok_and(|key| key.is_some())
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn an_existing_device_can_repair_the_servers_copy(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        assert_done(&lab.sync(&phone));
+        let before = lab.dump();
+        morpheus_client::repair_server_copy(&*phone, &lab.network, &lab.token)
+            .expect("restored copy");
+        assert_eq!(lab.dump(), before);
+        let other = Pocket::new();
+        assert_eq!(lab.sync(&other).encryption, Encryption::Server);
+        assert_eq!(phone.records(), other.records());
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_device_stops_after_an_explicit_start_over(db: DbPool) {
+    Lab::run(db, |lab| {
+        let phone = full_phone(1);
+        assert_done(&lab.sync(&phone));
+        lab.only_devices(&phone, &create_ways())
+            .expect("only devices");
+        let kid = lab.kids().pop().expect("encrypted records");
+        let body = serde_json::to_vec(&serde_json::json!({ "kid": kid })).expect("request");
+        let response = lab
+            .network
+            .send(Request {
+                method: Method::Post,
+                path: "/api/auth/vault/start-over".to_owned(),
+                token: Some(lab.token.clone()),
+                body,
+            })
+            .expect("request");
+        assert_eq!(
+            response.status, 204,
+            "start over must end the stored history"
+        );
+        assert!(lab.dump().is_empty());
+        assert!(matches!(
+            synchronize(&*phone, &lab.network, &lab.token),
+            Err(ClientError::Untrusted { .. }),
+        ));
+        assert!(phone.load_key().expect("key storage").is_none());
+        assert!(lab.dump().is_empty());
+        assert!(phone.get(Kind::Night, id(1)).is_some());
+    })
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "requires PostgreSQL"]
+async fn a_phone_keeps_edits_made_before_an_access_change(db: DbPool) {
+    Lab::run(db, |lab| {
+        let (one, two) = (full_phone(3), Pocket::new());
+        assert_done(&lab.sync(&one));
+        assert_done(&lab.sync(&two));
+        let addition = night(4, "made before changing access");
+        two.put(id(4), addition.clone());
+        let before = lab.dump();
+        let ways = create_ways();
+        lab.only_devices(&one, &ways).expect("only devices");
+        assert!(
+            !lab.dump()
+                .iter()
+                .any(|row| row.contains("made before changing access"))
+        );
+        assert_eq!(lab.sync(&two).encryption, Encryption::Locked);
+        assert!(one.get(Kind::Night, id(4)).is_none());
+        lab.unlock(&two, &ways.recovery_key).expect("unlocked");
+        assert_done(&lab.sync(&two));
+        assert_done(&lab.sync(&one));
+        assert_eq!(one.get(Kind::Night, id(4)), Some(addition));
+        assert_ne!(before, lab.dump());
+        lab.assert_encrypted();
+    })
+    .await;
 }
 
 /// Three phones do random things with a bad network, while the encryption of their account
@@ -767,20 +654,17 @@ async fn encrypted_phones_always_agree_in_the_end(db: DbPool) {
         };
         // The recovery keys that the user wrote down, the latest last.
         let mut written: Vec<String> = Vec::new();
+        for phone in &phones {
+            assert_eq!(lab.sync(phone).encryption, Encryption::Server);
+        }
         let recover = |phone: &Pocket, written: &[String]| {
             let status = find_status(phone).expect("status");
-            match status.encryption {
-                Encryption::Locked => {
-                    // The answer to the latest change may have been lost.
-                    let _ = written
-                        .iter()
-                        .rev()
-                        .find(|key| lab.unlock(phone, key).is_ok());
-                }
-                Encryption::Doubtful => {
-                    let _ = accept_unencrypted(phone, &lab.network, &lab.token);
-                }
-                _ => {}
+            if status.encryption == Encryption::Locked {
+                // The answer to the latest change may have been lost.
+                let _ = written
+                    .iter()
+                    .rev()
+                    .find(|key| lab.unlock(phone, key).is_ok());
             }
         };
         for step in 0..500 {
@@ -812,12 +696,13 @@ async fn encrypted_phones_always_agree_in_the_end(db: DbPool) {
                     let ways = create_ways();
                     written.push(ways.recovery_key.clone());
                     let _ = match find_status(&**phone).expect("status").encryption {
-                        Encryption::Off => lab.turn_on(phone, &ways),
+                        Encryption::Server => lab.only_devices(phone, &ways),
                         _ => lab.replace_key(phone, &ways),
                     };
                 }
                 12 => {
-                    let _ = lab.turn_off(phone);
+                    // Continue work under whichever key the account currently permits.
+                    let _ = synchronize(&**phone, &lab.network, &lab.token);
                 }
                 13 | 14 => recover(phone, &written),
                 _ => {

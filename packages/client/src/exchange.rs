@@ -1,14 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use morpheus_records::{Body, Content, Kind, OpenError, ReadError};
+use morpheus_records::{Body, Content, Kind, OpenError};
 use rsauth::vault::{OsRandom, VaultError};
 use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
 use uuid::Uuid;
 
-use crate::encryption::{
-    Access, Encryption, Wish, check_access, check_disable, disable, read_vault,
-};
+use crate::encryption::{Access, Encryption, check_access, read_vault};
 use crate::error::ClientError;
 use crate::phone::{Held, Phone, Standing};
 use crate::server::{Connection, Data, Method, Server};
@@ -40,6 +38,8 @@ pub struct Status {
     /// Wait for the user. Nothing else waits for them.
     pub conflicts: Vec<Conflict>,
     pub encryption: Encryption,
+    /// A sync has not finished rewriting records under a new key.
+    pub reencrypting: bool,
     /// Records that this phone lacks, because they are damaged or no key here opens them.
     pub unreadable: u32,
 }
@@ -86,37 +86,20 @@ struct Record {
 /// Sends what changed here and stores what changed elsewhere, until both sides agree on everything
 /// but the conflicts. It can stop anywhere, also in the middle of an upload, and start again.
 ///
-/// It also finishes what turning encryption on or replacing the key left to do. Without the key of
-/// an encrypted account it sends nothing.
-///
-/// The caller must not run it, or any other function that takes a [`Phone`], twice at the same time.
+/// It also finishes re-encrypting records after a key rotation. Without a verified key it sends
+/// nothing. The caller must not run it or any other function using the same phone concurrently.
 #[uniffi::export]
 pub fn synchronize(
     phone: &dyn Phone,
     server: &dyn Server,
     token: &str,
 ) -> Result<Status, ClientError> {
-    synchronize_with(phone, server, token, Wish::Sync)
-}
-
-pub(crate) fn synchronize_with(
-    phone: &dyn Phone,
-    server: &dyn Server,
-    token: &str,
-    wish: Wish,
-) -> Result<Status, ClientError> {
     let connection = Connection { server, token };
     for _ in 0..MOST_ATTEMPTS {
         let mut state = State::load(phone)?;
-        let Some(access) = check_access(phone, connection, &mut state, wish)? else {
+        let Some(access) = check_access(phone, connection, &mut state)? else {
             return Ok(describe(&Snapshot::take(phone)?, &state));
         };
-        if access.ends.is_some() {
-            check_disable(connection)?;
-            // If this stops, plain records of this phone are true.
-            state.settled = None;
-            state.save(phone)?;
-        }
         let mut session = Exchange {
             phone,
             connection,
@@ -125,18 +108,8 @@ pub(crate) fn synchronize_with(
             knows_vault: true,
         };
         match session.run() {
-            // Another device replaced the key, or turned encryption on or off.
             Err(ClientError::Refused { code, .. }) if code.starts_with("ENCRYPTION_") => continue,
             result => result?,
-        }
-        if session.access.ends.is_some() {
-            // Another device may still encrypt something before it notices, so one more turn follows.
-            disable(phone, connection, &session.access, &mut session.state)?;
-            continue;
-        }
-        if session.access.seals_with.is_none() && !session.access.keys.is_empty() {
-            // Encryption ended, and nothing is left that needs the key.
-            phone.save_key(None)?;
         }
         return Ok(describe(&Snapshot::take(phone)?, &session.state));
     }
@@ -179,7 +152,7 @@ pub fn resolve(
     Ok(true)
 }
 
-/// A record of the server after the encryption was taken off.
+/// A record after checking its encrypted content.
 struct Received {
     kind: Kind,
     id: Uuid,
@@ -192,10 +165,7 @@ enum Opened {
     Body(Option<Body>),
     /// Nobody can read it any more.
     Damaged,
-    /// Encrypted by a device that did not know that encryption was turned off. It repairs this.
-    Foreign,
-    /// Plain or with an earlier key, although every record has the current one. Either the server
-    /// made it up, or another device is turning encryption off.
+    /// Sealed with an earlier key after this phone completed the conversion.
     Unproven,
 }
 
@@ -211,19 +181,19 @@ struct Exchange<'a> {
 
 impl Exchange<'_> {
     fn run(&mut self) -> Result<(), ClientError> {
-        if self.agree()? {
-            self.convert()?;
+        let complete = !self.agree()? || self.convert()?;
+        if complete {
+            self.settle()?;
         }
-        self.settle()?;
         self.fetch_recordings()
     }
 
     /// Notes that every record has the current key now.
     fn settle(&mut self) -> Result<(), ClientError> {
-        let kid = self.access.seals_with.as_ref();
-        let kid = kid.map(|keys| keys.kid().to_string());
-        if kid.is_some() && self.state.settled != kid {
-            self.state.settled = kid;
+        let kid = self.access.current().kid().to_string();
+        if self.state.settled.as_deref() != Some(&kid) || self.state.reencrypting {
+            self.state.settled = Some(kid);
+            self.state.reencrypting = false;
             self.state.save(self.phone)?;
         }
         Ok(())
@@ -271,17 +241,15 @@ impl Exchange<'_> {
         }
     }
 
-    /// Encrypts every record again that another key encrypted, or none. Where encryption is off or
-    /// ends, it takes the encryption off instead. Each record can be done by any device, so
-    /// this goes on wherever the last sync stopped.
-    fn convert(&mut self) -> Result<(), ClientError> {
-        let plain = self.access.seals_with.is_none();
+    /// Encrypts records that still use an earlier key. Any unlocked device can resume the work.
+    fn convert(&mut self) -> Result<bool, ClientError> {
+        let mut complete = true;
         let mut after = 0;
         for _ in 0..MOST_PAGES {
-            let path = format!("/api/v1/records/outdated?plain={plain}&after={after}");
+            let path = format!("/api/v1/records/outdated?after={after}");
             let page: Page = self.connection.get(&path)?;
             let Some(last) = page.items.last() else {
-                return Ok(());
+                return Ok(complete);
             };
             if last.revision <= after {
                 return Err(ClientError::NotUnderstood);
@@ -293,6 +261,7 @@ impl Exchange<'_> {
             for record in page.items {
                 let record = self.open(record)?;
                 let Opened::Body(Some(body)) = record.content else {
+                    complete = false;
                     received.push(record);
                     continue;
                 };
@@ -334,13 +303,11 @@ impl Exchange<'_> {
     }
 
     fn send(&self, changes: Vec<Change>) -> Result<SyncResponse, ClientError> {
-        let path = match self.access.ends {
-            Some(_) => "/api/v1/decrypt",
-            None => "/api/v1/sync",
-        };
         let cursor = self.state.cursor.as_deref();
         let request = SyncRequest { cursor, changes };
-        let answer = self.connection.write(Method::Post, path, &request)?;
+        let answer = self
+            .connection
+            .write(Method::Post, "/api/v1/sync", &request)?;
         serde_json::from_slice(&answer).map_err(|_| ClientError::NotUnderstood)
     }
 
@@ -366,45 +333,26 @@ impl Exchange<'_> {
     fn open_body(&mut self, kind: Kind, id: Uuid, body: &RawValue) -> Result<Opened, ClientError> {
         // A newer app wrote something that this one would lose.
         let content = Content::read(kind, body.get()).map_err(|_| ClientError::NotUnderstood)?;
-        let is_late = self.is_settled() && self.state.settled.as_deref() != content.kid();
+        let kid = self.access.current().kid().to_string();
+        if content.kid() != Some(&kid) && self.state.settled.as_deref() == Some(&kid) {
+            self.check_vault()?;
+            return Ok(Opened::Unproven);
+        }
+        // There is no plaintext sync path, including during conversion of earlier keys.
+        if content.kid().is_none() {
+            return Ok(Opened::Unproven);
+        }
         match content.open(kind, id, &self.access.keys) {
-            Ok(body) if is_late && !self.is_known(id, &body)? => {
-                self.check_vault()?;
-                Ok(Opened::Unproven)
-            }
             Ok(body) => Ok(Opened::Body(Some(body))),
             Err(OpenError::Vault(VaultError::OtherKey)) => {
                 self.check_vault()?;
-                Ok(match self.access.seals_with {
-                    Some(_) => Opened::Damaged,
-                    None => Opened::Foreign,
-                })
+                Ok(Opened::Unproven)
             }
-            Err(OpenError::Vault(VaultError::UnknownAlgorithm(_)))
-            | Err(OpenError::Read(ReadError::Json(_) | ReadError::Invalid(_))) => {
+            Err(OpenError::Vault(VaultError::UnknownAlgorithm(_))) | Err(OpenError::Read(_)) => {
                 Err(ClientError::NotUnderstood)
             }
             Err(OpenError::Vault(_)) => Ok(Opened::Damaged),
         }
-    }
-
-    /// Whether every record had the current key before.
-    fn is_settled(&self) -> bool {
-        let keys = self.access.seals_with.as_ref();
-        keys.is_some_and(|keys| self.state.settled == Some(keys.kid().to_string()))
-    }
-
-    /// Whether the body says nothing that this phone does not know already.
-    fn is_known(&self, id: Uuid, body: &Body) -> Result<bool, ClientError> {
-        if let Body::Recording(recording) = body {
-            return Ok(self.phone.read_recording(id)?.as_ref() == Some(recording));
-        }
-        let key = (body.kind(), id);
-        let theirs = digest(body)?;
-        let is_waiting = |refused: &Refused| refused.body.as_ref() == Some(body);
-        Ok(self.state.server_digest(key) == Some(&theirs)
-            || self.state.conflicts.get(&key).is_some_and(is_waiting)
-            || Snapshot::take(self.phone)?.digest(key) == Some(theirs))
     }
 
     /// A record with an unknown key can mean that another device replaced the key a moment ago.
@@ -414,10 +362,7 @@ impl Exchange<'_> {
         }
         self.knows_vault = false;
         let current = read_vault(self.connection)?.map(|header| header.kid);
-        let known = match self.access.ends.is_some() || self.access.seals_with.is_some() {
-            true => self.access.keys.first().map(|keys| keys.kid().to_string()),
-            false => None,
-        };
+        let known = Some(self.access.current().kid().to_string());
         if current == known {
             return Ok(());
         }
@@ -447,7 +392,7 @@ impl Exchange<'_> {
             match content {
                 Opened::Body(body) => repairs |= receiver.receive(key, revision, body)?,
                 Opened::Damaged => repairs |= receiver.replace_damaged(key, revision),
-                Opened::Foreign | Opened::Unproven => {
+                Opened::Unproven => {
                     receiver.state.unreadable.insert(key);
                 }
             }
@@ -467,7 +412,7 @@ impl Exchange<'_> {
                 Opened::Body(body) => {
                     self.phone.replace(Kind::Recording, id, None, body)?;
                 }
-                Opened::Damaged | Opened::Foreign | Opened::Unproven => {
+                Opened::Damaged | Opened::Unproven => {
                     self.state.unreadable.insert((Kind::Recording, id));
                     self.state.save(self.phone)?;
                 }
@@ -484,10 +429,7 @@ struct Page {
 
 /// The JSON of a record as the server may have it.
 fn write(access: &Access, id: Uuid, body: Body) -> Result<Box<RawValue>, ClientError> {
-    let content = match &access.seals_with {
-        Some(keys) => Content::seal(&body, id, keys, &mut OsRandom)?,
-        None => Content::Plain(body),
-    };
+    let content = Content::seal(&body, id, access.current(), &mut OsRandom)?;
     to_raw_value(&content).map_err(|_| ClientError::NotUnderstood)
 }
 
@@ -510,6 +452,7 @@ fn describe(snapshot: &Snapshot, state: &State) -> Status {
             })
             .collect(),
         encryption: state.encryption,
+        reencrypting: state.reencrypting,
         unreadable: state.unreadable.len() as u32,
     }
 }

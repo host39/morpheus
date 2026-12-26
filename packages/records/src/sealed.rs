@@ -1,21 +1,19 @@
-use rsauth::vault::{Envelope, Keys, Random, VaultError};
+use rsauth::vault::{Envelope, Keys, Random, RetiredKey, VaultError};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
     limits::require,
-    record::{Body, Kind, ReadError},
+    record::{Body, Kind, ReadError, Record},
 };
 
 /// Part of every encryption, so that nothing else ever opens as a record.
 const LABEL: &str = "morpheus/record/v1";
 
-/// What a record holds on its way to the server and there: its body, or the encrypted body of an
-/// account with end-to-end encryption.
+/// The envelope that a record holds on the wire and in storage.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Content {
-    Plain(Body),
     Sealed(Envelope),
 }
 
@@ -33,8 +31,15 @@ pub enum OpenError {
 impl Content {
     /// Reads what another device wrote. No body has the fields of an envelope.
     pub fn read(kind: Kind, json: &str) -> Result<Self, ReadError> {
-        let Ok(envelope) = serde_json::from_str::<Envelope>(json) else {
-            return Body::read(kind, json).map(Self::Plain);
+        let envelope = match serde_json::from_str::<Envelope>(json) {
+            Ok(envelope) => envelope,
+            Err(error) if error.is_data() => {
+                if Body::read(kind, json).is_ok() {
+                    return Err(ReadError::Unsealed);
+                }
+                return Err(error.into());
+            }
+            Err(error) => return Err(error.into()),
         };
         let is_encoded = |text: &str| {
             !text.is_empty()
@@ -58,10 +63,16 @@ impl Content {
             .map(Self::Sealed)
     }
 
-    /// Id of the key that encrypted it, or `None` for a plain body.
+    /// Size of the sealed record before JSON framing.
+    pub fn encoded_len(&self) -> usize {
+        match self {
+            Self::Sealed(envelope) => envelope.kid.len().saturating_add(envelope.sealed.len()),
+        }
+    }
+
+    /// Id of the key that encrypted the record.
     pub fn kid(&self) -> Option<&str> {
         match self {
-            Self::Plain(_) => None,
             Self::Sealed(envelope) => Some(&envelope.kid),
         }
     }
@@ -69,7 +80,6 @@ impl Content {
     /// The body of the record with this kind and id, by whichever of `keys` encrypted it.
     pub fn open(self, kind: Kind, id: Uuid, keys: &[Keys]) -> Result<Body, OpenError> {
         let envelope = match self {
-            Self::Plain(body) => return Ok(body),
             Self::Sealed(envelope) => envelope,
         };
         let key = keys
@@ -79,4 +89,31 @@ impl Content {
         let json = key.open_json(LABEL, kind.as_str(), &id.to_string(), &envelope)?;
         Ok(Body::read(kind, &json)?)
     }
+}
+
+impl Record {
+    /// Opens a live record, or returns no body for a deletion.
+    pub fn open(&self, keys: &[Keys]) -> Result<Option<Body>, OpenError> {
+        self.body
+            .clone()
+            .map(|body| body.open(self.kind, self.id, keys))
+            .transpose()
+    }
+}
+
+/// The current account key and its predecessors, in the order in which they can be opened.
+pub fn keys_with_retired(current: Keys, retired: &[RetiredKey]) -> Vec<Keys> {
+    let mut keys = vec![current];
+    for _ in 0..retired.len() {
+        let next = keys.last().and_then(|current| {
+            retired
+                .iter()
+                .find_map(|key| current.open_retired(key).ok())
+        });
+        let Some(next) = next else {
+            break;
+        };
+        keys.push(next);
+    }
+    keys
 }

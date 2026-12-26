@@ -40,6 +40,7 @@ class HttpServer(private val address: String, private val devices: DeviceStore) 
                 Method.GET -> "GET"
                 Method.POST -> "POST"
                 Method.PATCH -> "PATCH"
+                Method.PUT -> "PUT"
             }
         connectTimeout = CONNECT_TIMEOUT_MS
         readTimeout = READ_TIMEOUT_MS

@@ -60,6 +60,19 @@ class DeviceStore(context: Context) {
         saved.edit(commit = true) { putString("$server $username", token) }
 }
 
+/** Verified vault metadata per server and typed username, separate from account sign-out. */
+class VaultMemoryStore(context: Context, name: String = "vault-memory") {
+    private val saved = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+
+    fun read(place: String): String? = saved.getString(place, null)
+
+    fun write(place: String, memory: String) {
+        check(saved.edit().putString(place, memory).commit()) {
+            "The vault memory could not be stored"
+        }
+    }
+}
+
 /** Notes of the sync rules between two syncs, written completely or not at all. */
 class SyncStateFile(context: Context, name: String) {
     private val file = AtomicFile(context.filesDir.resolve(name))

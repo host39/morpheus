@@ -98,7 +98,7 @@ mod tests {
         assert_eq!(missing.body["code"], "NOT_FOUND");
         assert_eq!(missing.headers[CACHE_CONTROL], "no-store");
         assert_eq!(visit("/health").await.status, StatusCode::OK);
-        let guarded = visit("/api/v1/account").await;
+        let guarded = visit("/api/v1/records").await;
         assert_eq!(guarded.status, StatusCode::UNAUTHORIZED);
     }
 }

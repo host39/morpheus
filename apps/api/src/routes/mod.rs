@@ -4,7 +4,8 @@
 pub mod docs;
 pub mod health;
 pub mod records;
-pub mod reports;
+#[cfg(test)]
+mod report_tests;
 pub mod web;
 
 use axum::extract::DefaultBodyLimit;
@@ -27,8 +28,7 @@ use crate::mcp;
     ),
     tags(
         (name = "health", description = "Liveness and readiness checks"),
-        (name = "records", description = "Nights, recordings, alarms, rings and settings (docs/sync.md)"),
-        (name = "reports", description = "Estimates and trends for the web app")
+        (name = "records", description = "Nights, recordings, alarms, rings and settings (docs/sync.md)")
     ),
     components(schemas(ErrorResponse))
 )]
@@ -52,10 +52,7 @@ pub fn router(auth: &RsAuth, state: &AppState) -> OpenApiRouter<AppState> {
         .layer(from_fn(receive_body))
         .layer(auth.guard().stream())
         .layer(DefaultBodyLimit::max(records::BODY_LIMIT));
-    let guarded = records::router()
-        .merge(reports::router())
-        .layer(auth.guard())
-        .merge(transfers);
+    let guarded = records::router().layer(auth.guard()).merge(transfers);
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(health::router())
         .nest("/api", auth.router().merge(guarded))

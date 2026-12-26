@@ -230,7 +230,7 @@ async fn only_a_live_token_of_the_account_gets_in(db: DbPool) {
 
     let (assistant, id) = phone.create_access_token().await;
     assert_eq!(
-        assistant.get("/api/v1/account").await.status,
+        assistant.get("/api/v1/records").await.status,
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(
@@ -284,9 +284,11 @@ async fn another_account_sees_nothing(db: DbPool) {
 #[sqlx::test(migrations = false)]
 #[ignore = "needs PostgreSQL (DATABASE_URL)"]
 async fn an_assistant_cannot_read_an_encrypted_account(db: DbPool) {
-    let phone = sign_up(&db).await;
-    let (assistant, _) = phone.create_access_token().await;
+    migrate::prepare(&db, true).await.expect("migrated");
+    let phone = Device::sign_up(&app_on(db).await, "ada").await;
     phone.encrypt().await;
+    assert!(phone.sync(None, &everything()).await.status.is_success());
+    let (assistant, _) = phone.create_access_token().await;
     let days = json!({ "from": "2025-12-22", "to": "2025-12-23" });
     for (tool, arguments) in [
         ("list_nights", days.clone()),
@@ -297,8 +299,63 @@ async fn an_assistant_cannot_read_an_encrypted_account(db: DbPool) {
         let refused = call(&assistant, tool, arguments).await;
         assert_eq!(refused["isError"], json!(true), "{tool}");
         assert!(
-            refused.to_string().contains("encrypted end to end"),
+            refused
+                .to_string()
+                .contains("only be opened on your devices"),
             "{refused}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = false)]
+#[ignore = "needs PostgreSQL (DATABASE_URL)"]
+async fn a_full_range_of_recordings_fits_one_server_job(db: DbPool) {
+    use std::time::Instant;
+
+    use uuid::Uuid;
+
+    use crate::helpers::fixtures::{change, night, recording};
+
+    migrate::prepare(&db, true).await.expect("migrated");
+    let phone = Device::sign_up(&app_on(db).await, "benchmark").await;
+    let readings = recording();
+    for start in (0..200).step_by(20) {
+        let changes: Vec<_> = (start..start + 20)
+            .flat_map(|day| {
+                let id = Uuid::from_u128(day as u128 + 1).to_string();
+                let mut night = night();
+                for field in ["startedAtMs", "endedAtMs"] {
+                    night[field] = json!(night[field].as_i64().expect("time") - day * 86_400_000);
+                }
+                [
+                    change("night", &id, None, night),
+                    change("recording", &id, None, readings.clone()),
+                ]
+            })
+            .collect();
+        let response = phone.sync(None, &changes).await;
+        assert!(response.status.is_success(), "{}", response.status);
+    }
+    let (assistant, _) = phone.create_access_token().await;
+    let started = Instant::now();
+    let answer = ask(
+        &assistant,
+        "summarize_days",
+        json!({
+            "from": "2025-06-06",
+            "to": "2025-12-22",
+        }),
+    )
+    .await;
+    assert_eq!(answer["average"]["nights"], 200);
+    #[expect(
+        clippy::print_stderr,
+        reason = "report benchmark timing with --nocapture"
+    )]
+    {
+        eprintln!(
+            "200 recorded nights, hosted report: {:?}",
+            started.elapsed()
         );
     }
 }

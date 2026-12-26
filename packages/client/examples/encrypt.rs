@@ -1,10 +1,10 @@
 //! Changes the encryption of an account as the settings of the app do, for the tests of the web
 //! viewer and for a look at it during development:
 //!
-//! `cargo run -p morpheus-client --example encrypt -- on localhost:3000 demo PASSWORD PASSPHRASE`
+//! `cargo run -p morpheus-client --example encrypt -- devices localhost:3000 demo PASSWORD PASSPHRASE`
 //!
-//! The first argument is `on`, `replace` for another key, or `off`. The password and the passphrase
-//! both unlock. Prints the recovery key of a new key.
+//! The first argument is `devices`, `replace`, or `server`. The password and the passphrase both
+//! unlock. Prints the recovery key after a rotation.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -14,8 +14,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use morpheus_client::{
     Answer, Held, Method, NewWays, Phone, PhoneError, Request, Secret, Server, Standing,
-    Unreachable, create_recovery_key, replace_key, sign_in, sign_out, turn_off_encryption,
-    turn_on_encryption, unlock,
+    Unreachable, allow_server, create_recovery_key, only_my_devices, replace_key, sign_in,
+    sign_out, synchronize, unlock,
 };
 use morpheus_records::{Body, Kind, VersionedRecording};
 use uuid::Uuid;
@@ -23,9 +23,11 @@ use uuid::Uuid;
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [action, address, username, password, passphrase] = arguments.as_slice() else {
-        return Err("Arguments: on|replace|off ADDRESS USERNAME PASSWORD PASSPHRASE".into());
+        return Err(
+            "Arguments: devices|replace|server ADDRESS USERNAME PASSWORD PASSPHRASE".into(),
+        );
     };
-    let phone = EmptyPhone::default();
+    let phone = EmptyPhone(username.clone(), Mutex::default());
     let server = LocalServer {
         address: address.clone(),
     };
@@ -35,20 +37,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         with_password: true,
     };
     let token = sign_in(&server, username, password)?.token;
-    if action != "on" {
+    if action == "devices" {
+        synchronize(&phone, &server, &token)?;
+    } else {
         let secret = Secret::Passphrase {
             passphrase: passphrase.clone(),
         };
         unlock(&phone, &server, &token, &secret)?;
     }
     match action.as_str() {
-        "on" => turn_on_encryption(&phone, &server, &token, username, password, &ways)?,
+        "devices" => only_my_devices(&phone, &server, &token, username, password, &ways)?,
         "replace" => replace_key(&phone, &server, &token, username, password, &ways)?,
-        "off" => turn_off_encryption(&phone, &server, &token)?,
-        _ => return Err("The first argument is on, replace or off.".into()),
+        "server" => allow_server(&phone, &server, &token)?,
+        _ => return Err("The first argument is devices, replace or server.".into()),
     };
     sign_out(&server, token)?;
-    if action != "off" {
+    if action != "server" {
         writeln!(stdout(), "{}", ways.recovery_key)?;
     }
     Ok(())
@@ -85,6 +89,7 @@ impl LocalServer {
             Method::Get => "GET",
             Method::Post => "POST",
             Method::Patch => "PATCH",
+            Method::Put => "PUT",
         };
         let mut head = format!(
             "{method} {} HTTP/1.0\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
@@ -119,22 +124,36 @@ impl LocalServer {
 
 /// A new phone, which keeps everything in memory.
 #[derive(Default)]
-struct EmptyPhone(Mutex<Storage>);
+struct EmptyPhone(String, Mutex<Storage>);
 
 #[derive(Default)]
 struct Storage {
     records: BTreeMap<(Kind, Uuid), Body>,
     state: Option<String>,
     key: Option<String>,
+    vault_memory: BTreeMap<String, String>,
 }
 
 impl EmptyPhone {
     fn lock(&self) -> MutexGuard<'_, Storage> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.1.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 impl Phone for EmptyPhone {
+    fn vault_username(&self) -> String {
+        self.0.clone()
+    }
+
+    fn load_vault_memory(&self, place: String) -> Result<Option<String>, PhoneError> {
+        Ok(self.lock().vault_memory.get(&place).cloned())
+    }
+
+    fn save_vault_memory(&self, place: String, memory: String) -> Result<(), PhoneError> {
+        self.lock().vault_memory.insert(place, memory);
+        Ok(())
+    }
+
     fn load_state(&self) -> Result<Option<String>, PhoneError> {
         Ok(self.lock().state.clone())
     }

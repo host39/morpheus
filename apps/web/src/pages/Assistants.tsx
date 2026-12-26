@@ -1,11 +1,11 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState, useSyncExternalStore } from "react";
 import {
   type AccessToken,
   createAccessToken,
   listAccessTokens,
   revokeAccessToken,
 } from "#web/api/auth.ts";
-import { getVault } from "#web/api/vault.ts";
+import { getVault, subscribeVault } from "#web/api/vault.ts";
 import { formatDate, formatMoment } from "#web/format.ts";
 import { Problem } from "#web/parts/Problem.tsx";
 
@@ -17,6 +17,8 @@ const LIFETIMES = [
 
 /** Access tokens for assistants that ask this server about the nights. */
 export function Assistants() {
+  const { access } = useSyncExternalStore(subscribeVault, getVault);
+  const hosted = access === "server";
   const [tokens, setTokens] = useState<AccessToken[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
@@ -44,10 +46,9 @@ export function Assistants() {
     <section>
       <h3>Assistants</h3>
       <p className="hint">
-        An assistant with an access token can read your nights, trends and alarms, but not your
-        private notes. It cannot change anything.
-        {getVault().lock === "open" &&
-          " While your account is encrypted, the server has nothing that it could tell an assistant."}
+        {hosted
+          ? "An assistant with an access token can read your nights, trends and alarms. Your private notes stay private."
+          : "Hosted assistants are available when the server can open your data."}
       </p>
       <ul className="devices">
         {tokens.map((token) => (
@@ -68,20 +69,21 @@ export function Assistants() {
           </li>
         ))}
       </ul>
-      {created && <CreatedToken token={created} />}
-      {adding ? (
-        <TokenForm onCreate={finish} onCancel={() => setAdding(false)} />
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setCreated(null);
-            setAdding(true);
-          }}
-        >
-          Connect An Assistant
-        </button>
-      )}
+      {hosted && created && <CreatedToken token={created} />}
+      {hosted &&
+        (adding ? (
+          <TokenForm onCreate={finish} onCancel={() => setAdding(false)} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setCreated(null);
+              setAdding(true);
+            }}
+          >
+            Connect An Assistant
+          </button>
+        ))}
       {problem && <Problem error={problem} />}
     </section>
   );

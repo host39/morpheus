@@ -88,7 +88,7 @@ fun SettingsScreen(
         val encryption = state.status?.encryption
         if (current?.token != null && encryption != null) {
             Panel(onClick = { encrypting = true }) {
-                Fact("End-To-End Encryption", encryption.label)
+                Fact("Who Can Open My Data", encryption.label)
             }
         }
         Hint("Nights and alarms keep working without the server. Changes upload when it is back.")
@@ -209,7 +209,6 @@ fun SyncNotice(model: MorpheusViewModel, onOpen: () -> Unit) {
         when {
             conflicts > 0 -> "Changed In Two Places"
             account?.token != null && encryption == Encryption.LOCKED -> "Unlock To Sync"
-            account?.token != null && encryption == Encryption.DOUBTFUL -> "Encryption Seems Off"
             arrived > 0 -> "Alarms Restored, Still Off"
             account != null && account?.token == null && state.problem != null ->
                 "Sign In Again To Sync"

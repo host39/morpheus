@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/api", "packages/*"]
+members = ["apps/api", "apps/copilot", "packages/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,7 +22,12 @@ morpheus-records = { path = "packages/records" }
 morpheus-viewer = { path = "packages/viewer" }
 
 # Sign-in and sessions, pinned to a commit until its first release.
-rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "464cad149e5474587b33d5fb9c17f8f2bb41eddb", default-features = false }
+rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "869c17af48f82d5482ba1bfd1139449cb515ccf0", default-features = false }
+
+copilot-plugin = { git = "https://github.com/host39/copilot", rev = "476c9d5211aa70d998841d917f148b340cb53f2f" }
+getrandom-legacy = { package = "getrandom", version = "0.2.17", default-features = false }
+http = "1.4.0"
+zeroize = "1.9.2"
 
 async-trait = "0.1.89"
 axum = "0.8.9"
@@ -82,3 +87,17 @@ opt-level = 3
 
 [profile.release]
 strip = true
+
+
+[profile.plugin]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[profile.plugin.package.argon2]
+opt-level = 3
+
+[profile.plugin.package.blake2]
+opt-level = 3

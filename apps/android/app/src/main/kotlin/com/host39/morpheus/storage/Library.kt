@@ -14,6 +14,7 @@ import com.host39.morpheus.sync.Account
 import com.host39.morpheus.sync.AccountStore
 import com.host39.morpheus.sync.KeyStorage
 import com.host39.morpheus.sync.SyncStateFile
+import com.host39.morpheus.sync.VaultMemoryStore
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,7 @@ class Library(context: Context, val id: String, scheduler: AlarmScheduler) {
     }
     val account: AccountStore by lazy { AccountStore(context, "$id-account") }
     val encryptionKey: KeyStorage by lazy { KeyStorage(context, "$id-key") }
+    val vaultMemory: VaultMemoryStore by lazy { VaultMemoryStore(context) }
     val syncState: SyncStateFile by lazy { SyncStateFile(context, "$id-sync.json") }
 }
 
