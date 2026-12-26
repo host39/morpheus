@@ -5,7 +5,7 @@ Morpheus turns a recording into stages, totals and a score. The rules in [`packa
 - Analysis version 3
 - Movement version 2
 - Sound version 1
-- Score version 1
+- Score version 2
 
 Everything here is an estimate for wellness and not a medical result. No constant has been checked against a sleep lab yet. The [replay tool](#comparing-with-a-reference) exists to do that.
 
@@ -82,7 +82,7 @@ Listening is off until the user turns it on. The microphone is then read in wind
 4. **Events** join windows of the same kind. Snoring may pause for 10 seconds, the others for 5. Snoring needs 3 windows and talking 2.
 5. **Snoring time** is the length of the snoring events with the breaths in between, and its share divides by the time the microphone ran.
 
-Time in which the phone itself plays a lullaby or an alarm, or in which another app has the microphone, is unknown. A partner, a pet or a television sounds the same as the user. Sounds have no influence on the stages or the score.
+Time in which the phone itself plays a lullaby or an alarm, or in which another app has the microphone, is unknown. A partner, a pet or a television sounds the same as the user. Sounds do not change the stages. Only estimated snoring can affect the [score](#score).
 
 The model was tried on a few recordings and not on a night:
 
@@ -127,8 +127,13 @@ The midpoint is halfway in elapsed time from first falling asleep to final wakin
 | Regularity | 20 | 90 | 40 |
 | Awakenings | 15 | 2 or fewer | 10 or more |
 | Deep sleep (estimated) | 10 | 15% | 0% |
+| Snoring during monitored sleep (estimated) | 5 | 0% | 100% |
 
-Points between the two are linear, and the score is the weighted average. A part without usable data is left out and shown as such. Naps, nights without sleep and nights with readings for less than 70% of the time get no score.
+Points between the two are linear. Round each part to the nearest point, multiply by its weight, divide the sum by the sum of the included weights and round again. The weights are relative. A part without usable data is left out and shown as such. Naps, nights without sleep and nights with readings for less than 70% of the time get no score.
+
+Version 2 adds an optional snoring estimate. The microphone must have readings for at least 70% of the time asleep after corrections. Count only the portions of [snoring events](#sounds) in those monitored sleep intervals and divide their duration by the monitored sleep time. The Sounds panel still covers the whole recording, including time awake.
+
+For example, 15 minutes of detected snoring in 5 hours of monitored sleep is 5%, worth 95 points for this part. No detected events with enough coverage earns 100 points. Without enough coverage the other parts keep their version 1 result. The weight is small because the microphone cannot tell who made the sound. These endpoints describe a scoring rule and have no medical significance.
 
 ## Comparing With a Reference
 

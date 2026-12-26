@@ -324,6 +324,13 @@ private fun describePart(part: ScorePart, report: NightReport): Triple<String, S
                 formatShare(value),
                 "Target ${formatShare(part.target)}" + formatDifference(difference, ::formatShare),
             )
+        ScorePartKind.SNORING ->
+            Triple(
+                "Snoring, Estimated",
+                if (value != null && value > 0 && value < 1) "<1%" else formatShare(value),
+                if (value == null) "Too little microphone coverage."
+                else "Target ${formatShare(part.target)} of monitored sleep",
+            )
     }
 }
 

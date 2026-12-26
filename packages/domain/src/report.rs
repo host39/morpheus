@@ -53,7 +53,7 @@ pub fn report_night(
     let heart_rates = read(|epoch| epoch.heart_rate);
     let wrist = read(|epoch| Some(epoch.wrist?.mean));
     NightReport {
-        score: score_night(&analysis, &regularity, goal_seconds, nap),
+        score: score_night(&analysis, &regularity, &sounds, goal_seconds, nap),
         lux: read(|epoch| epoch.lux),
         noise: align(&sounds.levels, &analysis),
         heart: summarize_heart(&analysis, &heart_rates),

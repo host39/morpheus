@@ -1,8 +1,9 @@
 mod support;
 
 use morpheus_domain::{
-    Correction, NightAnalysis, Regularity, ScorePartKind, ScoreStatus, SleepPeriod, analyze_night,
-    calculate_regularity, night_day, score_night,
+    Correction, HeardSound, NightAnalysis, NoiseLevel, Recording, Regularity, Score, ScorePart,
+    ScorePartKind, ScoreStatus, SleepPeriod, SoundKind, SoundReport, analyze_night,
+    calculate_regularity, night_day, report_night, score_night,
 };
 use support::{TURNING, analyze, build_night, build_normal_night};
 
@@ -18,6 +19,13 @@ const NO_HISTORY: Regularity = Regularity {
     midpoint_shift_seconds: None,
 };
 
+const NO_SOUND: SoundReport = SoundReport {
+    levels: Vec::new(),
+    events: Vec::new(),
+    listened_seconds: 0,
+    snoring_seconds: 0,
+};
+
 fn period(started_at_ms: i64, analysis: &NightAnalysis) -> SleepPeriod {
     SleepPeriod {
         started_at_ms,
@@ -28,7 +36,7 @@ fn period(started_at_ms: i64, analysis: &NightAnalysis) -> SleepPeriod {
 }
 
 fn points(analysis: &NightAnalysis, regularity: &Regularity) -> Vec<Option<u8>> {
-    score_night(analysis, regularity, GOAL, false)
+    score_night(analysis, regularity, &NO_SOUND, GOAL, false)
         .parts
         .iter()
         .map(|part| part.points)
@@ -39,11 +47,11 @@ fn points(analysis: &NightAnalysis, regularity: &Regularity) -> Vec<Option<u8>> 
 fn scores_a_normal_night_without_history() {
     let analysis = analyze(&build_normal_night());
 
-    let score = score_night(&analysis, &NO_HISTORY, GOAL, false);
+    let score = score_night(&analysis, &NO_HISTORY, &NO_SOUND, GOAL, false);
 
     assert_eq!(
         points(&analysis, &NO_HISTORY),
-        [Some(82), Some(98), Some(100), None, Some(100)]
+        [Some(82), Some(98), Some(100), None, Some(100), None]
     );
     assert_eq!(score.status, ScoreStatus::Scored);
     assert_eq!(score.total, Some(92));
@@ -53,11 +61,11 @@ fn scores_a_normal_night_without_history() {
 fn scores_a_short_night_lower() {
     let analysis = analyze(&build_night(&[(300, Some((6, TURNING)))]));
 
-    let score = score_night(&analysis, &NO_HISTORY, GOAL, false);
+    let score = score_night(&analysis, &NO_HISTORY, &NO_SOUND, GOAL, false);
 
     assert_eq!(
         points(&analysis, &NO_HISTORY),
-        [Some(38), Some(100), Some(100), None, Some(0)]
+        [Some(38), Some(100), Some(100), None, Some(0), None]
     );
     assert_eq!(score.total, Some(60));
 }
@@ -66,12 +74,12 @@ fn scores_a_short_night_lower() {
 fn withholds_the_score_when_it_would_mislead() {
     let gaps = analyze(&build_night(&[(200, Some((6, TURNING))), (100, None)]));
     assert_eq!(
-        score_night(&gaps, &NO_HISTORY, GOAL, false).status,
+        score_night(&gaps, &NO_HISTORY, &NO_SOUND, GOAL, false).status,
         ScoreStatus::TooManyGaps
     );
 
     let nap = analyze(&build_night(&[(40, Some((6, TURNING)))]));
-    let score = score_night(&nap, &NO_HISTORY, GOAL, true);
+    let score = score_night(&nap, &NO_HISTORY, &NO_SOUND, GOAL, true);
     assert_eq!((score.status, score.total), (ScoreStatus::Nap, None));
     assert_eq!(nap.statistics.asleep_seconds, 40 * 60);
 }
@@ -92,7 +100,7 @@ fn reports_a_perfect_schedule_after_five_nights() {
     let regular = calculate_regularity(&nights(5), first_day + 4);
     assert_eq!(regular.index, Some(100.0));
     assert_eq!(regular.midpoint_shift_seconds, Some(0));
-    let score = score_night(&analysis, &regular, GOAL, false);
+    let score = score_night(&analysis, &regular, &NO_SOUND, GOAL, false);
     assert_eq!(score.total, Some(93));
 }
 
@@ -154,7 +162,7 @@ fn assigns_a_night_to_the_evening_before() {
 #[test]
 fn lists_every_part_with_its_target() {
     let analysis = analyze_night(&build_normal_night(), &Correction::default());
-    let score = score_night(&analysis, &NO_HISTORY, GOAL, false);
+    let score = score_night(&analysis, &NO_HISTORY, &NO_SOUND, GOAL, false);
 
     let regularity = score
         .parts
@@ -162,5 +170,99 @@ fn lists_every_part_with_its_target() {
         .find(|part| part.kind == ScorePartKind::Regularity)
         .expect("part is listed without data");
     assert_eq!(regularity.points, None);
-    assert_eq!(score.parts.iter().map(|part| part.weight).sum::<u8>(), 100);
+    assert_eq!(score.parts.iter().map(|part| part.weight).sum::<u8>(), 105);
+}
+
+fn recorded_sleep(heard_epochs: usize) -> Recording {
+    let mut recording = build_night(&[(300, Some((6, TURNING)))]);
+    for epoch in recording.epochs.iter_mut().take(heard_epochs) {
+        epoch.noise = Some(NoiseLevel {
+            mean: -61.0,
+            peak: -50.0,
+        });
+    }
+    recording
+}
+
+fn snoring(score: &Score) -> ScorePart {
+    *score
+        .parts
+        .iter()
+        .find(|part| part.kind == ScorePartKind::Snoring)
+        .expect("snoring part")
+}
+
+#[test]
+fn distinguishes_too_little_listening_from_quiet_sleep() {
+    // Five hours of sleep contain 600 epochs. The first 420 cover exactly 70%.
+    let score = |epochs| {
+        report_night(
+            &recorded_sleep(epochs),
+            &Correction::default(),
+            false,
+            &[],
+            0,
+            GOAL,
+        )
+        .score
+    };
+    for epochs in [0, 419] {
+        let missing = score(epochs);
+        assert_eq!(snoring(&missing).value, None);
+        assert_eq!(snoring(&missing).points, None);
+        assert_eq!(missing.total, Some(60));
+    }
+    let quiet = score(420);
+    assert_eq!(quiet.version, 2);
+    assert_eq!(
+        snoring(&quiet),
+        ScorePart {
+            kind: ScorePartKind::Snoring,
+            weight: 5,
+            value: Some(0.0),
+            target: 0.0,
+            points: Some(100),
+        }
+    );
+    assert_eq!(quiet.total, Some(63));
+}
+
+#[test]
+fn scores_grouped_snoring_only_during_monitored_corrected_sleep() {
+    let mut recording = recorded_sleep(600);
+    // One event in the first two hours. Leave out the first hour of microphone readings.
+    recording.sounds = (0..2 * HOUR_MS)
+        .step_by(5_000)
+        .map(|at_ms| HeardSound {
+            at_ms,
+            kind: SoundKind::Snoring,
+            confidence: 83,
+        })
+        .collect();
+    recording.sounds.push(HeardSound {
+        at_ms: 3 * HOUR_MS,
+        kind: SoundKind::Coughing,
+        confidence: 89,
+    });
+    recording.sounds.push(HeardSound {
+        at_ms: 4 * HOUR_MS,
+        kind: SoundKind::Snoring,
+        confidence: 90,
+    });
+    for epoch in &mut recording.epochs[..120] {
+        epoch.noise = None;
+    }
+    let before = report_night(&recording, &Correction::default(), false, &[], 0, GOAL);
+    // Just under one hour of snoring in the four hours of sleep with readings.
+    assert_eq!(snoring(&before.score).points, Some(75));
+    assert_eq!(before.score.total, Some(61));
+    let correction = Correction {
+        into_bed_ms: Some(HOUR_MS),
+        fell_asleep_ms: Some(2 * HOUR_MS),
+        ..Correction::default()
+    };
+    let after = report_night(&recording, &correction, false, &[], 0, GOAL);
+    assert_eq!(after.sounds, before.sounds);
+    assert_eq!(snoring(&after.score).value, Some(0.0));
+    assert_eq!(snoring(&after.score).points, Some(100));
 }
