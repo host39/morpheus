@@ -34,5 +34,6 @@ A [watch](watch.md#alarms) can vibrate too, snooze and dismiss. The phone keeps 
 ## Limits
 
 - After a force-stop in the Android settings nothing rings until the app is opened again.
+- On Android 12 and 12L, without Exact Alarm Access an alarm can be delayed or missed while Morpheus is closed. The bedtime check opens the Android setting that restores exact alarms.
 - The user can turn the volume down, mute alarms with Do Not Disturb or take permissions away. The bedtime check shows these before the night.
 - The user can always switch the phone off. The app does not try to prevent it.

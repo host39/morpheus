@@ -30,14 +30,18 @@ fun runBedtimeChecks(context: Context): List<BedtimeCheck> {
     )
 }
 
-private fun checkExactAlarms(context: Context): BedtimeCheck? {
-    // Only Android 12 has this switch for alarm clock apps.
-    if (Build.VERSION.SDK_INT !in Build.VERSION_CODES.S..Build.VERSION_CODES.S_V2) return null
-    val passed = canScheduleExactly(context)
+internal fun checkExactAlarms(
+    context: Context,
+    sdk: Int = Build.VERSION.SDK_INT,
+    hasExactAccess: () -> Boolean = { canScheduleExactly(context) },
+): BedtimeCheck? {
+    // Only Android 12 and 12L have this switch for Morpheus.
+    if (sdk !in Build.VERSION_CODES.S..Build.VERSION_CODES.S_V2) return null
+    val passed = hasExactAccess()
     return BedtimeCheck(
         "Exact Alarm Access",
         passed,
-        if (passed) "Allowed" else "Alarms may ring many minutes late.",
+        if (passed) "Allowed" else "Alarms may ring late or be missed while Morpheus is closed.",
         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, context.packageAddress()),
     )
 }
