@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,7 +52,9 @@ import com.host39.morpheus.domain.NightSource
 import com.host39.morpheus.domain.Stage
 import com.host39.morpheus.night.Graph
 import com.host39.morpheus.report.EPOCH_MS
+import com.host39.morpheus.report.NightMarker
 import com.host39.morpheus.report.NightReport
+import com.host39.morpheus.report.findNightMarkers
 import java.time.Duration
 import java.time.temporal.ChronoUnit
 import kotlin.math.max
@@ -60,6 +63,7 @@ import kotlin.math.roundToInt
 private val GutterWidth = 48.dp
 private val PlotHeight = 120.dp
 private val AxisHeight = 22.dp
+private val MarkerHeight = 18.dp
 
 /** Stages from the top of the hypnogram to the bottom. */
 private val LEVELS = listOf(Stage.AWAKE, Stage.REM, Stage.LIGHT, Stage.DEEP)
@@ -116,12 +120,24 @@ fun NightGraph(graph: Graph, report: NightReport, cursor: Int?, onCursor: (Int) 
             Text(missing, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Panel
         }
-        GraphCanvas(graph, report, cursor, onCursor)
+        val markers =
+            remember(report) {
+                val statistics = report.analysis.statistics
+                findNightMarkers(
+                    axis = report.analysis.startMs..report.startMs(report.analysis.epochs.size),
+                    recordingStartedAtMs = report.night.startedAtMs,
+                    fellAsleepMs = statistics.fellAsleepMs,
+                    wokeUpMs = statistics.wokeUpMs,
+                    awakeningStartsMs = statistics.awakenings.map { it.startMs },
+                    rings = report.rings,
+                )
+            }
+        GraphCanvas(graph, report, markers, cursor, onCursor)
         if (graph == Graph.PHASES) PhaseShares(report)
         TextButton(onClick = { asText = !asText }) {
             Text(if (asText) "Hide Text" else "Show As Text")
         }
-        if (asText) GraphText(graph, report)
+        if (asText) GraphText(graph, report, markers)
     }
 }
 
@@ -226,6 +242,7 @@ private fun formatNoise(level: Float): String = "+${level.roundToInt()} dB"
 private fun GraphCanvas(
     graph: Graph,
     report: NightReport,
+    markers: List<NightMarker>,
     cursor: Int?,
     onCursor: (Int) -> Unit,
 ) {
@@ -236,13 +253,19 @@ private fun GraphCanvas(
         MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val cursorColor = MaterialTheme.colorScheme.onSurface
+    val markerStyle = MaterialTheme.typography.labelSmall.copy(color = cursorColor)
+    val markerHeight = if (markers.isEmpty()) 0.dp else MarkerHeight
     val movement = remember(report) { smooth(report.analysis.epochs.map { it.activity }) }
     val ticks = remember(report) { findHours(report) }
-    val description = remember(report, graph) { summarize(graph, report) }
+    val description =
+        remember(report, graph, markers) {
+            summarize(graph, report) +
+                if (markers.isEmpty()) "" else " Show As Text lists the night events."
+        }
 
     Canvas(
         Modifier.fillMaxWidth()
-            .height(PlotHeight + AxisHeight)
+            .height(PlotHeight + markerHeight + AxisHeight)
             .semantics { contentDescription = description }
             .pointerInput(epochs) {
                 detectTapGestures {
@@ -262,7 +285,7 @@ private fun GraphCanvas(
                 height = PlotHeight.toPx(),
                 epochs = epochs,
             )
-        drawHours(plot, ticks, measurer, labelStyle, lineColor)
+        drawHours(plot, ticks, measurer, labelStyle, lineColor, markerHeight.toPx())
         when (graph) {
             Graph.HYPNOGRAM -> {
                 drawLevelLabels(plot, measurer, labelStyle)
@@ -319,7 +342,7 @@ private fun GraphCanvas(
                 drawSeries(plot, report.noise, highest, colors.noise)
             }
         }
-        drawSleepMarks(plot, report, cursorColor)
+        drawNightMarkers(plot, report.analysis.startMs, markers, measurer, markerStyle)
         cursor?.let {
             val x = plot.x(it + 0.5f)
             drawLine(cursorColor, Offset(x, 0f), Offset(x, plot.height), 1.5.dp.toPx())
@@ -364,6 +387,7 @@ private fun DrawScope.drawHours(
     measurer: TextMeasurer,
     style: TextStyle,
     color: Color,
+    markerHeight: Float,
 ) {
     drawLine(color, Offset(plot.left, plot.height), Offset(size.width, plot.height), 1.dp.toPx())
     hours.forEach { hour ->
@@ -371,7 +395,7 @@ private fun DrawScope.drawHours(
         drawLine(color, Offset(x, 0f), Offset(x, plot.height), 1.dp.toPx())
         val label = measurer.measure(hour.label, style)
         val left = (x - label.size.width / 2).coerceIn(0f, size.width - label.size.width)
-        drawText(label, topLeft = Offset(left, plot.height + 4.dp.toPx()))
+        drawText(label, topLeft = Offset(left, plot.height + markerHeight + 4.dp.toPx()))
     }
 }
 
@@ -460,13 +484,34 @@ private fun DrawScope.drawSeries(plot: Plot, values: List<Float?>, highest: Floa
 /** Leaves room for the line's own width at the top. */
 private const val SERIES_HEIGHT = 0.96f
 
-private fun DrawScope.drawSleepMarks(plot: Plot, report: NightReport, color: Color) {
-    val statistics = report.analysis.statistics
+private fun DrawScope.drawNightMarkers(
+    plot: Plot,
+    startMs: Long,
+    markers: List<NightMarker>,
+    measurer: TextMeasurer,
+    style: TextStyle,
+) {
     val dashes = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
-    listOfNotNull(statistics.fellAsleepMs, statistics.wokeUpMs).forEach { atMs ->
-        val x = plot.x((atMs - report.analysis.startMs).toFloat() / EPOCH_MS)
-        drawLine(color, Offset(x, 0f), Offset(x, plot.height), 1.dp.toPx(), pathEffect = dashes)
-    }
+    markers
+        .groupBy { it.atMs }
+        .forEach { (atMs, moments) ->
+            val x = plot.x((atMs - startMs).toFloat() / EPOCH_MS)
+            drawLine(
+                style.color.copy(alpha = 0.65f),
+                Offset(x, 0f),
+                Offset(x, plot.height),
+                1.dp.toPx(),
+                pathEffect = dashes,
+            )
+            val symbols = moments.map { it.kind.symbol }.distinct().joinToString("")
+            val label = measurer.measure(symbols, style)
+            val left =
+                (x - label.size.width / 2f).coerceIn(
+                    0f,
+                    (size.width - label.size.width).coerceAtLeast(0f),
+                )
+            drawText(label, topLeft = Offset(left, plot.height + 2.dp.toPx()))
+        }
 }
 
 private fun smooth(values: List<Float?>): List<Float?> = values.mapIndexed { index, value ->
@@ -505,8 +550,22 @@ private fun PhaseShares(report: NightReport) {
 }
 
 @Composable
-private fun GraphText(graph: Graph, report: NightReport) {
+private fun GraphText(graph: Graph, report: NightReport, markers: List<NightMarker>) {
     Column {
+        if (markers.isNotEmpty()) {
+            Text(
+                "Night Events",
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+            )
+            for (marker in markers) {
+                val time = formatTime(report.night.localTime(marker.atMs))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(marker.kind.symbol, Modifier.clearAndSetSemantics {})
+                    Text("$time · ${marker.kind.label}")
+                }
+            }
+        }
         listRows(graph, report).forEach { (time, value) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(time, color = MaterialTheme.colorScheme.onSurfaceVariant)
