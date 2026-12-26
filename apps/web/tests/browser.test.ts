@@ -238,6 +238,34 @@ test("night milestones mark the shared time axis and have a keyboard-readable ta
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
   }));
 
+test("sound details show monitored snoring share and matches for classified sounds", () =>
+  open(`/nights/${newest}`, 360, async (page) => {
+    const panel = page.getByRole("region", { name: "Sounds And Events" });
+    const table = panel.getByRole("table", { name: "Sounds And Events" });
+    await table.getByRole("columnheader", { name: "Model Match" }).waitFor();
+    const { report } = await fixtureNight(SERVER, token, newest);
+    assert.ok(report?.listenedSeconds && report.snoringSeconds);
+    const monitoredShare = Math.round((report.snoringSeconds / report.listenedSeconds) * 100);
+    await panel.getByText(`Snoring 15 Min · ${monitoredShare}% of monitored time`).waitFor();
+    const cough = table
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: "Coughing" }) });
+    assert.deepEqual((await cough.getByRole("cell").allTextContents()).slice(1), [
+      "Coughing",
+      "1s",
+      "83%",
+    ]);
+    const noise = table.getByRole("row").filter({
+      has: page.getByRole("cell", { name: "Noise", exact: true }),
+    });
+    assert.deepEqual((await noise.getByRole("cell").allTextContents()).slice(1), [
+      "Noise",
+      "1s",
+      "",
+    ]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  }));
+
 test("a night without its readings says so and has no numbers", () =>
   open("/nights", 1440, async (page) => {
     const row = page.locator("button.timeline-row", { hasText: "No Data" });
