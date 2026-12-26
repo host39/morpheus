@@ -18,6 +18,7 @@ let token: string;
 let newest: string;
 let recoveryKey: string;
 let expected: string[];
+let reportDate: Date;
 const problems: string[] = [];
 const reportRequests: string[] = [];
 
@@ -45,6 +46,8 @@ async function changeEncryption(action: "devices" | "replace" | "server"): Promi
 }
 
 async function readPages(): Promise<string[]> {
+  // Use one calendar date for report defaults. Network and browser timers still run.
+  await page.clock.setFixedTime(reportDate);
   const selectors: [string, string][] = [
     ["/nights", ".averages"],
     [`/nights/${newest}`, ".night-charts svg"],
@@ -114,6 +117,7 @@ before(async () => {
   // This fresh account has no vault. Browser sign-in creates it without prompting.
   await signIn(page, username);
   ({ newest } = await uploadNights(SERVER, token, 20));
+  reportDate = new Date();
   expected = await readPages();
 });
 
