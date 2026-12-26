@@ -40,6 +40,7 @@ dependencies {
     implementation(libs.zxing)
 
     testImplementation(libs.junit)
+    testImplementation(libs.test.coroutines)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)
