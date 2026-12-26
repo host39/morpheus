@@ -23,8 +23,13 @@ import com.host39.morpheus.link.Readings
 import com.host39.morpheus.link.RecordingState
 import com.host39.morpheus.link.Session
 import com.host39.morpheus.link.Upcoming
+import com.host39.morpheus.link.WatchEpoch
+import com.host39.morpheus.link.WatchEvent
+import com.host39.morpheus.link.WatchEventKind
 import com.host39.morpheus.link.WatchRing
 import com.host39.morpheus.link.WatchStatus
+import com.host39.morpheus.recorder.NightClock
+import com.host39.morpheus.wear.recording.WristRecording
 import com.host39.morpheus.wear.tile.SleepTile
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -149,6 +154,73 @@ class WatchTest {
         phone.send(PhoneState(System.currentTimeMillis()))
         waitForText("Start Sleep")
         assertNotNull(app.recordings.list().single().endedMs)
+    }
+
+    @Test
+    fun replaysBufferedReadingsAfterReconnecting() {
+        val clock = NightClock.startNow(app, elapsedMs = 90_000)
+        val recording =
+            WristRecording(
+                id = "offline-recording",
+                nap = false,
+                startedAtMs = clock.startedAtMs,
+                startElapsedMs = clock.startElapsedMs,
+                bootCount = clock.bootCount,
+                night = "night",
+                endedMs = 90_000,
+            )
+        val first = Readings(recording.id, 0, listOf(WatchEpoch(0.1f, 0.2f, 60f)), emptyList())
+        val second =
+            Readings(
+                recording.id,
+                1,
+                listOf(WatchEpoch(), WatchEpoch(0.3f, 0.4f, 63f)),
+                listOf(
+                    WatchEvent(30_000, WatchEventKind.WATCH_REMOVED),
+                    WatchEvent(60_000, WatchEventKind.WATCH_WORN),
+                ),
+            )
+        app.recordings.save(recording)
+        val buffered = app.recordings.append(app.recordings.append(recording, first), second)
+        val progress = Progress(recording.id, recording.night, epochs = 0)
+        val firstReceived = progress.copy(epochs = first.epochs.size)
+
+        launch {
+            phone.connect()
+            phone.send(PhoneState(System.currentTimeMillis()))
+            waitForText("Phone Connected")
+            val announced = phone.await { it is RecordingState } as RecordingState
+            assertEquals(recording.id, announced.id)
+            assertEquals(recording.night, announced.night)
+            assertEquals(recording.endedMs, announced.endedMs)
+            assertEquals(3, announced.epochs)
+
+            phone.send(progress)
+            assertEquals(first, phone.await { it is Readings })
+            phone.send(firstReceived)
+            assertEquals(second, phone.await { it is Readings })
+
+            // The connection drops before the phone acknowledges the second batch.
+            phone.disconnect()
+            waitForText("Phone Not Connected")
+            assertEquals(buffered, app.recordings.list().single())
+            phone.connect()
+            phone.send(PhoneState(System.currentTimeMillis()))
+            waitForText("Phone Connected")
+            val reannounced = phone.await { it is RecordingState } as RecordingState
+            assertEquals(announced.copy(elapsedMs = reannounced.elapsedMs), reannounced)
+            phone.send(firstReceived)
+            assertEquals(second, phone.await { it is Readings })
+
+            // Reporting receipt of all epochs does not delete the recording until completion.
+            val allReceived = progress.copy(epochs = buffered.epochs)
+            phone.send(allReceived)
+            val complete = phone.await { it is RecordingState } as RecordingState
+            assertEquals(announced.copy(elapsedMs = complete.elapsedMs), complete)
+            assertEquals(buffered, app.recordings.list().single())
+            phone.send(allReceived.copy(done = true))
+            waitFor { app.recordings.list().isEmpty() }
+        }
     }
 
     @Test
