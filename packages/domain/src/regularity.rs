@@ -114,8 +114,10 @@ fn fill_days(periods: &[&SleepPeriod]) -> BTreeMap<i64, Day> {
             let minute_ms = start_ms + (minute * MINUTE_EPOCHS) as i64 * EPOCH_MS;
             let position = (minute_ms.rem_euclid(DAY_MS) / (HOUR_MS / 60)) as usize;
             if let Some(day) = days.get_mut(&minute_ms.div_euclid(DAY_MS)) {
-                day[position] =
-                    (epochs[0].stage != Stage::Unknown).then(|| epochs[0].stage.is_asleep());
+                day[position] = epochs
+                    .iter()
+                    .all(|epoch| epoch.stage != Stage::Unknown)
+                    .then(|| epochs[0].stage.is_asleep());
             }
         }
     }

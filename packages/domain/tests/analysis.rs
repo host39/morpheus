@@ -2,7 +2,8 @@ mod support;
 
 use morpheus_domain::{
     AwakeEdit, Basis, Correction, Epoch, Interval, Movement, NightEvent, NightEventKind,
-    NightSource, Recording, Stage, analyze_night, summarize_heart,
+    NightSource, Recording, SleepPeriod, Stage, analyze_night, calculate_regularity,
+    summarize_heart,
 };
 use support::{RESTLESS, STILL, TURNING, analyze, build_night, build_normal_night};
 
@@ -251,4 +252,102 @@ fn heart_rate_is_summarized_over_the_sleep() {
     );
     assert_eq!(heart.measured_seconds, (960 - 20) * 30);
     assert_eq!(summarize_heart(&analysis, &[None; 960]).average, None);
+}
+
+#[test]
+fn keeps_either_missing_half_minute_unknown_until_watch_data_arrives() {
+    for missing in [60, 61] {
+        let mut night = build_night(&[(60, Some((6, STILL)))]);
+        let reading = night.epochs[missing].movement.take();
+        let before = analyze(&night);
+        let gap = before.epochs[missing];
+        assert_eq!(
+            (gap.stage, gap.basis, gap.confidence),
+            (Stage::Unknown, Basis::Nothing, 0)
+        );
+        assert_eq!(gap.activity, None);
+        assert_eq!(before.statistics.unknown_seconds, 30);
+        assert_eq!(before.statistics.asleep_seconds, 3570);
+        assert_eq!(before.statistics.efficiency, Some(100.0));
+
+        night.epochs[missing].wrist = reading;
+        let after = analyze(&night);
+        assert!(after.epochs[missing].stage.is_asleep());
+        assert_eq!(after.statistics.unknown_seconds, 0);
+        assert_eq!(after.statistics.asleep_seconds, 3600);
+    }
+}
+
+#[test]
+fn an_unlock_does_not_fill_a_missing_half_minute() {
+    let mut night = build_night(&[(60, Some((6, STILL)))]);
+    night.epochs[61].movement = None;
+    night.events.push(NightEvent {
+        at_ms: 30 * MINUTE_MS,
+        kind: NightEventKind::Unlocked,
+    });
+    let analysis = analyze(&night);
+    assert_eq!(analysis.epochs[60].basis, Basis::Event);
+    assert_eq!(analysis.epochs[61].stage, Stage::Unknown);
+    assert_eq!(analysis.statistics.awake_seconds, 90);
+    assert_eq!(analysis.statistics.unknown_seconds, 30);
+    assert_eq!(analysis.statistics.asleep_seconds, 3480);
+    assert_eq!(
+        analysis.statistics.awakenings,
+        [Interval {
+            start_ms: 31 * MINUTE_MS,
+            end_ms: 32 * MINUTE_MS,
+        }]
+    );
+}
+
+#[test]
+fn sleep_onset_needs_twenty_consecutive_observed_epochs() {
+    let mut night = build_night(&[(20, Some((6, STILL)))]);
+    night.epochs[18].movement = None;
+    let statistics = analyze(&night).statistics;
+    assert_eq!(statistics.fell_asleep_ms, Some(570_000));
+    assert_eq!(statistics.asleep_seconds, 630);
+    assert_eq!(statistics.awake_seconds, 540);
+    assert_eq!(statistics.unknown_seconds, 30);
+
+    night.epochs.truncate(38);
+    let interrupted = analyze(&night).statistics;
+    assert_eq!(interrupted.fell_asleep_ms, None);
+    assert_eq!(interrupted.asleep_seconds, 0);
+    assert_eq!(interrupted.unknown_seconds, 30);
+
+    let mut night = build_night(&[(10, Some((6, STILL)))]);
+    night.epochs.pop();
+    assert_eq!(analyze(&night).statistics.asleep_seconds, 0);
+    night.epochs.push(night.epochs[0]);
+    assert_eq!(analyze(&night).statistics.asleep_seconds, 600);
+}
+
+#[test]
+fn regularity_skips_a_minute_with_either_half_missing() {
+    let quiet = build_night(&[(60, Some((6, STILL)))]);
+    let mut periods: Vec<_> = (0..5)
+        .map(|day| SleepPeriod {
+            started_at_ms: (day * 24 + 22) * 60 * MINUTE_MS,
+            offset_minutes: 0,
+            nap: false,
+            analysis: analyze(&quiet),
+        })
+        .collect();
+    for missing in [40, 41] {
+        let mut interrupted = quiet.clone();
+        interrupted.epochs[missing].movement = None;
+        interrupted.events.push(NightEvent {
+            at_ms: 20 * MINUTE_MS,
+            kind: NightEventKind::Unlocked,
+        });
+        periods[2].analysis = analyze(&interrupted);
+        let regularity = calculate_regularity(&periods, 4);
+        // Four day pairs. Leave out the incomplete minute in two comparisons.
+        // The next minute was fully observed awake and differs in those two pairs.
+        let compared = 4 * 1440 - 2;
+        let expected = 100.0 - 2.0 * 200.0 / f64::from(compared);
+        assert!((regularity.index.expect("four pairs") - expected).abs() < 1e-9);
+    }
 }
