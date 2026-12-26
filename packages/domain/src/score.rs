@@ -1,10 +1,15 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{analysis::NightAnalysis, regularity::Regularity};
+use crate::{
+    analysis::NightAnalysis,
+    recording::EPOCH_MS,
+    regularity::Regularity,
+    sound::{SoundKind, SoundReport},
+};
 
-pub const SCORE_VERSION: u32 = 1;
+pub const SCORE_VERSION: u32 = 2;
 
-/// Share of the night that needs readings before it gets a score.
+/// Minimum coverage of the night for a score, and of sleep for the optional sound part.
 const SMALLEST_COVERAGE: f64 = 70.0;
 
 const EFFICIENCY_TARGET: f64 = 90.0;
@@ -33,24 +38,28 @@ pub enum ScorePartKind {
     Regularity,
     /// Estimated deep sleep as a share of the time asleep.
     Deep,
+    /// Share of monitored sleep in estimated snoring events.
+    Snoring,
 }
 
 impl ScorePartKind {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Duration,
         Self::Efficiency,
         Self::Awakenings,
         Self::Regularity,
         Self::Deep,
+        Self::Snoring,
     ];
 
-    /// Deep sleep counts least, because its estimate is the weakest.
+    /// Estimates count less. The microphone cannot tell whose snoring it heard.
     fn weight(self) -> u8 {
         match self {
             Self::Duration => 35,
             Self::Efficiency | Self::Regularity => 20,
             Self::Awakenings => 15,
             Self::Deep => 10,
+            Self::Snoring => 5,
         }
     }
 }
@@ -102,12 +111,13 @@ pub struct Score {
 pub fn score_night(
     analysis: &NightAnalysis,
     regularity: &Regularity,
+    sounds: &SoundReport,
     goal_seconds: u32,
     nap: bool,
 ) -> Score {
     let parts: Vec<ScorePart> = ScorePartKind::ALL
         .into_iter()
-        .map(|kind| score_part(kind, analysis, regularity, goal_seconds))
+        .map(|kind| score_part(kind, analysis, regularity, sounds, goal_seconds))
         .collect();
     let status = if nap {
         ScoreStatus::Nap
@@ -130,6 +140,7 @@ fn score_part(
     kind: ScorePartKind,
     analysis: &NightAnalysis,
     regularity: &Regularity,
+    sounds: &SoundReport,
     goal_seconds: u32,
 ) -> ScorePart {
     let statistics = &analysis.statistics;
@@ -148,6 +159,7 @@ fn score_part(
         ),
         ScorePartKind::Regularity => (regularity.index, REGULARITY_TARGET, REGULARITY_WORST),
         ScorePartKind::Deep => (statistics.deep_share, DEEP_TARGET, DEEP_WORST),
+        ScorePartKind::Snoring => (snoring_share(analysis, sounds), 0.0, 100.0),
     };
     ScorePart {
         kind,
@@ -159,6 +171,47 @@ fn score_part(
             (reached.clamp(0.0, 1.0) * 100.0).round() as u8
         }),
     }
+}
+
+/// Snoring events are ordered and disjoint. Count only their overlap with sleep that the
+/// microphone actually covered. An event spanning two epochs remains open for the next one.
+fn snoring_share(analysis: &NightAnalysis, sounds: &SoundReport) -> Option<f64> {
+    let mut events = sounds
+        .events
+        .iter()
+        .filter(|event| event.kind == SoundKind::Snoring)
+        .map(|event| event.interval)
+        .peekable();
+    let mut listened_ms = 0;
+    let mut snoring_ms = 0;
+    for (index, epoch) in analysis.epochs.iter().enumerate() {
+        let start = analysis.start_ms + index as i64 * EPOCH_MS;
+        let level = usize::try_from(start.div_euclid(EPOCH_MS))
+            .ok()
+            .and_then(|position| sounds.levels.get(position))
+            .copied()
+            .flatten();
+        if !epoch.stage.is_asleep() || level.is_none() {
+            continue;
+        }
+        listened_ms += EPOCH_MS;
+        let end = start + EPOCH_MS;
+        while let Some(event) = events.peek() {
+            if event.start_ms >= end {
+                break;
+            }
+            snoring_ms += (end.min(event.end_ms) - start.max(event.start_ms)).max(0);
+            if event.end_ms > end {
+                break;
+            }
+            events.next();
+        }
+    }
+    let asleep_ms = i64::from(analysis.statistics.asleep_seconds) * 1000;
+    if listened_ms == 0 || listened_ms as f64 * 100.0 < asleep_ms as f64 * SMALLEST_COVERAGE {
+        return None;
+    }
+    Some(snoring_ms as f64 * 100.0 / listened_ms as f64)
 }
 
 fn average_points(parts: &[ScorePart]) -> u8 {

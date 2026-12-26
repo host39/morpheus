@@ -213,9 +213,11 @@ function ScorePanel({ report }: { report: NightReport }) {
                   {name} <b>{value}</b>
                 </span>
                 <span className="soft">{target}</span>
-                <meter min={0} max={100} value={part.points ?? 0} aria-label={`${name} Points`}>
-                  {part.points ?? 0}
-                </meter>
+                {part.points !== null && (
+                  <meter min={0} max={100} value={part.points} aria-label={`${name} Points`}>
+                    {part.points}
+                  </meter>
+                )}
               </li>
             );
           })}
@@ -260,6 +262,17 @@ function describePart(part: ScorePart, pairs: number) {
         name: "Deep Sleep, Estimated",
         value: orNoData(part.value, formatShare),
         target: `Target ${formatShare(part.target)}`,
+      };
+    case "snoring":
+      return {
+        name: "Snoring, Estimated",
+        value: orNoData(part.value, (share) =>
+          share > 0 && share < 1 ? "<1%" : formatShare(share),
+        ),
+        target:
+          part.value === null
+            ? "Too Little Microphone Coverage"
+            : `Target ${formatShare(part.target)} Of Monitored Sleep`,
       };
   }
 }
