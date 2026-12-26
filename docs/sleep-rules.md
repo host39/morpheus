@@ -2,7 +2,7 @@
 
 Morpheus turns a recording into stages, totals and a score. The rules in [`packages/domain`](../packages/domain) have separate versions.
 
-- Analysis version 2
+- Analysis version 3
 - Movement version 2
 - Sound version 1
 - Score version 1
@@ -115,6 +115,8 @@ How often it is wrong in a night at home is not known yet.
 ## Regularity
 
 The Sleep Regularity Index compares every minute with the same minute one day later. 100 is the same schedule every day and 0 is no pattern. It looks at the last 14 days and needs 4 pairs of recorded days in a row, for example 5 nights without a break. Days without a recording are unknown. A minute with a gap in either half is left out of the comparison. The middle-of-sleep shift is the average change from one night to the next.
+
+The midpoint is halfway in elapsed time from first falling asleep to final waking. When a night is split across recordings on the same evening, use the earliest sleep onset and latest waking across those recordings. Ignore naps and recordings without sleep. Compare midpoints using the clock at final waking, even when the clocks change during the night.
 
 ## Score
 
