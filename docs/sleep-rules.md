@@ -1,6 +1,6 @@
 # Sleep Rules
 
-How Morpheus turns a recording into stages, totals and a score. The code is [`packages/domain`](../packages/domain), and this page describes analysis version 1, movement version 1, sound version 1 and score version 1.
+How Morpheus turns a recording into stages, totals and a score. The code is [`packages/domain`](../packages/domain), and this page describes analysis version 1, movement version 2, sound version 1 and score version 1.
 
 Everything here is an estimate for wellness and not a medical result. No constant has been checked against a sleep lab yet. The [replay tool](#comparing-with-a-reference) exists to do that.
 
@@ -9,7 +9,7 @@ Everything here is an estimate for wellness and not a medical result. No constan
 - A night is a series of 30 second epochs. Times are counted from the start with a clock that never jumps, so a clock change cannot stretch a night.
 - **Movement** is measured in windows of one second. Each window gives the standard deviation of the three acceleration axes together. Gravity is constant within a second, so it drops out whatever way the phone lies. The epoch keeps the average and the highest window, in m/s².
 - An epoch with fewer than 15 usable seconds has unknown movement. It is never stored as zero.
-- **Light** is the average in lux weighted by time. The sensor reports changes only, so a reading holds until the next one. A covered or face-down sensor is unknown, never dark.
+- **Light** is the average in lux weighted by time. The sensor reports changes only, so a reading holds until the next one. A covered sensor is unknown. The phone's light is also unknown when most usable motion windows show it face-down, even if too few windows are available to measure movement for the epoch.
 - **Events** are the screen turning on, an unlock, the phone picked up, the charger connected or removed, pause and resume, and a watch taken off or put on.
 - **A [watch](watch.md)** measures movement the same way on the wrist, and the heart rate as the average of an epoch in beats per minute. Values below 25 or above 250 are left out. Time without the watch on the wrist is unknown.
 

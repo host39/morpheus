@@ -112,6 +112,22 @@ fn never_reports_a_covered_or_face_down_sensor_as_dark() {
 }
 
 #[test]
+fn sparse_motion_can_show_a_face_down_phone() {
+    let mut recorder = Recorder::new(Place::Bed, 0);
+    recorder.add_light(0, Some(0.0));
+    for sample in 0..100 {
+        recorder.add_motion(sample * 100, [0.0, 0.0, -GRAVITY]);
+    }
+    add_seconds(&mut recorder, 30..40, 0.0);
+
+    let epochs = recorder.finish(60_000).epochs;
+    assert_eq!(epochs[0].movement, None);
+    assert_eq!(epochs[0].lux, None);
+    assert_eq!(epochs[1].movement, None);
+    assert_eq!(epochs[1].lux, Some(0.0));
+}
+
+#[test]
 fn reports_a_pick_up_and_passes_events_on_in_order() {
     let mut recorder = Recorder::new(Place::Bed, 0);
     recorder.add_event(NightEvent {
