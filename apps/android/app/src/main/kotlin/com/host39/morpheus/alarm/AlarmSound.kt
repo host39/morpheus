@@ -15,6 +15,7 @@ import android.os.Vibrator
 import android.util.Log
 import androidx.core.net.toUri
 import com.host39.morpheus.R
+import com.host39.morpheus.recorder.PhonePlayback
 import java.io.IOException
 
 /** Plays the sound of one alarm, which rises slowly, and vibrates. */
@@ -39,6 +40,7 @@ class AlarmSound(private val context: Context, private val alarm: Alarm) {
         audio.requestAudioFocus(focus)
         player = alarm.sound?.let { open(it.toUri()) } ?: open(null)
         rise()
+        PhonePlayback.start(this)
         player?.start()
         if (alarm.vibrate) {
             vibrate(VibrationEffect.createWaveform(VIBRATION, 0))
@@ -59,6 +61,7 @@ class AlarmSound(private val context: Context, private val alarm: Alarm) {
         vibrator.cancel()
         player?.release()
         player = null
+        PhonePlayback.stop(this)
         audio.abandonAudioFocusRequest(focus)
     }
 

@@ -47,6 +47,7 @@ class MorpheusViewModel(application: MorpheusApplication, private val library: L
     private val syncing = application.sync
     private val calculator = ReportCalculator(store, library.watch, alarmClock)
 
+    val clips = library.clips
     val recording = NightService.state
     val preferences = settings.preferences
     val alarms = alarmClock.state
@@ -104,6 +105,7 @@ class MorpheusViewModel(application: MorpheusApplication, private val library: L
     /** The user may come back from the Android settings, or in the morning. */
     fun resume() {
         usageAllowed.value = phoneUse.isAllowed()
+        viewModelScope.launch(Dispatchers.IO) { clips.refresh() }
         viewModelScope.launch(Dispatchers.IO) { syncing.startIfOld() }
         resumes.update { it + 1 }
     }
@@ -188,6 +190,20 @@ class MorpheusViewModel(application: MorpheusApplication, private val library: L
 
     fun changeAlarms(change: (Alarms) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) { change(alarmClock) }
+    }
+
+    fun listen(on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            settings.save(preferences.value.copy(listens = on))
+        }
+    }
+
+    fun saveClips(on: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { clips.enable(on) }
+    }
+
+    fun deleteClips() {
+        viewModelScope.launch(Dispatchers.IO) { clips.delete() }
     }
 
     fun savePreferences(preferences: Preferences) = settings.save(preferences)

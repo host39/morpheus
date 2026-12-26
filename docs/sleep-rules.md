@@ -74,7 +74,11 @@ A phone in another room looks the same as sleep. The app therefore saves nothing
 
 ## Sounds
 
-Listening is off until the user turns it on. The microphone is then read in windows of 0.975 seconds. Each one is judged on the phone and replaced by the next. No sound is saved or sent.
+Listening is off until the user turns it on. The microphone is then read in windows of 0.975 seconds. Each one is judged on the phone and replaced by the next. The phone never sends audio and saves none by default.
+
+**Save Sound Clips** is a separate choice in Settings for this library on this phone. A clip can include other people's voices. Tap **Play Clip** under an event to hear the window that first qualified it, the third for snoring, second for talking and first for coughing or loud noise. The phone skips previews during its own playback and while buffered microphone samples drain. The clips have no effect on the report.
+
+The phone keeps up to 20 clips per night and 100 across libraries, removing the oldest when full. Clips become unavailable after 7 days. An offline Android job removes expired files when scheduled, and the app also checks on startup and before use. **Delete All Clips** clears the current library. Turning off clips or listening also clears them. Deleting a night removes its clips.
 
 1. **Level** is the average power in dB below the loudest sound the microphone can report. An epoch keeps the average and the highest window, and is unknown with less than half of its windows. Microphones are not calibrated, so the graph shows dB above the quietest epoch of the same night.
 2. **Background** is the level that 80% of the last 5 minutes exceed. A window less than 6 dB above it is not judged, which keeps a fan, rain and silence from using the battery.

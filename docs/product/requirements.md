@@ -11,7 +11,7 @@ Each requirement links to the issue that tracks it. "Built" means the behavior i
 | Show which signals were available, where gaps occurred and which results are estimates. Allow corrections | Built ([sleep rules](../sleep-rules.md)) |
 | Stages, hypnogram and score from the phone alone, always marked as estimates | Built ([sleep rules](../sleep-rules.md)) |
 | Suggest a night that was not tracked, from screen times only, and save it when the user agrees | Built ([sleep rules](../sleep-rules.md#forgotten-nights)) |
-| Noise, snoring, coughing and talking, judged on the phone and never saved as sound | Built ([sleep rules](../sleep-rules.md#sounds)) and [checked on labelled clips](../sound-check.md). False alarms per night remain unmeasured ([#24](https://github.com/host39/morpheus/issues/24)) |
+| Noise, snoring, coughing and talking, judged on the phone with optional short clips kept there for up to 7 days | Built ([sleep rules](../sleep-rules.md#sounds)) and [checked on labelled clips](../sound-check.md). False alarms per night remain unmeasured ([#24](https://github.com/host39/morpheus/issues/24)) |
 | Breathing from the nightstand | [#23](https://github.com/host39/morpheus/issues/23) |
 | Offline lullabies with a gentle stop | Built with sounds that [a script](../../scripts/make-sounds.py) generates, calls and headphones on real phones follow ([#13](https://github.com/host39/morpheus/issues/13)) |
 | Nights compared by duration, regularity, efficiency and sleep debt | Built ([sleep rules](../sleep-rules.md)) ([#10](https://github.com/host39/morpheus/issues/10)) |

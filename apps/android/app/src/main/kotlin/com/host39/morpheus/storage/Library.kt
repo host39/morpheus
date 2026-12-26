@@ -6,15 +6,19 @@ import com.host39.morpheus.alarm.AlarmScheduler
 import com.host39.morpheus.alarm.AlarmStore
 import com.host39.morpheus.alarm.Alarms
 import com.host39.morpheus.alarm.PhoneScheduler
+import com.host39.morpheus.clips.ClipCleanup
+import com.host39.morpheus.clips.ClipStore
 import com.host39.morpheus.night.NightDatabase
 import com.host39.morpheus.night.NightStore
 import com.host39.morpheus.night.Settings
 import com.host39.morpheus.night.WatchStore
+import com.host39.morpheus.recording.canListen
 import com.host39.morpheus.sync.Account
 import com.host39.morpheus.sync.AccountStore
 import com.host39.morpheus.sync.KeyStorage
 import com.host39.morpheus.sync.SyncStateFile
 import com.host39.morpheus.sync.VaultMemoryStore
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,9 +32,16 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class Library(context: Context, val id: String, scheduler: AlarmScheduler) {
     private val nightDatabase by lazy { NightDatabase(context, "$id-nights.db") }
-    val nights: NightStore by lazy { NightStore(nightDatabase) }
+    val clips: ClipStore by lazy {
+        ClipStore(
+            File(context.noBackupFilesDir, "sound-clips/$id"),
+            allowed = { settings.preferences.value.listens && canListen(context) },
+            schedule = { ClipCleanup.schedule(context) },
+        )
+    }
+    val nights: NightStore by lazy { NightStore(nightDatabase, clips) }
     val watch: WatchStore by lazy { WatchStore(nightDatabase, nights) }
-    val settings: Settings by lazy { Settings(context, "$id-settings") }
+    val settings: Settings by lazy { Settings(context, "$id-settings") { clips.enable(false) } }
     val alarms: Alarms by lazy {
         Alarms(context, AlarmStore(context, "$id-alarms.db"), scheduler)
     }
@@ -55,6 +66,11 @@ class Libraries(private val context: Context) {
     /** The first library whose account fits, or null when there is none. */
     fun find(fits: (Account) -> Boolean): Library? =
         listIds().map(::open).find { library -> library.account.state.value?.let(fits) ?: false }
+
+    /** The phone may have switched accounts since the clips were saved. */
+    fun expireClips() {
+        listIds().forEach { open(it).clips.refresh() }
+    }
 
     fun create(): Library {
         val id = UUID.randomUUID().toString()

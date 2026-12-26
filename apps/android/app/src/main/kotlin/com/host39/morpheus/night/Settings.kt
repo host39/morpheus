@@ -60,7 +60,7 @@ data class Preferences(
 )
 
 /** @param name file of the preferences */
-class Settings(context: Context, name: String) {
+class Settings(context: Context, name: String, private val stopListening: () -> Unit = {}) {
     private val saved = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val current = MutableStateFlow(load())
 
@@ -69,6 +69,7 @@ class Settings(context: Context, name: String) {
     @Synchronized
     fun save(preferences: Preferences) {
         saved.edit { write(preferences) }
+        if (current.value.listens && !preferences.listens) stopListening()
         current.value = preferences
     }
 
@@ -78,6 +79,7 @@ class Settings(context: Context, name: String) {
         if (!isOld(current.value)) return false
         val preferences = change(current.value)
         saved.edit(commit = true) { write(preferences) }
+        if (current.value.listens && !preferences.listens) stopListening()
         current.value = preferences
         return true
     }

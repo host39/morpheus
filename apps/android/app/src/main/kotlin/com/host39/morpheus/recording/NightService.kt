@@ -147,7 +147,7 @@ class NightService : Service(), SensorListener {
                 clock = clock,
                 recorder = recorder,
                 reader = reader,
-                listener = if (mayListen) createListener(clock, recorder) else null,
+                listener = if (mayListen) createListener(running.id, clock, recorder) else null,
                 epochs = running.epochs,
                 paused = running.paused,
             )
@@ -237,6 +237,7 @@ class NightService : Service(), SensorListener {
     private fun finishAfterFlush(endedMs: Long) {
         val session = session ?: return
         val endedAtMs = minOf(endedMs, session.clock.elapsedMs())
+        session.listener?.requestStop()
         session.reader.flush()
         handler.postDelayed({ finish(session, endedAtMs) }, FLUSH_MS)
     }
@@ -304,11 +305,31 @@ class NightService : Service(), SensorListener {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun createListener(clock: NightClock, recorder: NightRecorder): SoundReader {
-        val model = (application as MorpheusApplication).soundModel
-        return SoundReader(this, clock) { atMs, level, samples ->
+    private fun createListener(
+        id: String,
+        clock: NightClock,
+        recorder: NightRecorder,
+    ): SoundReader {
+        val app = application as MorpheusApplication
+        val model = app.soundModel
+        val library = app.libraries.current.value
+        val ticket =
+            if (library.nights === store) {
+                // A watch may have finished the night while the service was starting.
+                library.clips.begin(id)?.takeIf { store.findRunning()?.id == id }
+            } else null
+        return SoundReader(this, clock) { atMs, level, samples, clear ->
             val scores = if (recorder.isAudible(level)) model.judge(samples) else null
-            recorder.addSound(atMs, level, scores)
+            val kind = recorder.addSound(atMs, level, scores)
+            if (
+                kind != null &&
+                    clear &&
+                    ticket != null &&
+                    library === app.libraries.current.value &&
+                    !Thread.currentThread().isInterrupted
+            ) {
+                library.clips.save(ticket, clock.startedAtMs + atMs, kind, samples)
+            }
         }
     }
 

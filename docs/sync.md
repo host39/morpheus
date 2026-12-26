@@ -14,7 +14,7 @@ How a device and the server exchange records. [ADR 002](adr/002-server.md) has t
 
 - Names are camelCase and say their unit: `startedAtMs` is UTC in milliseconds, `goalMinutes` are minutes. Times inside a night are milliseconds since its start, so a clock change cannot stretch it.
 - `null` means unknown. Levels of movement are in m/s² without gravity, light in lux, heart rate in beats per minute, and noise in dB below the loudest sound the microphone can report.
-- Audio is never part of a record. A sound file that the user picked for an alarm or a lullaby stays on that phone.
+- Audio is never part of a record. Both [sound clips](sleep-rules.md#sounds) and the separate choice to save them stay in private phone storage excluded from backup, sync and export. A sound file that the user picked for an alarm or a lullaby stays on that phone.
 
 ## One Exchange
 

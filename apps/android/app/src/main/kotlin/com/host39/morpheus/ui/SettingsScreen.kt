@@ -104,6 +104,7 @@ fun SettingsScreen(
 
         GroupTitle("Sleep")
         SleepPreferences(preferences, model::savePreferences)
+        ClipSetting(model, preferences.listens)
 
         GroupTitle("Look")
         LookPanel(preferences, model::savePreferences)
