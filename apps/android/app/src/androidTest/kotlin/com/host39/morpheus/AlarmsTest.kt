@@ -5,6 +5,8 @@ import com.host39.morpheus.alarm.Alarm
 import com.host39.morpheus.alarm.AlarmScheduler
 import com.host39.morpheus.alarm.AlarmStore
 import com.host39.morpheus.alarm.Alarms
+import com.host39.morpheus.alarm.Outcome
+import com.host39.morpheus.alarm.Phase
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -49,6 +51,44 @@ class AlarmsTest {
         alarms.skipNext(checkNotNull(alarms.state.value.next))
 
         assertEquals(sevenMs + DAY_MS, alarms.state.value.next?.nextAtMs)
+    }
+
+    @Test
+    fun keepsTwoSnoozesUntilTheNextOccurrence() {
+        val alarm = daily.copy(snoozeLimit = 2)
+        alarms.save(alarm)
+        nowMs = sevenMs
+        alarms.wake()
+        var current = alarms
+        for (used in 1..alarm.snoozeLimit) {
+            val ringing = checkNotNull(current.state.value.current).ring
+            current.snooze(ringing)
+            current = open()
+            val snoozed = current.state.value.rings.single().ring
+            assertEquals(Phase.SILENT, snoozed.phase)
+            assertEquals(used, snoozed.snoozes)
+            nowMs += alarm.snoozeMinutes * MINUTE_MS
+            assertEquals(nowMs, snoozed.dueAtMs)
+            current.wake()
+        }
+
+        val exhausted = checkNotNull(current.state.value.current).ring
+        assertEquals(0, exhausted.snoozesLeft(alarm))
+        current.snooze(exhausted)
+        assertEquals(exhausted, current.state.value.current?.ring)
+        current.dismiss(exhausted)
+        assertNull(current.state.value.current)
+        assertEquals(Outcome.DISMISSED, current.listRings(sevenMs, nowMs).single().outcome)
+
+        current = open()
+        nowMs = sevenMs + DAY_MS
+        current.wake()
+        val fresh = checkNotNull(current.state.value.current).ring
+        assertEquals(nowMs, fresh.scheduledAtMs)
+        assertEquals(0, fresh.snoozes)
+        assertEquals(2, fresh.snoozesLeft(alarm))
+        current.snooze(fresh)
+        assertEquals(1, current.state.value.rings.single().ring.snoozes)
     }
 
     @Test

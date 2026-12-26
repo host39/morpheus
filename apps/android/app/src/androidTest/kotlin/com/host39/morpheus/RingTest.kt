@@ -118,7 +118,7 @@ class RingTest {
             Alarm(
                 time = LocalTime.of(next.hour, next.minute),
                 label = "Work",
-                snoozeLimit = 1,
+                snoozeLimit = 2,
                 challengeUse = ChallengeUse.DISMISS,
                 checkAfterMinutes = 3,
             ),
@@ -126,12 +126,15 @@ class RingTest {
         Phone.turnScreenOff()
         waitFor("Solve To Dismiss", RING_MS)
         takeScreenshot("ringing")
-        press("Snooze 9 Min")
-        compose.waitUntil(WAIT_MS) { currentPhase() == Phase.SILENT }
-
-        // The snooze ends now instead of in nine minutes.
-        alarms.ringNow(alarms.state.value.rings.single().ring)
+        repeat(2) {
+            waitFor("Snooze 9 Min")
+            press("Snooze 9 Min")
+            compose.waitUntil(WAIT_MS) { currentPhase() == Phase.SILENT }
+            // End the snooze now instead of waiting nine minutes.
+            alarms.ringNow(alarms.state.value.rings.single().ring)
+        }
         waitFor("No Snoozes Left")
+        compose.onNodeWithText("Snooze 9 Min").assertDoesNotExist()
         takeScreenshot("ringing-no-snooze")
         press("Solve To Dismiss")
         waitFor("Problem 1 Of 3")
@@ -151,7 +154,7 @@ class RingTest {
         }
         val ring = lastRing()
         assertEquals(Outcome.DISMISSED, ring.outcome)
-        assertEquals(1, ring.snoozes)
+        assertEquals(2, ring.snoozes)
         assertTrue(ring.startedAtMs - ring.scheduledAtMs in 0..5_000)
     }
 
