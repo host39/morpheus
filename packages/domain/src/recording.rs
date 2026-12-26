@@ -6,9 +6,9 @@ use crate::sound::{HeardSound, NoiseLevel};
 pub const EPOCH_SECONDS: u32 = 30;
 pub const EPOCH_MS: i64 = EPOCH_SECONDS as i64 * 1000;
 
-/// Version of the formula behind [`Movement`]. Raw samples are discarded, so a new formula applies
-/// to new nights only.
-pub const MOVEMENT_VERSION: u32 = 1;
+/// Version of the movement and orientation rules for recording sensor data. Raw samples are
+/// discarded, so new rules apply to new nights only.
+pub const MOVEMENT_VERSION: u32 = 2;
 
 /// Unscaled movement in one epoch, in m/s² with gravity removed.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

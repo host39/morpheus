@@ -205,17 +205,27 @@ impl Recorder {
             })
             .map(|(second, window)| (*second, window))
             .collect();
-        if windows.len() < EPOCH_WINDOWS {
+        let count = windows.len();
+        let face_down = windows
+            .iter()
+            .filter(|(_, window)| window.mean(2) < FACE_DOWN_GRAVITY)
+            .count();
+        // Orientation can rule out a light reading even when movement coverage is too sparse.
+        let lux = if self.place == Place::Bed && face_down * 2 > count {
+            None
+        } else {
+            self.average_light(start_ms)
+        };
+        if count < EPOCH_WINDOWS {
             return Epoch {
                 movement: None,
                 wrist: None,
                 heart_rate: self.average_heart_rate(start_ms),
-                lux: self.average_light(start_ms),
+                lux,
                 noise: self.measure_noise(start_ms),
             };
         }
 
-        let count = windows.len();
         let mut sum = 0.0;
         let mut peak: f64 = 0.0;
         let mut picked_up_at = None;
@@ -228,15 +238,6 @@ impl Recorder {
                 picked_up_at = Some(second * WINDOW_MS);
             }
         }
-        let face_down = windows
-            .iter()
-            .filter(|(_, window)| window.mean(2) < FACE_DOWN_GRAVITY)
-            .count();
-        let lux = if self.place == Place::Bed && face_down * 2 > count {
-            None
-        } else {
-            self.average_light(start_ms)
-        };
         self.events.extend(picked_up_at.map(|at_ms| NightEvent {
             at_ms,
             kind: NightEventKind::PickedUp,
