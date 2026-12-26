@@ -249,6 +249,19 @@ button.timeline-row:hover {
   padding-top: 28px;
 }
 
+.sensor-readings {
+  margin-top: 12px;
+}
+
+.sensor-reading-table:not([hidden]) {
+  display: grid;
+  gap: 8px;
+}
+
+.sensor-reading-table .actions {
+  flex-wrap: wrap;
+}
+
 .cursor-area {
   position: absolute;
   inset: 0 0 28px;

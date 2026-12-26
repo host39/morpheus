@@ -26,8 +26,25 @@ test("stages of sleep join into one block and a gap stays one", () => {
   assert.equal(toBlocks(spans, false).length, 5);
 });
 
-test("missing readings are left out of an average and break a line", () => {
-  assert.deepEqual(condense([1, null, null, null, 3, 5], 3), [1, null, 4]);
+test("a gap inside one group splits the line and keeps isolated zero readings", () => {
+  assert.deepEqual(condense([1, 3, null, 0, null, null, 4, 6], 1), [
+    [{ start: 0, end: 2, value: 2 }],
+    [{ start: 3, end: 4, value: 0 }],
+    [{ start: 6, end: 8, value: 5 }],
+  ]);
+  assert.deepEqual(condense([null, null], 1), []);
+});
+
+test("a short last group uses only its own time on the shared axis", () => {
+  assert.deepEqual(condense([null, 1, 3, 5, 7], 2), [
+    [
+      { start: 1, end: 4, value: 3 },
+      { start: 4, end: 5, value: 7 },
+    ],
+  ]);
+});
+
+test("missing readings break a line", () => {
   assert.deepEqual(findRuns([null, 1, 2, null, 0]), [
     { start: 1, values: [1, 2] },
     { start: 4, values: [0] },

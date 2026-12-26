@@ -35,6 +35,7 @@ async function open(path: string, width: number, run: (page: Page) => Promise<vo
     baseURL: SERVER,
     storageState: signedIn,
     viewport: { width, height: 900 },
+    hasTouch: width === 360,
     locale: "en-US",
     // Not where the nights were, so a time by the clock of the browser would show.
     timezoneId: "America/New_York",
@@ -118,6 +119,67 @@ test("the browser calculates a night by the clock of the bedroom", () =>
     ]) {
       assert.ok(text.includes(expected), `${expected} is missing in: ${text}`);
     }
+  }));
+
+test("the shared cursor stays on a tapped reading after the finger lifts", () =>
+  open(`/nights/${newest}`, 360, async (page) => {
+    const slider = page.getByRole("slider", { name: "Time Of The Night" });
+    await slider.tap();
+    await slider.locator(".cursor").waitFor();
+    assert.ok(Number(await slider.getAttribute("aria-valuenow")) > 0);
+    const movement = page.locator(".chart-row", { hasText: "Movement" });
+    assert.match(await movement.locator("output").innerText(), /^\d+%, (Phone|Watch)$/);
+    const light = page.locator(".chart-row", { has: page.locator("svg .lux") });
+    assert.match(await light.locator("output").innerText(), / Lux$/);
+  }));
+
+test("sensor readings have a paged table with bedroom times, sources, and gaps", () =>
+  open(`/nights/${newest}`, 360, async (page) => {
+    const toggle = page.getByRole("button", { name: "Show Sensor Readings As Text" });
+    const movement = page.getByRole("table", { name: "Movement Readings" });
+    const rows = movement.locator("tbody tr");
+    await toggle.waitFor();
+    assert.equal(await movement.count(), 0);
+    await toggle.press("Enter");
+    assert.equal(await movement.getByRole("columnheader", { name: "Time" }).count(), 1);
+    assert.equal(await rows.count(), 60);
+    const firstTime = rows.first().locator("time");
+    const first = Date.parse((await firstTime.getAttribute("datetime")) ?? "");
+    assert.ok(Number.isFinite(first));
+    const bedroomTime = new Intl.DateTimeFormat("en-US", {
+      timeStyle: "medium",
+      timeZone: "Asia/Kolkata",
+    });
+    assert.equal(await firstTime.innerText(), bedroomTime.format(first));
+    assert.match(await rows.first().innerText(), /\d+%, Phone$/);
+    assert.match(await rows.nth(40).innerText(), /\d+%, Watch$/);
+    await page.getByRole("button", { name: "Next Readings" }).click();
+    assert.equal(
+      await rows.first().locator("time").innerText(),
+      bedroomTime.format(first + 60 * 30_000),
+    );
+    const reading = page.getByLabel("Sensor Reading");
+    await reading.selectOption("Heart Rate");
+    const heart = page.getByRole("table", { name: "Heart Rate Readings" });
+    const heartRows = heart.locator("tbody tr");
+    assert.equal(await heartRows.first().locator("time").innerText(), bedroomTime.format(first));
+    assert.equal(await heartRows.first().getByRole("cell", { name: "No Data" }).count(), 1);
+    assert.match(await heartRows.nth(40).innerText(), /\d+ Beats A Minute$/);
+    await reading.selectOption("Light");
+    assert.match(
+      await page
+        .getByRole("table", { name: "Light Readings" })
+        .locator("tbody tr")
+        .first()
+        .innerText(),
+      / Lux$/,
+    );
+    await reading.selectOption("Noise");
+    const noise = page.getByRole("table", { name: "Noise Readings" });
+    assert.match(await noise.locator("tbody tr").first().innerText(), / dB$/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+    await page.getByRole("button", { name: "Hide Sensor Readings" }).click();
+    assert.equal(await noise.count(), 0);
   }));
 
 test("a night without its readings says so and has no numbers", () =>

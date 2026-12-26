@@ -38,17 +38,29 @@ export function findBed(spans: StageSpan[], night: NightDetails["night"]): [numb
   ];
 }
 
-/** Averages of at most `most` groups of readings. A group without any reading stays a gap. */
-export function condense(values: (number | null)[], most: number): (number | null)[] {
-  const size = Math.max(1, Math.ceil(values.length / most));
-  const groups: (number | null)[] = [];
-  for (let start = 0; start < values.length; start += size) {
-    const known = values.slice(start, start + size).filter((value) => value !== null);
-    groups.push(
-      known.length === 0 ? null : known.reduce((sum, value) => sum + value, 0) / known.length,
-    );
-  }
-  return groups;
+/** Average of a continuous stretch of readings, with the original epoch range (end exclusive). */
+interface ReadingGroup {
+  start: number;
+  end: number;
+  value: number;
+}
+
+/** Fit readings to the plot without averaging or drawing across a gap. */
+export function condense(values: (number | null)[], target: number): ReadingGroup[][] {
+  const size = Math.max(1, Math.ceil(values.length / target));
+  return findRuns(values).map((run) => {
+    const groups: ReadingGroup[] = [];
+    for (let offset = 0; offset < run.values.length; offset += size) {
+      const readings = run.values.slice(offset, offset + size);
+      const start = run.start + offset;
+      groups.push({
+        start,
+        end: start + readings.length,
+        value: readings.reduce((sum, value) => sum + value, 0) / readings.length,
+      });
+    }
+    return groups;
+  });
 }
 
 /** Runs of known values with the position of the first one, so that a line breaks at a gap. */
