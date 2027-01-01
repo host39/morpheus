@@ -2,7 +2,7 @@
 # Build from the repository root. See docs/server.md.
 
 # The part of the web app that opens encrypted accounts.
-FROM rust:1.100.1-alpine@sha256:68c96a48cf7f805dc474b7f73379b03b79753d9894bf35d2fbdfa5c59b06e8b0 AS wasm
+FROM rust:1.101.0-alpine@sha256:8d4d01b8a90fa378730b35ca7a07c6dae02c95a3b4ca5e4905807206f26ae997 AS wasm
 WORKDIR /app
 COPY Cargo.toml ./
 RUN rustup target add wasm32-unknown-unknown \
@@ -29,7 +29,7 @@ COPY --from=wasm /app/apps/web/wasm/ wasm/
 RUN pnpm build
 
 # The pinned Rust image brings the C compiler, linker, and CA bundle, so nothing is installed here.
-FROM rust:1.100.1-alpine@sha256:68c96a48cf7f805dc474b7f73379b03b79753d9894bf35d2fbdfa5c59b06e8b0 AS build
+FROM rust:1.101.0-alpine@sha256:8d4d01b8a90fa378730b35ca7a07c6dae02c95a3b4ca5e4905807206f26ae997 AS build
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 WORKDIR /app
 
